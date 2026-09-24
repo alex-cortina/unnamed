@@ -1,0 +1,519 @@
+class_name Wizard
+extends Node3D
+## The hooded fire wizard: low-poly body, locomotion, dash (afterimages + squash),
+## sword swing with its trail, and the body/arm animation for charging and throwing.
+
+const RADIUS := 0.45
+const MOVE_SPEED := 5.2
+const CHARGE_MOVE_MUL := 0.32  # walk slowly while charging
+const MOVE_RESPONSE := 12.0    # accel / decel smoothing rate
+const DASH_TIME := 0.2
+const DASH_SPEED := 19.0
+const DASH_COOLDOWN := 0.65
+const SWING_TIME := 0.42
+const GHOST_LIFE := 0.32
+
+# ----- right (sword) arm poses: Vector4(yaw, pitch, wrist, twist) -----
+const REST_R := Vector4(-0.3, -0.35, -1.05, 0.0)
+const WIND_R := Vector4(-1.9, -1.15, -0.45, -0.35)
+const END_R := Vector4(0.95, -1.35, -0.25, 0.5)
+const BAL_R := Vector4(-0.45, -0.9, -0.6, 0.0)  # sword arm forward, blade toward the target
+const SWING_WIND := 0.2       # phases, as fractions of SWING_TIME
+const SWING_SLASH_END := 0.5
+
+# ----- fire arm + body poses -----
+# yaw/pitch: left shoulder (YXZ), elbow: bend (negative folds the forearm up),
+# twist/lean/roll: whole body (positive twist pulls the fire shoulder back), bal: sword arm reaching forward.
+enum P { YAW, PITCH, ELBOW, TWIST, LEAN, ROLL, BAL }
+const POSE_N := 7
+const REST_L: Array[float] = [0.4, -0.95, 0.0, 0.0, 0.0, 0.0, 0.0]
+const COCK_L: Array[float] = [2.0, -1.5, -1.5, 0.3, -0.08, -0.04, 1.0]     # quarterback hold
+const PULL_L: Array[float] = [0.3, 0.05, -0.1, 0.12, -0.05, -0.02, 0.0]    # added at full charge
+const OVER_L: Array[float] = [1.0, -2.4, -1.2, 0.12, 0.0, -0.02, 0.7]      # hand over the shoulder
+const RELEASE_L: Array[float] = [0.25, -2.35, -0.35, -0.12, 0.1, 0.0, 0.35] # arm forward/high: let go
+const FOLLOW_L: Array[float] = [-0.35, -1.35, -0.25, -0.3, 0.17, 0.03, 0.0] # follow-through
+const THROW_RELEASE := 0.11  # seconds after the button comes up
+const THROW_FOLLOW := 0.3
+const THROW_END := 0.62
+const POSE_SPRING := 22.0    # ~0.22 s ease into / out of the hold
+
+const TRAIL_SEG := 22
+
+## Set by main before _ready.
+var camera: Camera3D
+var caster: Caster
+var obstacles: Array[Rect2] = []
+
+var vel := Vector3.ZERO
+var yaw := 0.0
+var cast_pose := PackedFloat32Array(REST_L)
+
+var lean: Node3D
+var facing: Node3D
+var twist: Node3D
+var left_shoulder: Node3D
+var left_elbow: Node3D
+var left_hand: Node3D
+var right_shoulder: Node3D
+var sword: Node3D
+
+var _walk_phase := 0.0
+var _squash := 0.0
+var _cast_vel := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
+var _throw_from := PackedFloat32Array(REST_L)
+var _swing_blend := 0.0  # sword swing overrides the balance reach
+var _swing_active := false
+var _swing_t := 0.0
+var _swing_queued := false
+var _pose := REST_R
+var _dash_requested := false
+var _dash_t := 0.0
+var _dash_cooldown := 0.0
+var _dash_dir := Vector3.ZERO
+var _ghost_timer := 0.0
+
+var _trail: MeshInstance3D
+var _trail_mesh: ArrayMesh
+var _ghosts: Array[Ghost] = []
+var _ghost_cursor := 0
+var _source_nodes: Array[Node3D] = []
+
+
+class Ghost:
+	var root: Node3D
+	var nodes: Array[Node3D] = []
+	var material: ShaderMaterial
+	var age := 0.0
+	var active := false
+
+
+func _ready() -> void:
+	_build_body()
+	_build_trail()
+	_build_ghosts()
+
+
+# =====================================================================
+# Body
+# =====================================================================
+
+## Cylinder tube with a torn, jagged bottom edge and uneven folds.
+static func ragged_tube(r_top: float, r_bot: float, h: float, seg: int, jag: float, seed_value: int) -> Geo.Data:
+	var g := Geo.cylinder(r_top, r_bot, h, seg, 2, true)
+	var r := SeededRng.new(seed_value)
+	var cut := PackedFloat64Array()
+	for _i in seg:
+		cut.append(r.next())
+	var fold := PackedFloat64Array()
+	for _i in seg:
+		fold.append(r.next())
+	for iy in 3:
+		for ix in seg + 1:
+			var i := iy * (seg + 1) + ix
+			var k := ix % seg
+			var f := 1.0 + (iy / 2.0) * (fold[k] - 0.5) * 0.28
+			var p := g.pos[i]
+			var y := p.y
+			if iy == 2:
+				y += jag * (0.55 + 0.45 * cut[k]) if k % 2 == 1 else jag * 0.15 * cut[k]
+			if iy == 1:
+				y += (cut[k] - 0.5) * jag * 0.3
+			g.pos[i] = Vector3(p.x * f, y, p.z * f)
+	g.compute_normals()
+	return g
+
+
+func _part(data: Geo.Data, mat: Material, pos: Vector3 = Vector3.ZERO, shadow: bool = true) -> MeshInstance3D:
+	var mi := Mats.mesh(data, mat, shadow)
+	mi.position = pos
+	return mi
+
+
+func _build_body() -> void:
+	var cloth := ProcTextures.cloth()
+	var robe_mat := Mats.lambert(Mats.LIT_CLOTH, 0x5a4b3d, cloth)
+	var mantle_mat := Mats.lambert(Mats.LIT_CLOTH, 0x4f4338, cloth)
+	var wrap_mat := Mats.lambert(Mats.LIT_ACTOR, 0x8a7760)
+	var rope_mat := Mats.lambert(Mats.LIT_ACTOR, 0x5a4630)
+	var steel_mat := Mats.lambert(Mats.LIT_ACTOR, 0xa8aeb6)
+	steel_mat.set_shader_parameter("emissive", Mats.srgb(0x16181b))
+	var dark_steel_mat := Mats.lambert(Mats.LIT_ACTOR, 0x4a4744)
+	var leather_mat := Mats.lambert(Mats.LIT_ACTOR, 0x3a2616)
+	var void_mat := ShaderMaterial.new()
+	void_mat.shader = Mats.VOID
+
+	lean = Node3D.new()     # velocity lean, bob, squash
+	lean.rotation_order = EULER_ORDER_XYZ
+	facing = Node3D.new()   # aim yaw
+	twist = Node3D.new()    # body twist during sword swing and throws
+	twist.rotation_order = EULER_ORDER_XYZ
+	add_child(lean)
+	lean.add_child(facing)
+	facing.add_child(twist)
+
+	twist.add_child(_part(ragged_tube(0.2, 0.44, 1.2, 14, 0.24, 3), robe_mat, Vector3(0, 0.62, 0)))
+	twist.add_child(_part(ragged_tube(0.13, 0.37, 0.45, 10, 0.16, 9), mantle_mat, Vector3(0, 1.18, 0)))
+	var belt := _part(Geo.torus(0.29, 0.028, 5, 12), rope_mat, Vector3(0, 0.78, 0))
+	belt.rotation.x = PI / 2.0
+	twist.add_child(belt)
+
+	var hood := _part(Geo.sphere(0.2, 8, 6), mantle_mat, Vector3(0, 1.5, -0.02))
+	hood.scale = Vector3(1, 1.05, 1.1)
+	twist.add_child(hood)
+	var hood_peak := _part(Geo.cone(0.15, 0.36, 6), mantle_mat, Vector3(0, 1.6, -0.2))
+	hood_peak.rotation.x = -1.1
+	twist.add_child(hood_peak)
+	twist.add_child(_part(Geo.torus(0.13, 0.04, 5, 10), mantle_mat, Vector3(0, 1.47, 0.14)))
+	var face := _part(Geo.sphere(0.12, 8, 6), void_mat, Vector3(0, 1.46, 0.13), false)
+	face.scale = Vector3(1, 1.1, 0.45)
+	twist.add_child(face)
+
+	# fire arm (his left, +X). He faces +Z. It bends at the elbow: upper sleeve,
+	# cloth-bunched elbow, forearm sleeve with the ragged cuff. The flame sits just above
+	# this hand, so the arm casts no shadow (it would black out the floor).
+	left_shoulder = _shoulder(1.0)
+	left_shoulder.add_child(_part(ragged_tube(0.07, 0.1, 0.27, 7, 0.0, 21), robe_mat, Vector3(0, -0.135, 0), false))
+	left_elbow = Node3D.new()
+	left_elbow.position.y = -0.26
+	left_shoulder.add_child(left_elbow)
+	left_elbow.add_child(_part(Geo.sphere(0.094, 7, 5), robe_mat, Vector3.ZERO, false))
+	left_elbow.add_child(_part(ragged_tube(0.095, 0.13, 0.28, 7, 0.07, 31), robe_mat, Vector3(0, -0.11, 0), false))
+	left_hand = Node3D.new()
+	left_hand.position.y = -0.26
+	left_elbow.add_child(left_hand)
+	left_hand.add_child(_part(Geo.sphere(0.065, 6, 5), wrap_mat, Vector3.ZERO, false))
+
+	# sword arm (his right, -X)
+	right_shoulder = _shoulder(-1.0)
+	right_shoulder.add_child(_part(ragged_tube(0.07, 0.13, 0.5, 7, 0.07, 22), robe_mat, Vector3(0, -0.25, 0)))
+	var right_hand := Node3D.new()
+	right_hand.position.y = -0.52
+	right_shoulder.add_child(right_hand)
+	right_hand.add_child(_part(Geo.sphere(0.065, 6, 5), wrap_mat))
+
+	# sword in the right hand; blade points down local -Y from the grip
+	sword = Node3D.new()
+	sword.rotation_order = EULER_ORDER_XYZ
+	right_hand.add_child(sword)
+	sword.add_child(_part(Geo.cylinder(0.02, 0.02, 0.16, 5), leather_mat))
+	sword.add_child(_part(Geo.sphere(0.035, 5, 4), dark_steel_mat, Vector3(0, 0.1, 0)))
+	sword.add_child(_part(Geo.box(0.22, 0.035, 0.05), dark_steel_mat, Vector3(0, -0.08, 0)))
+	var blade := _part(Geo.cylinder(0.045, 0.006, 0.9, 4), steel_mat, Vector3(0, -0.53, 0))
+	blade.scale.z = 0.25
+	sword.add_child(blade)
+
+	_apply_right_pose(_pose)
+
+
+func _shoulder(side: float) -> Node3D:
+	var s := Node3D.new()
+	s.position = Vector3(0.27 * side, 1.3, 0.0)
+	s.rotation_order = EULER_ORDER_YXZ
+	twist.add_child(s)
+	return s
+
+
+# =====================================================================
+# Actions
+# =====================================================================
+
+func request_dash() -> void:
+	_dash_requested = true
+
+
+func request_swing() -> void:
+	if not _swing_active:
+		_swing_active = true
+		_swing_t = 0.0
+	elif _swing_t / SWING_TIME > 0.55:
+		_swing_queued = true
+
+
+## The pose values at the moment the throw starts (the throw animates from here).
+func begin_throw() -> void:
+	_throw_from = cast_pose.duplicate()
+
+
+# =====================================================================
+# Update
+# =====================================================================
+
+func _resolve_collisions(p: Vector3) -> Vector3:
+	var lim := Room.HALF - RADIUS
+	p.x = clampf(p.x, -lim, lim)
+	p.z = clampf(p.z, -lim, lim)
+	for b in obstacles:
+		var cx := clampf(p.x, b.position.x, b.end.x)
+		var cz := clampf(p.z, b.position.y, b.end.y)
+		var dx := p.x - cx
+		var dz := p.z - cz
+		var d2 := dx * dx + dz * dz
+		if d2 < RADIUS * RADIUS and d2 > 1e-8:
+			var d := sqrt(d2)
+			var push := (RADIUS - d) / d
+			p.x += dx * push
+			p.z += dz * push
+	return p
+
+
+func tick(dt: float, time: float, aim_point: Vector3) -> void:
+	# camera-relative input
+	var fwd := -camera.global_transform.basis.z
+	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized()
+	var right := fwd.cross(Vector3.UP).normalized()
+	var ix := (1.0 if Input.is_action_pressed("move_right") else 0.0) - (1.0 if Input.is_action_pressed("move_left") else 0.0)
+	var iz := (1.0 if Input.is_action_pressed("move_up") else 0.0) - (1.0 if Input.is_action_pressed("move_down") else 0.0)
+	var move := right * ix + fwd * iz
+	var has_input := move.length_squared() > 0.0
+	if has_input:
+		move = move.normalized()
+
+	# aim direction
+	var aim := Vector3(aim_point.x - position.x, 0.0, aim_point.z - position.z)
+	if aim.length() > 0.05:
+		yaw = U.angle_damp(yaw, atan2(aim.x, aim.z), 22.0, dt)
+
+	# dodge
+	_dash_cooldown -= dt
+	if _dash_requested and _dash_cooldown <= 0.0:
+		_dash_dir = move if has_input else Vector3(sin(yaw), 0.0, cos(yaw))
+		_dash_t = DASH_TIME
+		_dash_cooldown = DASH_COOLDOWN
+		_ghost_timer = 0.0
+		_squash = 0.3
+	_dash_requested = false
+
+	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else 1.0)
+	if _dash_t > 0.0:
+		_dash_t -= dt
+		var k := maxf(0.0, _dash_t / DASH_TIME)
+		vel = _dash_dir * (DASH_SPEED * (0.45 + 0.55 * k))
+		_ghost_timer -= dt
+		if _ghost_timer <= 0.0:
+			_spawn_ghost()
+			_ghost_timer = 0.035
+		if _dash_t <= 0.0:
+			vel = _dash_dir * max_speed
+	else:
+		var target := move * max_speed
+		var rate := MOVE_RESPONSE if has_input else MOVE_RESPONSE * 0.8
+		vel.x = U.damp(vel.x, target.x, rate, dt)
+		vel.z = U.damp(vel.z, target.z, rate, dt)
+
+	position = _resolve_collisions(position + vel * dt)
+
+	# body motion: lean into velocity, walk bob, squash
+	var speed := Vector2(vel.x, vel.z).length()
+	_walk_phase += speed * dt * 2.3
+	lean.rotation.x = U.damp(lean.rotation.x, vel.z * 0.028, 10.0, dt)
+	lean.rotation.z = U.damp(lean.rotation.z, -vel.x * 0.028, 10.0, dt)
+	lean.position.y = absf(sin(_walk_phase)) * 0.035 * minf(1.0, speed / MOVE_SPEED)
+	_squash = U.damp(_squash, 0.0, 9.0, dt)
+	lean.scale = Vector3(1.0 + _squash * 0.6, 1.0 - _squash, 1.0 + _squash * 0.6)
+	facing.rotation.y = yaw
+
+	_tick_fire_arm(dt, time)
+	_tick_sword_arm(dt, time)
+
+
+# left arm + body: spring into the quarterback hold while charging, keyframed overhand throw on release
+func _tick_fire_arm(dt: float, time: float) -> void:
+	if caster.throw_t >= 0.0:
+		caster.throw_t += dt
+		var t := caster.throw_t
+		for k in POSE_N:
+			var v: float
+			if t < THROW_RELEASE:
+				# accelerating whip from the hold, up over the shoulder (through OVER_L), to the release point
+				var u := U.ease_in_quad(t / THROW_RELEASE)
+				var a := _throw_from[k]
+				var b := RELEASE_L[k]
+				var c := 2.0 * OVER_L[k] - (a + b) / 2.0
+				v = (1.0 - u) * (1.0 - u) * a + 2.0 * u * (1.0 - u) * c + u * u * b
+			elif t < THROW_FOLLOW:
+				v = lerpf(RELEASE_L[k], FOLLOW_L[k], U.ease_out_cubic((t - THROW_RELEASE) / (THROW_FOLLOW - THROW_RELEASE)))
+			else:
+				v = lerpf(FOLLOW_L[k], REST_L[k], U.ease_in_out_quad(minf(1.0, (t - THROW_FOLLOW) / (THROW_END - THROW_FOLLOW))))
+			_cast_vel[k] = (v - cast_pose[k]) / dt if dt > 0.0 else 0.0  # so an interrupting charge picks up smoothly
+			cast_pose[k] = v
+		if t >= THROW_END:
+			caster.throw_t = -1.0
+			_cast_vel.fill(0.0)
+	else:
+		var c := caster.charge if caster.charging else 0.0  # pull a touch further back as the charge grows
+		for k in POSE_N:
+			var target: float = COCK_L[k] + PULL_L[k] * c if caster.charging else REST_L[k]
+			if k == P.PITCH:
+				target += sin(time * 1.9) * 0.03
+			_spring_pose(k, target, dt)
+	left_shoulder.rotation = Vector3(cast_pose[P.PITCH], cast_pose[P.YAW], 0.0)
+	left_elbow.rotation.x = cast_pose[P.ELBOW]
+
+
+# critically damped spring: eases in and out, and keeps velocity when interrupted
+func _spring_pose(k: int, target: float, dt: float) -> void:
+	var w := POSE_SPRING
+	var y0 := cast_pose[k] - target
+	var j := _cast_vel[k] + w * y0
+	var e := exp(-w * dt)
+	cast_pose[k] = target + (y0 + j * dt) * e
+	_cast_vel[k] = (_cast_vel[k] - w * j * dt) * e
+
+
+static func _swing_pose(p: float) -> Vector4:
+	if p < SWING_WIND:
+		return REST_R.lerp(WIND_R, U.ease_out_quad(p / SWING_WIND))
+	if p < SWING_SLASH_END:
+		return WIND_R.lerp(END_R, U.ease_out_cubic((p - SWING_WIND) / (SWING_SLASH_END - SWING_WIND)))
+	return END_R.lerp(REST_R, U.ease_in_out_quad((p - SWING_SLASH_END) / (1.0 - SWING_SLASH_END)))
+
+
+func _apply_right_pose(pose: Vector4) -> void:
+	right_shoulder.rotation = Vector3(pose.y, pose.x, 0.0)
+	sword.rotation.x = pose.z
+	twist.rotation = Vector3(cast_pose[P.LEAN], pose.w + cast_pose[P.TWIST], cast_pose[P.ROLL])
+
+
+# right arm: sword (reaches forward for balance during the charge / throw unless swinging)
+func _tick_sword_arm(dt: float, time: float) -> void:
+	if _swing_active:
+		_swing_t += dt
+		if _swing_t >= SWING_TIME:
+			if _swing_queued:
+				_swing_t = 0.0
+				_swing_queued = false
+			else:
+				_swing_active = false
+	if _swing_active:
+		_pose = _swing_pose(_swing_t / SWING_TIME)
+	else:
+		_pose = Vector4(REST_R.x + sin(time * 1.3) * 0.03, REST_R.y + sin(time * 1.7) * 0.03, REST_R.z, 0.0)
+	_swing_blend = U.damp(_swing_blend, 1.0 if _swing_active else 0.0, 25.0, dt)
+	var bal := cast_pose[P.BAL] * (1.0 - _swing_blend)
+	_pose.x = lerpf(_pose.x, BAL_R.x, bal)
+	_pose.y = lerpf(_pose.y, BAL_R.y, bal)
+	_pose.z = lerpf(_pose.z, BAL_R.z, bal)
+	_apply_right_pose(_pose)
+
+	if _swing_active:
+		_update_trail(_swing_t / SWING_TIME)
+	else:
+		_trail.visible = false
+
+
+# =====================================================================
+# Sword swing trail (ribbon sampled from the actual arm poses)
+# =====================================================================
+
+func _build_trail() -> void:
+	_trail_mesh = ArrayMesh.new()
+	_trail = MeshInstance3D.new()
+	_trail.mesh = _trail_mesh
+	var mat := ShaderMaterial.new()
+	mat.shader = Mats.TRAIL
+	mat.render_priority = Mats.ORDER_TRAIL
+	_trail.material_override = mat
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail.top_level = true
+	_trail.visible = false
+	_trail.extra_cull_margin = 16384.0
+	add_child(_trail)
+
+
+## A blade point in the facing node's space for a given sword-arm pose (twist -> shoulder -> hand -> sword).
+func _blade_point(pose: Vector4, local_y: float) -> Vector3:
+	var tw := Basis.from_euler(Vector3(cast_pose[P.LEAN], pose.w + cast_pose[P.TWIST], cast_pose[P.ROLL]), EULER_ORDER_XYZ)
+	var sh := Basis.from_euler(Vector3(pose.y, pose.x, 0.0), EULER_ORDER_YXZ)
+	var sw := Basis.from_euler(Vector3(pose.z, 0.0, 0.0), EULER_ORDER_XYZ)
+	return tw * (right_shoulder.position + sh * (Vector3(0, -0.52, 0) + sw * Vector3(0, local_y, 0)))
+
+
+func _update_trail(p: float) -> void:
+	var head := minf(p, SWING_SLASH_END)
+	var tail := maxf(SWING_WIND, p - 0.24)
+	var fade := 1.0 if p <= SWING_SLASH_END else 1.0 - (p - SWING_SLASH_END) / 0.2
+	if head <= SWING_WIND + 0.001 or fade <= 0.0:
+		_trail.visible = false
+		return
+	_trail.visible = true
+
+	var verts := PackedVector3Array()
+	var col_rg := PackedVector2Array()
+	var col_b := PackedVector2Array()
+	for i in TRAIL_SEG + 1:
+		var k := float(i) / TRAIL_SEG
+		var pose := _swing_pose(lerpf(tail, head, k))
+		verts.append(_blade_point(pose, -0.97))
+		verts.append(_blade_point(pose, -0.4))
+		var b := pow(k, 1.6) * fade
+		col_rg.append(Vector2(1.3 * b, 1.0 * b))
+		col_b.append(Vector2(0.75 * b, 0.0))
+		col_rg.append(Vector2(0.12 * b, 0.08 * b))
+		col_b.append(Vector2(0.05 * b, 0.0))
+	var index := PackedInt32Array()
+	for i in TRAIL_SEG:
+		var a := i * 2
+		index.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = col_rg
+	arrays[Mesh.ARRAY_TEX_UV2] = col_b
+	arrays[Mesh.ARRAY_INDEX] = index
+	_trail_mesh.clear_surfaces()
+	_trail_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_trail.global_transform = facing.global_transform
+
+
+# =====================================================================
+# Dash afterimages
+# =====================================================================
+
+static func _collect(n: Node, out: Array[Node3D]) -> void:
+	if n is Node3D:
+		out.append(n as Node3D)
+	for c in n.get_children():
+		_collect(c, out)
+
+
+func _build_ghosts() -> void:
+	_collect(lean, _source_nodes)
+	for _i in 8:
+		var g := Ghost.new()
+		g.material = Mats.additive(Vector3(0.9, 0.3, 0.06), 0.0)
+		var clone := lean.duplicate() as Node3D
+		_collect(clone, g.nodes)
+		for n in g.nodes:
+			if n is MeshInstance3D:
+				var mi := n as MeshInstance3D
+				mi.material_override = g.material
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.root = Node3D.new()
+		g.root.add_child(clone)
+		g.root.top_level = true
+		g.root.visible = false
+		add_child(g.root)
+		_ghosts.append(g)
+
+
+func _spawn_ghost() -> void:
+	var g := _ghosts[_ghost_cursor]
+	_ghost_cursor = (_ghost_cursor + 1) % _ghosts.size()
+	for i in _source_nodes.size():
+		g.nodes[i].transform = _source_nodes[i].transform
+	g.root.global_position = global_position
+	g.root.visible = true
+	g.active = true
+	g.age = 0.0
+
+
+func tick_ghosts(dt: float) -> void:
+	for g in _ghosts:
+		if not g.active:
+			continue
+		g.age += dt
+		var k := g.age / GHOST_LIFE
+		g.material.set_shader_parameter("opacity", 0.32 * (1.0 - k) * (1.0 - k))
+		if k >= 1.0:
+			g.active = false
+			g.root.visible = false

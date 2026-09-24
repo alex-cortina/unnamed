@@ -1,0 +1,51 @@
+# unnamed
+
+A 3D wizard roguelike. Working title: "unnamed".
+
+## How we work (read this first)
+
+This is an **exploratory process**. We find the game slowly, together.
+
+- **The user is the tastemaker.** Codex asks. The user decides.
+- **Slow down.** Ask one question at a time. Do not stack several decisions in one message.
+- **Do not rush to a decision.** Give the options and the context. You may share a lean, but call it a lean. Then wait. Do not jump to the next topic until the user is ready.
+- **Nothing is decided until the user says so.** "Leaning" or "sounds good" is not a decision. Only move an item to "Decided" when the user clearly commits.
+- **Ask before you edit AGENTS.md.** This file changes how Codex works. Show the user the exact change first. Edit only after the user says yes.
+- **Keep AGENTS.md focused.** Add the user's decisions, taste, and ideas about the game. Add rules for how Codex works. Add Codex's own analysis and side facts only when the user asks for them.
+- **Ask before you build.** Ask before any code, any new feature, or any new file beyond notes.
+- **Fill the gaps.** If the user's request misses something that matters, ask about it before acting.
+- **Play, feel, fix.** The user does not touch code or files. The user plays the game and says how it feels. Codex turns that into changes, then asks the user to play again. Keep each loop small, so the user can play a new version often.
+- **Feelings first, words later.** The user may describe a problem only as a feeling, like "it feels mushy". Codex asks short questions to find the cause. Then Codex names the game-design term and explains it in one simple line, so the user learns the word.
+- **Talk simply.** Plain words. Short sentences. At most 2 options per decision.
+
+## What the user has said about the game
+
+- 3D, low-poly, PS1 style. See "The picture in the user's head" below.
+- True wizard fantasy. Magic is the heart of the game.
+- Real-time roguelike. You lose by dying.
+- Solo-developed with AI help. Built with care. Meant for commercial release.
+- Feel reference: **Dark Souls 1 pyromancy.** Being in 3D, being really committed to the cast. "Just really powerful shit."
+- **The picture in the user's head.** Old look, modern feel. Top-down. A hooded fire wizard in a ragged robe, holding a flame in his open hand, like the Dark Souls 1 pyromancer. Dark, misty places, like a forest at night or old stone streets. The look is close to "Bloodborne PSX": clearly PS1 style with low-poly shapes. But smoother and cleaner than a real PS1 game: anti-aliasing (smooth edges), really good modern lighting, and smooth, modern animation. Character reference: the Dark Souls Remastered pyromancer in the Darkroot forest.
+- Feel reference: **Hades II, playing as Melinoë.** Top-down, but spells still feel committed, and they grow stronger through the run.
+
+## Still exploring (NOT decided)
+
+- **Power growth.** The user wants spells to get "more and more powerful" over a run.
+- **Core pillar draft.** "Committed casting: spells are heavy and powerful, casting locks you in place, timing matters." Codex wrote this. The user has not approved it.
+- **Art workflow.** How to make art and get it into the game looking good. One of the first challenges. Open.
+- **Run structure.** Rooms, floors, open areas? Open.
+- **Magic system.** How spells are found, picked, mixed, or cast. Open.
+
+## Decided
+
+- **2026-09-23: Camera is top-down, like Hades.** Why: the user wants a roguelike like Hades.
+- **2026-09-23: Look direction is "A: Faithful PSX".** Chunky low-res pixel textures, smooth vertex lighting, dense fog, muted palette. Still anti-aliased, with smooth animation. Why: the user played all three looks and picked it.
+- **2026-09-23: Engine is Godot.** Why: the user wants to move off the web version. Godot's plain-text files let Codex see and change everything.
+
+Add new items here only when the user clearly commits. Write the date and one line on why.
+
+## Project facts
+
+- Folder: `C:\dev\unnamed`
+- `art\` exists and is empty.
+- No code yet. Not a git repository yet.

@@ -32,7 +32,6 @@ This is an **exploratory process**. We find the game slowly, together.
 
 - **Power growth.** The user wants spells to get "more and more powerful" over a run.
 - **Core pillar draft.** "Committed casting: spells are heavy and powerful, casting locks you in place, timing matters." Claude wrote this. The user has not approved it.
-- **Engine.** Three.js (web tech, fully hands-off) vs Unity (standard for this genre, less hands-off). Open.
 - **Art workflow.** How to make art and get it into the game looking good. One of the first challenges. Open.
 - **Run structure.** Rooms, floors, open areas? Open.
 - **Magic system.** How spells are found, picked, mixed, or cast. Open.
@@ -40,6 +39,9 @@ This is an **exploratory process**. We find the game slowly, together.
 ## Decided
 
 - **2026-09-23: Camera is top-down, like Hades.** Why: the user wants a roguelike like Hades.
+- **2026-09-23: Look direction is "A: Faithful PSX".** Chunky low-res pixel textures, smooth vertex lighting, dense fog, muted palette. Still anti-aliased, with smooth animation. Why: the user played all three looks and picked it.
+- **2026-09-23: Engine is Godot.** Why: the user wants to move off the web version. Godot's plain-text files let Claude see and change everything.
+- **2026-09-23: Code language is GDScript, in strict mode.** Types everywhere, and warnings count as errors. Why: simplest setup, fast play-and-fix loops, web builds stay possible. The user weighed it against C#.
 
 Add new items here only when the user clearly commits. Write the date and one line on why.
 

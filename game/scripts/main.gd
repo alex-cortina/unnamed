@@ -1,0 +1,179 @@
+class_name Main
+extends Node
+## Scene root: sets up the 3D view, builds the world, routes input, and runs every
+## system in the sketch's order.
+
+const HINT := "WASD move · Mouse aim · LMB sword · Hold RMB charge fireball · Space dodge"
+
+## Debug only, set by the scripted demo (demo_driver.gd): keep the charge through focus
+## changes and take input events from the demo alone.
+var ignore_focus_loss := false
+var demo_input_only := false
+
+var _world: Node3D
+var _camera: CameraRig
+var _fire: ParticlePool
+var _smoke: ParticlePool
+var _room: Room
+var _effects: Effects
+var _wizard: Wizard
+var _caster: Caster
+var _mouse := Vector2.ZERO
+var _time := 0.0
+
+
+func _ready() -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
+	_world = _create_view()
+
+	_camera = CameraRig.new()
+	_world.add_child(_camera)
+	_camera.make_current()
+	_add_resolve_pass()
+
+	_fire = ParticlePool.new(3000, Mats.PARTICLE_FIRE, Mats.ORDER_FIRE)
+	_smoke = ParticlePool.new(400, Mats.PARTICLE_SMOKE, Mats.ORDER_SMOKE)
+	_world.add_child(_fire)
+	_world.add_child(_smoke)
+
+	_room = Room.new(_fire)
+	_world.add_child(_room)
+
+	_effects = Effects.new(_fire, _smoke)
+	_world.add_child(_effects)
+	_effects.shake_requested.connect(_camera.add_shake)
+
+	_wizard = Wizard.new()
+	_caster = Caster.new()
+	_wizard.camera = _camera
+	_wizard.caster = _caster
+	_wizard.obstacles = _room.obstacles
+	_world.add_child(_wizard)
+	_caster.wizard = _wizard
+	_caster.effects = _effects
+	_caster.fire = _fire
+	_caster.camera_rig = _camera
+	_world.add_child(_caster)
+
+	_add_hint()
+	_mouse = get_viewport().get_visible_rect().size / 2.0
+
+	if "--demo" in OS.get_cmdline_user_args():
+		add_child(DemoDriver.new())
+
+
+## The 3D view renders into a full-window SubViewport whose buffer holds finished
+## sRGB values, exactly like the sketch's framebuffer (see shaders/common.gdshaderinc).
+## HDR 2D keeps Godot from converting those values again on the way out, and the
+## linear tone mapper leaves them alone; the shaders do the sketch's ACES themselves.
+func _create_view() -> Node3D:
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(container)
+
+	var view := SubViewport.new()
+	view.use_hdr_2d = true
+	view.msaa_3d = Viewport.MSAA_4X
+	view.handle_input_locally = false
+	container.add_child(view)
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color.BLACK  # the resolve pass paints the sketch's clear color
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color.BLACK
+	env.ambient_light_energy = 0.0  # hemisphere ambient comes from the materials
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.fog_enabled = false  # FogExp2 is applied by the shaders
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	view.add_child(we)
+
+	var world := Node3D.new()
+	world.name = "World"
+	view.add_child(world)
+	return world
+
+
+## Full-screen quad, drawn first among transparent things, that turns the lit scene
+## into the sketch's final colors.
+func _add_resolve_pass() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var mat := ShaderMaterial.new()
+	mat.shader = Mats.RESOLVE
+	mat.render_priority = Mats.ORDER_RESOLVE
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16384.0
+	mi.position = Vector3(0, 0, -1)
+	_camera.add_child(mi)
+
+
+func _add_hint() -> void:
+	var layer := CanvasLayer.new()
+	var label := Label.new()
+	label.text = HINT
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Consolas", "monospace"])
+	label.add_theme_font_override("font", font)
+	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_color_override("font_color", Color(220.0 / 255.0, 210.0 / 255.0, 200.0 / 255.0, 0.28))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	label.offset_left = 12
+	label.offset_bottom = -10
+	label.offset_top = -10
+	layer.add_child(label)
+	add_child(layer)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if demo_input_only and event.device != DemoDriver.DEVICE:
+		return  # recording: ignore the real mouse and keyboard
+	if event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		_mouse = motion.position
+		# safety net: if the right-button release was missed (e.g. released outside the window), throw now
+		if _caster.charging and (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) == 0:
+			_caster.release_charge()
+		return
+	if event.is_action_pressed("swing"):
+		_wizard.request_swing()
+	elif event.is_action_pressed("charge"):
+		_caster.start_charge()
+	elif event.is_action_released("charge"):
+		_caster.release_charge()
+	elif event.is_action_pressed("dash"):
+		_wizard.request_dash()
+
+
+func _notification(what: int) -> void:
+	# losing focus mid-charge fizzles the charge instead of lobbing it at a stale aim point
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not ignore_focus_loss and _caster != null:
+		for action: StringName in [&"move_up", &"move_down", &"move_left", &"move_right"]:
+			Input.action_release(action)
+		_caster.cancel_charge()
+
+
+func _process(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	_time += dt
+
+	_camera.tick(dt, _time, _wizard.position)
+	_camera.update_aim(_mouse)
+	_wizard.tick(dt, _time, _camera.aim_point)
+	_caster.tick(dt, _time)
+	_room.tick(dt, _time)
+	_effects.tick(dt, _time)
+	_wizard.tick_ghosts(dt)
+	_fire.tick(dt)
+	_smoke.tick(dt)
+	_room.update_mist_lights()
