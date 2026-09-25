@@ -19,6 +19,7 @@ var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
 var _viewer: ModelViewer  # debug only (--model-view)
+var _hint: Label
 var _mouse := Vector2.ZERO
 var _time := 0.0
 
@@ -150,7 +151,8 @@ func _add_resolve_pass() -> void:
 func _add_hint() -> void:
 	var layer := CanvasLayer.new()
 	var label := Label.new()
-	label.text = HINT + "\n" + InspectCamera.label()
+	_hint = label
+	_update_hint()
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Consolas", "monospace"])
 	label.add_theme_font_override("font", font)
@@ -166,11 +168,28 @@ func _add_hint() -> void:
 	add_child(layer)
 
 
+func _update_hint() -> void:
+	var cam := "old" if CameraRig.old_camera else "Hades"
+	_hint.text = HINT + "\n" + InspectCamera.label() + "  ·  C camera (%s)" % cam
+
+
+## Key C: swaps the Hades camera and the old perspective one (see CameraRig).
+func _toggle_camera() -> void:
+	CameraRig.old_camera = not CameraRig.old_camera
+	_stage.set_cutaway(not CameraRig.old_camera)
+	_update_hint()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if demo_input_only and event.device != DemoDriver.DEVICE:
 		return  # recording: ignore the real mouse and keyboard
 	if InspectCamera.handle_input(event, get_tree()):
 		return
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo and key.keycode == KEY_C:
+			_toggle_camera()
+			return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		_mouse = motion.position

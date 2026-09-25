@@ -17,11 +17,16 @@ const float THREE_EXPOSURE = 1.05 / 0.6;
 //                          at the horizon to this (the dungeon's equals fog_srgb)
 //   hemi_sky, hemi_ground  HemisphereLight colors, linear; the dungeon's is
 //                          HemisphereLight(0x5a6684, 0x14110e, 1.0)
+// And one set by the game camera (CameraRig), not by the stage:
+//   fog_depth_remap        the depth fog is measured at: view depth * x + y. (1, 0) for a
+//                          perspective camera; the orthographic camera sits at an arbitrary
+//                          distance, so it pins its focus point to the old camera's depth
 global uniform vec3 fog_srgb;
 global uniform float fog_density;
 global uniform vec3 sky_srgb;
 global uniform vec3 hemi_sky;
 global uniform vec3 hemi_ground;
+global uniform vec2 fog_depth_remap;
 
 const mat3 ACES_IN = mat3(
 	vec3(0.59719, 0.07600, 0.02840),
@@ -44,9 +49,9 @@ vec3 sketch_output(vec3 c) {
 	return mix(pow(t, vec3(0.41666)) * 1.055 - 0.055, t * 12.92, vec3(lessThanEqual(t, vec3(0.0031308))));
 }
 
-// FogExp2 applied to an already encoded color, by view depth.
+// FogExp2 applied to an already encoded color, by view depth (see fog_depth_remap).
 vec3 sketch_fog(vec3 srgb, float view_depth) {
-	float d = fog_density * view_depth;
+	float d = fog_density * max(view_depth * fog_depth_remap.x + fog_depth_remap.y, 0.0);
 	return mix(srgb, fog_srgb, 1.0 - exp(-d * d));
 }
 

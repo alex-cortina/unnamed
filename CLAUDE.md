@@ -12,6 +12,9 @@ This is an **exploratory process**. We find the game slowly, together.
 - **Nothing is decided until the user says so.** "Leaning" or "sounds good" is not a decision. Only move an item to "Decided" when the user clearly commits.
 - **Ask before you edit CLAUDE.md.** This file changes how Claude works. Show the user the exact change first. Edit only after the user says yes.
 - **Keep CLAUDE.md focused.** Add the user's decisions, taste, and ideas about the game. Add rules for how Claude works. Add Claude's own analysis and side facts only when the user asks for them.
+- **Right tool first.** Before building anything big, Claude says which tool fits best (code, an image AI, a 3D tool, Blender, or a human) and is honest about its limits. Code is for game systems. Detailed art comes from art tools.
+- **Target before building.** No art gets built without a clear target picture first.
+- **Stop rule.** If two tries in a row do not get clearly closer, stop and rethink the approach with the user instead of trying again.
 - **Ask before you build.** Ask before any code, any new feature, or any new file beyond notes.
 - **Fill the gaps.** If the user's request misses something that matters, ask about it before acting.
 - **Play, feel, fix.** The user does not touch code or files. The user plays the game and says how it feels. Claude turns that into changes, then asks the user to play again. Keep each loop small, so the user can play a new version often.
@@ -38,7 +41,7 @@ This is an **exploratory process**. We find the game slowly, together.
 
 ## Decided
 
-- **2026-09-23: Camera is top-down, like Hades.** Why: the user wants a roguelike like Hades.
+- **2026-09-25: Camera is Hades-style.** Orthographic (no perspective), turned 45°, looking down 38°, the player about 10% of the screen height. Walls facing the camera are low ledges. Why: the user compared it with Hades and it "looks really good".
 - **2026-09-23: Look direction is "A: Faithful PSX".** Chunky low-res pixel textures, smooth vertex lighting, dense fog, muted palette. Still anti-aliased, with smooth animation. Why: the user played all three looks and picked it.
 - **2026-09-23: Engine is Godot.** Why: the user wants to move off the web version. Godot's plain-text files let Claude see and change everything.
 - **2026-09-23: Code language is GDScript, in strict mode.** Types everywhere, and warnings count as errors. Why: simplest setup, fast play-and-fix loops, web builds stay possible. The user weighed it against C#.

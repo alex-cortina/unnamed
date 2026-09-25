@@ -1,13 +1,17 @@
 class_name WandererSkinned
 extends Node3D
-## The wanderer as an imported, rigged and animated model (model G, built by
-## wanderer_model_g.gd): the skinned mesh from assets/characters/wanderer/wanderer.glb
-## (a Mixamo skeleton) with the file's own walk and run clips.
+## The wanderer as an imported, rigged and animated model, with the file's own walk and
+## run clips. Model G (wanderer_model_g.gd): the Meshy-rigged mesh from
+## assets/characters/wanderer/wanderer.glb. Model H (wanderer_model_h.gd): the same mesh
+## rigged by Mixamo, assets/characters/wanderer_mixamo/wanderer_mixamo.glb, with G's walk
+## and run copied onto its skeleton in Blender and its own idle clip for standing.
+## Both are Mixamo skeletons (same bone names).
 ##
 ## Every frame wizard.gd calls animate(), which poses the skeleton by hand, in order:
 ## 1. Locomotion: the walk and run clips, played in step with his real ground speed
 ##    (both at one shared phase, so the feet stay in step while they blend), eased
-##    into a calm standing pose when he stops. The legs turn toward the way he moves
+##    into standing when he stops (the idle clip if the model has one, else a calm
+##    rest pose with a slow breath). The legs turn toward the way he moves
 ##    (backward: the walk plays in reverse), the spine turns the chest back to the aim.
 ## 2. The fire arm: wizard.gd's cast pose (the quarterback hold while charging, the
 ##    overhand throw) laid over the clip on the left arm, and its body twist on the
@@ -26,8 +30,8 @@ const RUN_CLIP := &"running"
 const CLIP_START := 1.0 / 24.0  # each loop's first key repeats its second: a cycle starts here
 const WALK_SPEED := 1.45        # m/s: how fast the walk clip's feet pass under him at 1x
 const RUN_SPEED := 4.5
-const WALK_DROP := 0.028        # the clips hold the feet a little above the ground: lower him
-const RUN_DROP := 0.012
+const WALK_DROP := 0.028        # G's clips hold the feet a little above the ground: lower him
+const RUN_DROP := 0.012         # (a model built with other drops passes its own to _init)
 const ANIM_SPEED_MAX := 6.5     # a dash does not spin the legs any faster than this
 const STAND_BELOW := 0.9        # m/s: below this he eases toward standing
 const LEG_TURN_MAX := deg_to_rad(90.0)  # the legs turn this far toward the way he moves ...
@@ -88,6 +92,9 @@ var _body: Node3D  # the glb instance; turns with the legs
 var _skeleton: Skeleton3D
 var _walk: Clip
 var _run: Clip
+var _idle: Clip  # null: he stands in the rest pose and breathes
+var _walk_drop := WALK_DROP
+var _run_drop := RUN_DROP
 var _n := 0
 
 var _rest_pos: Array[Vector3] = []
@@ -116,11 +123,16 @@ var _leg_yaw := 0.0
 var _backward := false
 var _arm_w := 0.0
 var _breath := 0.0
+var _idle_phase := 0.0
 
 
-func _init() -> void:
+## `scene`: the glb (with the clips "walking" and "running"); `idle_clip`: its standing
+## clip, or empty for the rest pose; the drops lower his hips while walking / running.
+func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: float = WALK_DROP, run_drop: float = RUN_DROP) -> void:
 	name = "WandererSkinned"
-	_body = SCENE.instantiate() as Node3D
+	_walk_drop = walk_drop
+	_run_drop = run_drop
+	_body = scene.instantiate() as Node3D
 	add_child(_body)
 	for n in _body.find_children("*", "Skeleton3D", true, false):
 		_skeleton = n as Skeleton3D
@@ -129,6 +141,8 @@ func _init() -> void:
 		player = n as AnimationPlayer
 	_walk = Clip.new(player.get_animation(WALK_CLIP), _skeleton)
 	_run = Clip.new(player.get_animation(RUN_CLIP), _skeleton)
+	if idle_clip != &"":
+		_idle = Clip.new(player.get_animation(idle_clip), _skeleton)
 	player.queue_free()  # the clips are sampled by hand (see animate)
 
 	for n in _skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -167,7 +181,7 @@ func _bone(short: String) -> int:
 		var i := _skeleton.find_bone(prefix + short)
 		if i >= 0:
 			return i
-	push_error("wanderer.glb: no bone named %s" % short)
+	push_error("%s: no bone named %s" % [_body.scene_file_path, short])
 	return 0
 
 
@@ -238,6 +252,8 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	_phase = fposmod(_phase + (-1.0 if _backward else 1.0) * s / stride * dt, 1.0)
 	_move = U.damp(_move, clampf(s / STAND_BELOW, 0.0, 1.0), 10.0, dt)
 	_breath += dt * BREATH_RATE
+	if _idle != null:
+		_idle_phase = fposmod(_idle_phase + dt / _idle.length, 1.0)
 
 	# walk, blended toward run
 	for i in _n:
@@ -251,7 +267,7 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 		for i in _n:
 			_pos[i] = _pos[i].lerp(_pos_b[i], _run_amount)
 			_rot[i] = _rot[i].slerp(_rot_b[i], _run_amount)
-	_pos[_hips].y -= lerpf(WALK_DROP, RUN_DROP, _run_amount)
+	_pos[_hips].y -= lerpf(_walk_drop, _run_drop, _run_amount)
 	# ... and toward standing (the rest pose, breathing) when slow
 	if _move < 0.999:
 		_stand_pose()
@@ -260,11 +276,15 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 			_rot[i] = _rot_b[i].slerp(_rot[i], _move)
 
 
-## The calm standing pose into the b buffers: the rest pose, a slow breath in the chest.
+## The standing pose into the b buffers: the idle clip, or the rest pose with a slow
+## breath in the chest.
 func _stand_pose() -> void:
 	for i in _n:
 		_pos_b[i] = _rest_pos[i]
 		_rot_b[i] = _rest_rot[i]
+	if _idle != null:
+		_idle.sample(_idle_phase, _pos_b, _rot_b)
+		return
 	var breath := sin(_breath) * 0.012
 	var chest := _spine[1]
 	_rot_b[chest] = _rot_b[chest] * Quaternion(Vector3.RIGHT, breath)

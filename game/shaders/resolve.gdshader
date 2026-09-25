@@ -17,8 +17,11 @@ void fragment() {
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	if (depth <= 0.0) {
 		// nothing drawn here: the sky, the sketch's clear color in the dungeon
-		vec4 ray = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
-		vec3 dir = normalize((INV_VIEW_MATRIX * vec4(ray.xyz / ray.w, 0.0)).xyz);
+		// the view ray through this pixel: from a point on the near plane to one further
+		// along it (works for perspective and orthographic cameras alike)
+		vec4 a = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 1.0, 1.0);
+		vec4 b = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 0.5, 1.0);
+		vec3 dir = normalize((INV_VIEW_MATRIX * vec4(b.xyz / b.w - a.xyz / a.w, 0.0)).xyz);
 		ALBEDO = mix(fog_srgb, sky_srgb, smoothstep(0.0, 0.3, dir.y));
 	} else {
 		vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);

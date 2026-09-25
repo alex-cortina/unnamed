@@ -14,13 +14,13 @@ const TURN_TIME := 9.0  # seconds per full circle
 const CHARGE_AT := 9.0
 const SPOT := Vector3(-4.5, 0.0, -5.5)  # near a wall torch, so his back is lit too
 
-var _camera: Camera3D
+var _camera: CameraRig
 var _wizard: Wizard
 var _caster: Caster
 var _t := 0.0
 
 
-func _init(camera: Camera3D, wizard: Wizard, caster: Caster) -> void:
+func _init(camera: CameraRig, wizard: Wizard, caster: Caster) -> void:
 	_camera = camera
 	_wizard = wizard
 	_caster = caster
@@ -37,6 +37,5 @@ func tick(dt: float) -> Vector3:
 	var center := _wizard.position
 	var angle := _t / TURN_TIME * TAU  # starts in front of him (he faces +Z)
 	var eye := center + Vector3(sin(angle) * DIST, EYE_Y, cos(angle) * DIST)
-	_camera.fov = FOV
-	_camera.look_at_from_position(eye, center + Vector3(0, LOOK_Y, 0), Vector3.UP)
+	_camera.close_up(eye, center + Vector3(0, LOOK_Y, 0), FOV)
 	return center + Vector3(0, 0, 5)

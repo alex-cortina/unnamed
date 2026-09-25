@@ -2,11 +2,11 @@ class_name InspectCamera
 extends RefCounted
 ## Dev tool: a close orbit camera for judging the player model in the running game.
 ## Tab toggles it. Mouse wheel zooms, Q/E orbit, R/F tilt. The game keeps running,
-## so he can still walk, swing and charge while you look. Keys 0-7 swap the model
-## variant (0 = current, 1-7 = A-G) by reloading the scene; the view survives the swap.
+## so he can still walk, swing and charge while you look. Keys 0-8 swap the model
+## variant (0 = current, 1-8 = A-H) by reloading the scene; the view survives the swap.
 ## L swaps the stage between the dungeon and a daylight desert (desert.gd) the same way.
 
-const VARIANT_KEYS: Dictionary[int, String] = {KEY_0: "", KEY_1: "a", KEY_2: "b", KEY_3: "c", KEY_4: "d", KEY_5: "e", KEY_6: "f", KEY_7: "g"}
+const VARIANT_KEYS: Dictionary[int, String] = {KEY_0: "", KEY_1: "a", KEY_2: "b", KEY_3: "c", KEY_4: "d", KEY_5: "e", KEY_6: "f", KEY_7: "g", KEY_8: "h"}
 const ZOOM_MIN := 1.2
 const ZOOM_MAX := 12.0
 const ORBIT_SPEED := 1.6  # radians per second
@@ -61,7 +61,7 @@ static func handle_input(event: InputEvent, tree: SceneTree) -> bool:
 
 ## Moves the camera to the orbit around `center` when active. Call after the game
 ## camera's own update.
-static func tick(dt: float, camera: Camera3D, center: Vector3) -> void:
+static func tick(dt: float, camera: CameraRig, center: Vector3) -> void:
 	if not active:
 		return
 	if Input.is_key_pressed(KEY_Q):
@@ -74,8 +74,7 @@ static func tick(dt: float, camera: Camera3D, center: Vector3) -> void:
 		tilt = maxf(TILT_MIN, tilt - TILT_SPEED * dt)
 	var look := center + Vector3(0, LOOK_Y, 0)
 	var eye := look + Vector3(sin(yaw) * cos(tilt), sin(tilt), cos(yaw) * cos(tilt)) * dist
-	camera.fov = FOV
-	camera.look_at_from_position(eye, look, Vector3.UP)
+	camera.close_up(eye, look, FOV)  # perspective while active; the game camera takes over again after
 
 
 ## True when the desert is the stage: picked with L, else the --desert launch arg.
@@ -87,4 +86,4 @@ static func use_desert() -> bool:
 
 static func label() -> String:
 	var model := "current" if variant == "" else variant.to_upper()
-	return "Model: %s  ·  Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  1-7 models A-G, 0 current  ·  L desert/dungeon" % model
+	return "Model: %s  ·  Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  1-8 models A-H, 0 current  ·  L desert/dungeon" % model

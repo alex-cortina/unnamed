@@ -1,8 +1,17 @@
 class_name Room
 extends Stage
 ## The 18 x 18 stone room: floor, walls, caps, pillars, torch pilasters, torches and mist.
+##
+## The Hades camera (CameraRig) looks in from the south-east, so the south and east walls
+## face it. The south wall is always low; with that camera the east wall is cut down to
+## the same low ledge, and its torch stands on an iron pole instead of a pilaster (the
+## flame and its light stay put). The old camera (key C) sees the room as it was.
 
 const WALL_H := 4.0
+const LOW_H := 0.7  # the low near walls; their caps sit on top, 0.9 high
+
+## Which camera a piece belongs to (see set_cutaway).
+enum Part { ALWAYS, OLD_CAMERA, CUTAWAY }
 
 var _fire: ParticlePool
 var _wall_mat: ShaderMaterial
@@ -13,6 +22,11 @@ var _torches: Array[Torch] = []
 var _mists: Array[ShaderMaterial] = []
 var _mist_drift: Array[Vector2] = []
 var _mist_offset: Array[Vector2] = []
+var _old_nodes: Array[Node3D] = []
+var _cut_nodes: Array[Node3D] = []
+var _solid: Array[Rect2] = []
+var _old_solid: Array[Rect2] = []
+var _cut_solid: Array[Rect2] = []
 
 
 class Torch:
@@ -36,6 +50,35 @@ func _ready() -> void:
 	_iron_mat = Mats.lambert(Mats.LIT_ACTOR, 0x2c2926)
 	_wood_mat = Mats.lambert(Mats.LIT_ACTOR, 0x3b2a1c)
 	_build()
+	set_cutaway(not CameraRig.old_camera)
+
+
+func set_cutaway(on: bool) -> void:
+	for n in _old_nodes:
+		n.visible = not on
+	for n in _cut_nodes:
+		n.visible = on
+	# in place: the wizard holds this same array
+	obstacles.clear()
+	obstacles.append_array(_solid)
+	obstacles.append_array(_cut_solid if on else _old_solid)
+
+
+## Files a piece (and its collision box, if it has one) under the camera it belongs to.
+func _register(node: Node3D, part: Part, solid: Rect2 = Rect2()) -> void:
+	var has_solid := solid.has_area()
+	match part:
+		Part.ALWAYS:
+			if has_solid:
+				_solid.append(solid)
+		Part.OLD_CAMERA:
+			_old_nodes.append(node)
+			if has_solid:
+				_old_solid.append(solid)
+		Part.CUTAWAY:
+			_cut_nodes.append(node)
+			if has_solid:
+				_cut_solid.append(solid)
 
 
 # Box whose UVs follow world space, so stone blocks line up across pieces.
@@ -53,13 +96,12 @@ func _world_box(w: float, h: float, d: float, center: Vector3, tile: float) -> G
 	return g
 
 
-func _block(w: float, h: float, d: float, x: float, y: float, z: float, mat: ShaderMaterial = null, collide: bool = false, cast: bool = false) -> void:
+func _block(w: float, h: float, d: float, x: float, y: float, z: float, mat: ShaderMaterial = null, collide: bool = false, cast: bool = false, part: Part = Part.ALWAYS) -> void:
 	var center := Vector3(x, y, z)
 	var mi := Mats.mesh(_world_box(w, h, d, center, 2.0), mat if mat != null else _wall_mat, cast)
 	mi.position = center
 	add_child(mi)
-	if collide:
-		obstacles.append(Rect2(x - w / 2.0, z - d / 2.0, w, d))
+	_register(mi, part, Rect2(x - w / 2.0, z - d / 2.0, w, d) if collide else Rect2())
 
 
 func _build() -> void:
@@ -67,17 +109,20 @@ func _build() -> void:
 	var floor_mat := Mats.lambert(Mats.LIT_ROOM, 0xffffff, ProcTextures.stone_floor(), Vector2(13, 13))  # ~3 units per tile
 	add_child(Mats.mesh(Geo.floor_plane(40, 40), floor_mat))
 
-	# outer walls (south wall is low so the camera sees in)
+	# outer walls (the near ones are low so the camera sees in; see the class notes)
 	_block(2 * h + 2, WALL_H, 1, 0, WALL_H / 2, -h - 0.5)
-	_block(1, WALL_H, 2 * h, h + 0.5, WALL_H / 2, 0)
+	_block(1, WALL_H, 2 * h, h + 0.5, WALL_H / 2, 0, null, false, false, Part.OLD_CAMERA)
+	_block(1, LOW_H, 2 * h, h + 0.5, LOW_H / 2, 0, null, false, false, Part.CUTAWAY)
 	_block(1, WALL_H, 2 * h, -h - 0.5, WALL_H / 2, 0)
-	_block(2 * h + 2, 0.7, 1, 0, 0.35, h + 0.5)
+	_block(2 * h + 2, LOW_H, 1, 0, LOW_H / 2, h + 0.5)
 
 	# wall caps
 	_block(2 * h + 2.3, 0.25, 1.3, 0, WALL_H + 0.125, -h - 0.5, _cap_mat)
-	_block(1.3, 0.25, 2 * h, h + 0.5, WALL_H + 0.125, 0, _cap_mat)
+	_block(1.3, 0.25, 2 * h, h + 0.5, WALL_H + 0.125, 0, _cap_mat, false, false, Part.OLD_CAMERA)
+	# stops short of the south cap, whose top is at the same height
+	_block(1.3, 0.2, 2 * h - 0.15, h + 0.5, LOW_H + 0.1, -0.075, _cap_mat, false, false, Part.CUTAWAY)
 	_block(1.3, 0.25, 2 * h, -h - 0.5, WALL_H + 0.125, 0, _cap_mat)
-	_block(2 * h + 2.3, 0.2, 1.3, 0, 0.8, h + 0.5, _cap_mat)
+	_block(2 * h + 2.3, 0.2, 1.3, 0, LOW_H + 0.1, h + 0.5, _cap_mat)
 
 	# corner pillars
 	for sx: float in [-1.0, 1.0]:
@@ -89,8 +134,9 @@ func _build() -> void:
 		_block(1.0, WALL_H, 0.5, x, WALL_H / 2, -h + 0.25, null, true, true)
 		_add_torch(Vector3(x, 2.3, -h + 0.5), Vector3(0, 0, 1))
 	for sx: float in [-1.0, 1.0]:
-		_block(0.5, WALL_H, 1.0, sx * (h - 0.25), WALL_H / 2, 0.5, null, true, true)
-		_add_torch(Vector3(sx * (h - 0.5), 2.3, 0.5), Vector3(-sx, 0, 0))
+		var east := sx > 0.0  # a near wall: see the class notes
+		_block(0.5, WALL_H, 1.0, sx * (h - 0.25), WALL_H / 2, 0.5, null, true, true, Part.OLD_CAMERA if east else Part.ALWAYS)
+		_add_torch(Vector3(sx * (h - 0.5), 2.3, 0.5), Vector3(-sx, 0, 0), east)
 
 	# low-lying mist layers (lit, so they glow near torches)
 	var mist_tex := ProcTextures.mist()
@@ -110,10 +156,15 @@ func _build() -> void:
 		_mist_offset.append(Vector2.ZERO)
 
 
-func _add_torch(pos: Vector3, normal: Vector3) -> void:
+## A wall torch. With `standing`, the Hades camera gets it on an iron pole instead (its
+## wall is cut down), with the flame in the same place.
+func _add_torch(pos: Vector3, normal: Vector3, standing: bool = false) -> void:
 	var g := Node3D.new()
 	g.transform = Transform3D(Basis.looking_at(normal, Vector3.UP, true), pos)
 	add_child(g)
+	if standing:
+		_register(g, Part.OLD_CAMERA)
+		_add_torch_stand(g.transform * Vector3(0, 0.33, 0.37))
 
 	var plate := Mats.mesh(Geo.box(0.2, 0.32, 0.05), _iron_mat)
 	plate.position.z = 0.025
@@ -138,6 +189,23 @@ func _add_torch(pos: Vector3, normal: Vector3) -> void:
 	add_child(t.glow)
 	t.seed_value = randf() * 100.0
 	_torches.append(t)
+
+
+## An iron pole on a small foot, carrying the torch's cup at `cup_pos`.
+func _add_torch_stand(cup_pos: Vector3) -> void:
+	var stand := Node3D.new()
+	stand.position = Vector3(cup_pos.x, 0.0, cup_pos.z)
+	add_child(stand)
+	var pole_h := cup_pos.y - 0.05
+	var pole := Mats.mesh(Geo.cylinder(0.035, 0.045, pole_h, 6), _iron_mat, true)
+	pole.position.y = pole_h / 2.0
+	var foot := Mats.mesh(Geo.box(0.3, 0.06, 0.3), _iron_mat)
+	foot.position.y = 0.03
+	var cup := Mats.mesh(Geo.cylinder(0.1, 0.06, 0.12, 6), _iron_mat)
+	cup.position.y = cup_pos.y
+	for part: Node3D in [pole, foot, cup]:
+		stand.add_child(part)
+	_register(stand, Part.CUTAWAY, Rect2(cup_pos.x - 0.15, cup_pos.z - 0.15, 0.3, 0.3))
 
 
 func tick(dt: float, time: float) -> void:

@@ -3,7 +3,7 @@ extends Node3D
 ## The player: a hooded wanderer with fire in his hand. Locomotion, dash (afterimages +
 ## squash), sword swing with its trail, the body/arm animation for charging and throwing,
 ## the walk cycle and the cape's sway. The body itself is built by wanderer_model.gd.
-## A skinned model (variant G, wanderer_skinned.gd) has no sword and animates its own
+## A skinned model (variants G and H, wanderer_skinned.gd) has no sword and animates its own
 ## legs and cloth: it takes the same cast pose and poses its skeleton from it.
 
 const RADIUS := 0.45
@@ -70,7 +70,7 @@ var right_shoulder: Node3D
 var sword: Node3D
 
 var _rig: WandererModel.Rig
-var _skinned: WandererSkinned  # set for a skinned model (variant G) instead of the joints
+var _skinned: WandererSkinned  # set for a skinned model (variants G, H) instead of the joints
 var _walk_phase := 0.0
 var _walk_amount := 0.0
 var _walk_dir := Vector3.BACK
@@ -140,12 +140,12 @@ func _build_body() -> void:
 	_apply_right_pose(_pose)
 
 
-## Model variants under comparison, picked with the user arg `--variant=a|b|c|d|e|f|g`
+## Model variants under comparison, picked with the user arg `--variant=a|b|c|d|e|f|g|h`
 ## (e.g. `godot --path game -- --variant=b`). Without it, the current model is used.
 ## Variants A-F build the same joints as WandererModel, so all animation still fits;
-## G is a skinned model (Rig.skinned) that poses itself from the same cast pose.
+## G and H are skinned models (Rig.skinned) that pose themselves from the same cast pose.
 static func _build_model(parent: Node3D) -> WandererModel.Rig:
-	var variant := InspectCamera.variant  # picked in game with keys 0-7 (dev tool)
+	var variant := InspectCamera.variant  # picked in game with keys 0-8 (dev tool)
 	if not InspectCamera.variant_chosen:
 		for arg: String in OS.get_cmdline_user_args():
 			if arg.begins_with("--variant="):

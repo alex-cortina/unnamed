@@ -127,3 +127,7 @@ hemi_ground={
 "type": "vec3",
 "value": Vector3(0.00699, 0.00561, 0.00439)
 }
+fog_depth_remap={
+"type": "vec2",
+"value": Vector2(1, 0)
+}

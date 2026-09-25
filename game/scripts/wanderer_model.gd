@@ -65,7 +65,7 @@ class Rig:
 	var sword: Node3D
 	var cape_mat: ShaderMaterial
 	var tunic_mat: ShaderMaterial
-	## Set instead of the joints above by a skinned model (variant G): an imported,
+	## Set instead of the joints above by a skinned model (variants G, H): an imported,
 	## animated skeleton that poses itself from the player's state (only left_hand is
 	## set with it). wizard.gd drives one or the other.
 	var skinned: WandererSkinned

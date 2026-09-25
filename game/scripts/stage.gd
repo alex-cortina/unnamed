@@ -23,6 +23,12 @@ func update_lights() -> void:
 	pass
 
 
+## True with the Hades camera: cut down whatever stands between it and the play area
+## (see CameraRig). False with the old camera.
+func set_cutaway(_on: bool) -> void:
+	pass
+
+
 ## Puts back the atmosphere declared in project.godot (the dungeon's night).
 static func reset_atmosphere() -> void:
 	for param in ATMOSPHERE:
