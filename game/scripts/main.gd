@@ -14,15 +14,21 @@ var _world: Node3D
 var _camera: CameraRig
 var _fire: ParticlePool
 var _smoke: ParticlePool
-var _room: Room
+var _stage: Stage  # the dungeon Room, or the Desert (dev tool, key L / --desert)
 var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
+var _viewer: ModelViewer  # debug only (--model-view)
 var _mouse := Vector2.ZERO
 var _time := 0.0
 
 
 func _ready() -> void:
+	if "--export-model" in OS.get_cmdline_user_args():
+		set_process(false)
+		_export_model()
+		return
+	Lights.all.clear()  # drop the lights of the scene before a reload (model swap, stage swap)
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
 	_world = _create_view()
 
@@ -36,8 +42,11 @@ func _ready() -> void:
 	_world.add_child(_fire)
 	_world.add_child(_smoke)
 
-	_room = Room.new(_fire)
-	_world.add_child(_room)
+	if InspectCamera.use_desert():
+		_stage = Desert.new()
+	else:
+		_stage = Room.new(_fire)
+	_world.add_child(_stage)
 
 	_effects = Effects.new(_fire, _smoke)
 	_world.add_child(_effects)
@@ -47,7 +56,7 @@ func _ready() -> void:
 	_caster = Caster.new()
 	_wizard.camera = _camera
 	_wizard.caster = _caster
-	_wizard.obstacles = _room.obstacles
+	_wizard.obstacles = _stage.obstacles
 	_world.add_child(_wizard)
 	_caster.wizard = _wizard
 	_caster.effects = _effects
@@ -58,8 +67,30 @@ func _ready() -> void:
 	_add_hint()
 	_mouse = get_viewport().get_visible_rect().size / 2.0
 
-	if "--demo" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--demo" in args:
 		add_child(DemoDriver.new())
+	if "--model-view" in args:
+		ignore_focus_loss = true
+		demo_input_only = true
+		_viewer = ModelViewer.new(_camera, _wizard, _caster)
+		add_child(_viewer)
+
+
+## Dev tool, user arg `--export-model` (with `--variant=e`, the only model it knows):
+## writes model E for Blender (see wanderer_glb.gd) and quits.
+func _export_model() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--variant=") and arg != "--variant=e":
+			push_error("--export-model exports model E only (--variant=e)")
+			get_tree().quit(1)
+			return
+	var err := WandererGlb.export_model()
+	if err == OK:
+		print("Exported model E to ", WandererGlb.path())
+	else:
+		push_error("Export of model E failed: %s" % error_string(err))
+	get_tree().quit(0 if err == OK else 1)
 
 
 ## The 3D view renders into a full-window SubViewport whose buffer holds finished
@@ -119,7 +150,7 @@ func _add_resolve_pass() -> void:
 func _add_hint() -> void:
 	var layer := CanvasLayer.new()
 	var label := Label.new()
-	label.text = HINT
+	label.text = HINT + "\n" + InspectCamera.label()
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["Consolas", "monospace"])
 	label.add_theme_font_override("font", font)
@@ -138,6 +169,8 @@ func _add_hint() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if demo_input_only and event.device != DemoDriver.DEVICE:
 		return  # recording: ignore the real mouse and keyboard
+	if InspectCamera.handle_input(event, get_tree()):
+		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		_mouse = motion.position
@@ -169,11 +202,13 @@ func _process(delta: float) -> void:
 
 	_camera.tick(dt, _time, _wizard.position)
 	_camera.update_aim(_mouse)
-	_wizard.tick(dt, _time, _camera.aim_point)
+	var aim := _camera.aim_point if _viewer == null else _viewer.tick(dt)
+	InspectCamera.tick(dt, _camera, _wizard.position)
+	_wizard.tick(dt, _time, aim)
 	_caster.tick(dt, _time)
-	_room.tick(dt, _time)
+	_stage.tick(dt, _time)
 	_effects.tick(dt, _time)
 	_wizard.tick_ghosts(dt)
 	_fire.tick(dt)
 	_smoke.tick(dt)
-	_room.update_mist_lights()
+	_stage.update_lights()

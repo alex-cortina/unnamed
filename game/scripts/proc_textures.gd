@@ -27,6 +27,9 @@ class Pixmap:
 		d[i + 2] = b
 		d[i + 3] = a
 
+	func set_alpha(x: int, y: int, a: float) -> void:
+		d[index(x, y) + 3] = a
+
 	func mul_px(x: int, y: int, fr: float, fg: float = -1.0, fb: float = -1.0) -> void:
 		if fg < 0.0:
 			fg = fr
@@ -202,24 +205,172 @@ static func stone_wall() -> ImageTexture:
 	return pm.to_texture()
 
 
-static func cloth() -> ImageTexture:
-	var s := 32
+# ----- the wanderer's outfit (muted base tones; the materials tint them) -----
+
+## Coarse burlap weave, 64 x 64: 2 x 2 over-under threads, loose and missing threads,
+## dirt and a drifting green / ochre stain. `holes` punches torn holes (alpha 0) and
+## `fringe` (0..1 of the height) tears the bottom rows into uneven strips for a hem.
+static func burlap(seed_value: int, holes: int, fringe: float) -> ImageTexture:
+	var s := 64
 	var pm := Pixmap.new(s, s)
-	var r := SeededRng.new(5)
+	var r := SeededRng.new(seed_value)
+	var dirt := TileNoise.new(s, 4, r)
+	var stain := TileNoise.new(s, 8, r)
 	var col := PackedFloat64Array()
+	var row := PackedFloat64Array()
 	for _i in s:
 		col.append(0.8 + r.next() * 0.3)
+		row.append(0.8 + r.next() * 0.3)
 	for y in s:
 		for x in s:
-			var v := col[x] * (0.88 + r.next() * 0.16)
-			v *= 0.8 if (y % 8 == 0 and r.next() < 0.5) else 1.0
-			pm.set_px(x, y, 255.0 * v * 0.9, 255.0 * v * 0.86, 255.0 * v * 0.8)
-	for _p in 6:
-		var px := int(floorf(r.next() * s))
-		var py := int(floorf(r.next() * s))
-		for i in 3:
-			for j in 2:
-				pm.mul_px(px + i, py + j, 0.7)
+			var warp := ((x >> 1) + (y >> 1)) % 2 == 0
+			var v := (col[x] if warp else row[y] * 0.86) * (0.88 + r.next() * 0.16)
+			if (x % 2 == 1 and warp) or (y % 2 == 1 and not warp):
+				v *= 0.9  # thread edge
+			var d := clampf((dirt.sample(x, y) - 0.42) * 2.2, 0.0, 1.0)
+			var h := stain.sample(x, y) - 0.5
+			pm.set_px(x, y,
+				215.0 * v * (1.0 - d * 0.35) * (1.0 - h * 0.3),
+				205.0 * v * (1.0 - d * 0.42) * (1.0 + h * 0.06),
+				180.0 * v * (1.0 - d * 0.55) * (1.0 - absf(h) * 0.25))
+	# missing and loose threads
+	for _t in 14:
+		var x := int(floorf(r.next() * s))
+		var y := int(floorf(r.next() * s))
+		var along_x := r.next() < 0.5
+		var length := 3 + int(floorf(r.next() * 7))
+		var k := 0.5 if r.next() < 0.7 else 1.3
+		for i in length:
+			if along_x:
+				pm.mul_px(x + i, y, k)
+			else:
+				pm.mul_px(x, y + i, k)
+	# torn holes with frayed, darkened rims (kept clear of the hem)
+	for _h in holes:
+		var cx := r.next() * s
+		var cy := 6.0 + r.next() * s * 0.55
+		var rx := 1.5 + r.next() * 2.5
+		var ry := 1.2 + r.next() * 2.0
+		for yy in range(int(cy - ry * 1.6) - 1, int(cy + ry * 1.6) + 2):
+			for xx in range(int(cx - rx * 1.6) - 1, int(cx + rx * 1.6) + 2):
+				var dx := (xx + 0.5 - cx) / rx
+				var dy := (yy + 0.5 - cy) / ry
+				var dd := dx * dx + dy * dy
+				if dd < 0.75 + r.next() * 0.4:
+					pm.set_alpha(xx, yy, 0.0)
+				elif dd < 2.2:
+					pm.mul_px(xx, yy, 0.62 + r.next() * 0.2)
+	# ragged hem: strips of uneven length, the torn ends darker
+	if fringe > 0.0:
+		var x := 0
+		while x < s:
+			var w := 1 + int(floorf(r.next() * 3.0))
+			var depth := int(floorf(fringe * s * (0.15 + 0.85 * r.next())))
+			for i in w:
+				for j in depth:
+					pm.set_alpha(x + i, s - 1 - j, 0.0)
+				for j in 3:
+					pm.mul_px(x + i, s - 1 - depth - j, 0.6 + 0.13 * j)
+			x += w
+	return pm.to_texture()
+
+
+## Worn leather, 32 x 32: mottled tone, dark creases, pale scuffs.
+static func leather(seed_value: int) -> ImageTexture:
+	var s := 32
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(seed_value)
+	_leather_fill(pm, r)
+	return pm.to_texture()
+
+
+static func _leather_fill(pm: Pixmap, r: SeededRng) -> void:
+	var n1 := TileNoise.new(pm.w, 4, r)
+	var n2 := TileNoise.new(pm.w, 8, r)
+	for y in pm.h:
+		for x in pm.w:
+			var v := 0.62 + 0.4 * n1.sample(x, y) + 0.16 * n2.sample(x, y) + r.next() * 0.08
+			pm.set_px(x, y, 220.0 * v, 200.0 * v, 185.0 * v)
+	for _c in 8:
+		var x := int(floorf(r.next() * pm.w))
+		var y := int(floorf(r.next() * pm.h))
+		var k := 0.6 if r.next() < 0.65 else 1.25
+		for _i in 3 + int(floorf(r.next() * 6.0)):
+			pm.mul_px(x, y, k)
+			x += 1 if r.next() < 0.7 else 0
+			y += 1 if r.next() < 0.5 else -1
+
+
+## The laced leather vest, 64 x 32, wrapped once around the torso (front at u = 0.5):
+## a dark lacing gap down the front crossed by pale laces, and stitched side seams.
+static func vest() -> ImageTexture:
+	var pm := Pixmap.new(64, 32)
+	var r := SeededRng.new(17)
+	_leather_fill(pm, r)
+	for y in 32:
+		for x: int in [15, 16, 47, 48]:
+			pm.mul_px(x, y, 0.62)  # side seams
+		pm.mul_px(27, y, 0.7)  # worn edges along the opening
+		pm.mul_px(36, y, 0.7)
+	# the dark lacing gap with eyelets, and pale laces crossing it
+	var lace: Array[int] = [0, 1, 2, 1]
+	for y in range(7, 26):
+		for x in range(29, 35):
+			pm.mul_px(x, y, 0.22 if x == 29 or x == 34 else 0.3)
+		var k := lace[y % 4]
+		pm.set_px(30 + k, y, 228, 208, 160)
+		pm.set_px(33 - k, y, 210, 188, 140)
+	# the shirt shows above the vest, at the neck and over the shoulders
+	for y in 7:
+		for x in 64:
+			var v := 0.85 + r.next() * 0.2
+			pm.set_px(x, y, 105.0 * v, 98.0 * v, 84.0 * v)
+	return pm.to_texture()
+
+
+## Plain, tightly woven dark cloth (hood, sleeves, trousers), 32 x 32.
+static func plain_cloth(seed_value: int) -> ImageTexture:
+	var s := 32
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(seed_value)
+	var n := TileNoise.new(s, 4, r)
+	for y in s:
+		for x in s:
+			var v := 0.78 + 0.22 * n.sample(x, y) + r.next() * 0.08
+			if (x + y) % 2 == 0:
+				v *= 0.95
+			pm.set_px(x, y, 215.0 * v, 205.0 * v, 195.0 * v)
+	return pm.to_texture()
+
+
+## Pale felt for the folded boot cuffs, 16 x 16: soft blotches.
+static func felt() -> ImageTexture:
+	var s := 16
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(29)
+	var n := TileNoise.new(s, 4, r)
+	for y in s:
+		for x in s:
+			var v := 0.78 + 0.25 * n.sample(x, y) + r.next() * 0.06
+			pm.set_px(x, y, 230.0 * v, 220.0 * v, 185.0 * v)
+	return pm.to_texture()
+
+
+## Linen strips wound around the forearms, 32 x 32: slanted bands with dark gaps.
+static func wraps() -> ImageTexture:
+	var s := 32
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(37)
+	var band := PackedFloat64Array()
+	for _i in 8:
+		band.append(0.78 + r.next() * 0.3)
+	for y in s:
+		for x in s:
+			var k := (x + y) % 32
+			var v := band[k >> 2] * (0.9 + r.next() * 0.12)
+			if k % 4 == 0:
+				v *= 0.55
+			pm.set_px(x, y, 225.0 * v, 212.0 * v, 185.0 * v)
 	return pm.to_texture()
 
 
@@ -260,4 +411,52 @@ static func scorch() -> ImageTexture:
 			a = a * (0.75 + 0.25 * r.next())
 			a = roundf(a * 5.0) / 5.0  # chunky alpha steps
 			pm.set_px(x, y, 255, 255, 255, a * 255.0)
+	return pm.to_texture()
+
+
+## Desert sand (desert.gd): warm grains, soft wavy wind ripples in patches, a few pebbles. Tiles.
+static func sand() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(45)
+	var patches := TileNoise.new(s, 4, r)
+	var bend := TileNoise.new(s, 3, r)
+	var calm := TileNoise.new(s, 2, r)
+	for y in s:
+		for x in s:
+			var k := 0.92 + patches.sample(x, y) * 0.08 + r.next() * 0.1
+			# ripples: 6 wavy bands down the tile, a dark trough under each crest, fading out in calm patches
+			var ph := (y + bend.sample(x, y) * 22.0) / s * 6.0 * TAU
+			var v := sin(ph)
+			var strength := clampf(calm.sample(x, y) * 2.0 - 0.4, 0.0, 1.0)
+			if v > 0.8:
+				k *= 1.0 + 0.04 * strength
+			elif v < -0.6 and cos(ph) > 0.0:
+				k *= 1.0 - 0.07 * strength
+			pm.set_px(x, y, 198.0 * k, 164.0 * k, 118.0 * k)
+	for _i in 34:
+		var x := int(floorf(r.next() * s))
+		var y := int(floorf(r.next() * s))
+		if r.next() < 0.5:
+			pm.mul_px(x, y, 0.68, 0.64, 0.6)  # dark pebble
+		else:
+			pm.mul_px(x, y, 1.12, 1.1, 1.08)  # bright grain
+	return pm.to_texture()
+
+
+## Weathered desert rock (desert.gd): chunky blotches in a few flat tones, dark pits. Tiles.
+static func desert_rock() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(52)
+	var n1 := TileNoise.new(s, 4, r)
+	var n2 := TileNoise.new(s, 8, r)
+	for y in s:
+		for x in s:
+			var v := n1.sample(x, y) * 0.6 + n2.sample(x, y) * 0.4
+			var k := 0.72 + roundf(v * 4.0) / 4.0 * 0.4 + r.next() * 0.08  # stepped tones
+			var warm := 1.0 + (n2.sample(x + 17.0, y + 9.0) - 0.5) * 0.12
+			pm.set_px(x, y, 160.0 * k * warm, 132.0 * k, 106.0 * k / warm)
+	for _i in 60:
+		pm.mul_px(int(floorf(r.next() * s)), int(floorf(r.next() * s)), 0.62)
 	return pm.to_texture()

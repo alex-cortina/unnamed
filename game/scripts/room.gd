@@ -1,12 +1,8 @@
 class_name Room
-extends Node3D
+extends Stage
 ## The 18 x 18 stone room: floor, walls, caps, pillars, torch pilasters, torches and mist.
 
-const HALF := 9.0  # room is 18 x 18 units
 const WALL_H := 4.0
-
-## xz boxes the player collides with, as Rect2(min_x, min_z, size_x, size_z).
-var obstacles: Array[Rect2] = []
 
 var _fire: ParticlePool
 var _wall_mat: ShaderMaterial
@@ -33,6 +29,7 @@ func _init(fire: ParticlePool) -> void:
 
 
 func _ready() -> void:
+	Stage.reset_atmosphere()
 	var wall_tex := ProcTextures.stone_wall()
 	_wall_mat = Mats.lambert(Mats.LIT_ROOM, 0xffffff, wall_tex)
 	_cap_mat = Mats.lambert(Mats.LIT_ROOM, 0x7a7570, wall_tex)
@@ -166,6 +163,6 @@ func tick(dt: float, time: float) -> void:
 
 
 ## Called once all lights are final for the frame: the mist lights itself.
-func update_mist_lights() -> void:
+func update_lights() -> void:
 	for m in _mists:
 		Lights.write_to(m)

@@ -10,6 +10,7 @@ class Data:
 	var pos := PackedVector3Array()
 	var nrm := PackedVector3Array()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()  # optional; used by the swaying cloth (hang weight in x)
 	var idx := PackedInt32Array()
 
 	func add(p: Vector3, n: Vector3, t: Vector2) -> void:
@@ -27,8 +28,20 @@ class Data:
 		var nb := xf.basis.inverse().transposed()
 		for i in pos.size():
 			out.add(xf * pos[i], (nb * nrm[i]).normalized(), uv[i])
+		out.uv2 = uv2.duplicate()
 		out.idx = idx.duplicate()
 		return out
+
+	## Appends another part (same attributes) into this one.
+	func merge(other: Data) -> Data:
+		var base := pos.size()
+		pos.append_array(other.pos)
+		nrm.append_array(other.nrm)
+		uv.append_array(other.uv)
+		uv2.append_array(other.uv2)
+		for i in other.idx:
+			idx.append(base + i)
+		return self
 
 	## Area-weighted smooth normals over the indexed triangles, like BufferGeometry.computeVertexNormals.
 	func compute_normals() -> void:
@@ -46,12 +59,23 @@ class Data:
 		for i in pos.size():
 			nrm[i] = acc[i].normalized()
 
+	## Loft-style grids repeat their first column at the end (u = 0 and u = 1); share
+	## the normals there so the seam shows no crease.
+	func weld_seam(rows: int, seg: int) -> void:
+		for r in rows:
+			var a := r * (seg + 1)
+			var n := (nrm[a] + nrm[a + seg]).normalized()
+			nrm[a] = n
+			nrm[a + seg] = n
+
 	func to_mesh() -> ArrayMesh:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = pos
 		arrays[Mesh.ARRAY_NORMAL] = nrm
 		arrays[Mesh.ARRAY_TEX_UV] = uv
+		if uv2.size() == pos.size():
+			arrays[Mesh.ARRAY_TEX_UV2] = uv2
 		var rev := PackedInt32Array()
 		rev.resize(idx.size())
 		for t in range(0, idx.size(), 3):
@@ -154,10 +178,6 @@ static func _cylinder_cap(g: Data, top: bool, radius: float, half: float, radial
 			g.tri(i + 1, i, c)
 
 
-static func cone(radius: float, h: float, radial: int) -> Data:
-	return cylinder(0.0, radius, h, radial)
-
-
 static func sphere(radius: float, width_segs: int, height_segs: int) -> Data:
 	var g := Data.new()
 	var grid: Array[PackedInt32Array] = []
@@ -190,23 +210,33 @@ static func sphere(radius: float, width_segs: int, height_segs: int) -> Data:
 	return g
 
 
-static func torus(radius: float, tube: float, radial_segs: int, tubular_segs: int) -> Data:
+## Smooth tube through a stack of elliptical rings, top ring first. Each ring is
+## Vector4(y, radius_x, radius_z, z_offset). u runs around starting at the back, so the
+## front (+Z) sits at u = 0.5; v runs with height (1 at the top ring, 0 at the bottom)
+## like Three's cylinder. A ring with a near-zero radius closes the tube into a tip.
+## `skip` optionally marks quads to leave out: skip.call(ring_index, segment_index) -> bool.
+static func loft(rings: Array[Vector4], seg: int, skip: Callable = Callable()) -> Data:
 	var g := Data.new()
-	for j in radial_segs + 1:
-		for i in tubular_segs + 1:
-			var u := float(i) / tubular_segs * TAU
-			var v := float(j) / radial_segs * TAU
-			var p := Vector3((radius + tube * cos(v)) * cos(u), (radius + tube * cos(v)) * sin(u), tube * sin(v))
-			var center := Vector3(radius * cos(u), radius * sin(u), 0.0)
-			g.add(p, (p - center).normalized(), Vector2(float(i) / tubular_segs, float(j) / radial_segs))
-	for j in range(1, radial_segs + 1):
-		for i in range(1, tubular_segs + 1):
-			var a := (tubular_segs + 1) * j + i - 1
-			var b := (tubular_segs + 1) * (j - 1) + i - 1
-			var c := (tubular_segs + 1) * (j - 1) + i
-			var d := (tubular_segs + 1) * j + i
-			g.tri(a, b, d)
-			g.tri(b, c, d)
+	var y_top := rings[0].x
+	var y_bot := rings[rings.size() - 1].x
+	var span := y_top - y_bot if absf(y_top - y_bot) > 1e-6 else 1.0
+	for rg in rings:
+		for x in seg + 1:
+			var u := float(x) / seg
+			var theta := u * TAU + PI
+			g.add(Vector3(rg.y * sin(theta), rg.x, rg.w + rg.z * cos(theta)), Vector3.UP, Vector2(u, (rg.x - y_bot) / span))
+	for r in rings.size() - 1:
+		for x in seg:
+			if skip.is_valid():
+				var skipped: bool = skip.call(r, x)
+				if skipped:
+					continue
+			var a := r * (seg + 1) + x
+			var b := a + seg + 1
+			g.tri(a, b, a + 1)
+			g.tri(b, b + 1, a + 1)
+	g.compute_normals()
+	g.weld_seam(rings.size(), seg)
 	return g
 
 

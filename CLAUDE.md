@@ -49,4 +49,5 @@ Add new items here only when the user clearly commits. Write the date and one li
 
 - Folder: `C:\dev\unnamed`
 - `art\` exists and is empty.
+- `art\style-prompt.md` holds the art style prompt. Use its style block for every image prompt, so the look stays consistent.
 - No code yet. Not a git repository yet.

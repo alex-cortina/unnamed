@@ -6,6 +6,7 @@ extends RefCounted
 const LIT_ROOM := preload("res://shaders/lit_room.gdshader")
 const LIT_ACTOR := preload("res://shaders/lit_actor.gdshader")
 const LIT_CLOTH := preload("res://shaders/lit_cloth.gdshader")
+const LIT_CAPE := preload("res://shaders/lit_cape.gdshader")
 const MIST := preload("res://shaders/mist.gdshader")
 const FX_ADD := preload("res://shaders/fx_add.gdshader")
 const FX_CORE := preload("res://shaders/fx_core.gdshader")

@@ -1,0 +1,44 @@
+class_name Stage
+extends Node3D
+## The place the player stands in: the dungeon room (room.gd) or the daylight desert
+## test scene (desert.gd). main.gd builds one of them and drives it through this API.
+
+## Half the size of the walkable square; the player and thrown fireballs stay inside.
+const HALF := 9.0
+
+## The global uniforms every lit shader reads (see shaders/common.gdshaderinc).
+const ATMOSPHERE: Array[StringName] = [&"fog_srgb", &"fog_density", &"sky_srgb", &"hemi_sky", &"hemi_ground"]
+
+## xz boxes the player collides with, as Rect2(min_x, min_z, size_x, size_z).
+var obstacles: Array[Rect2] = []
+
+
+## Per-frame update (torches, mist drift, ...).
+func tick(_dt: float, _time: float) -> void:
+	pass
+
+
+## Called once all lights are final for the frame.
+func update_lights() -> void:
+	pass
+
+
+## Puts back the atmosphere declared in project.godot (the dungeon's night).
+static func reset_atmosphere() -> void:
+	for param in ATMOSPHERE:
+		var entry: Dictionary = ProjectSettings.get_setting("shader_globals/" + param)
+		RenderingServer.global_shader_parameter_set(param, entry["value"])
+
+
+## Sets the atmosphere. Fog and sky colors are sRGB hex like Mats.srgb; the
+## hemisphere light is sRGB hex times an intensity, like THREE.HemisphereLight.
+static func set_atmosphere(fog_hex: int, fog_density: float, sky_hex: int, hemi_sky_hex: int, hemi_ground_hex: int, hemi_intensity: float) -> void:
+	RenderingServer.global_shader_parameter_set(&"fog_srgb", _vec(Mats.srgb(fog_hex)))
+	RenderingServer.global_shader_parameter_set(&"fog_density", fog_density)
+	RenderingServer.global_shader_parameter_set(&"sky_srgb", _vec(Mats.srgb(sky_hex)))
+	RenderingServer.global_shader_parameter_set(&"hemi_sky", _vec(U.lin(hemi_sky_hex)) * hemi_intensity)
+	RenderingServer.global_shader_parameter_set(&"hemi_ground", _vec(U.lin(hemi_ground_hex)) * hemi_intensity)
+
+
+static func _vec(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)

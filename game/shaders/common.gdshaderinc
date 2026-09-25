@@ -9,12 +9,19 @@
 // same space the sketch does. See main.gd for the viewport setup.
 
 const float THREE_EXPOSURE = 1.05 / 0.6;
-const float FOG_DENSITY = 0.04;
-const vec3 FOG_SRGB = vec3(10.0, 10.0, 14.0) / 255.0;  // 0x0a0a0e
 
-// HemisphereLight(0x5a6684, 0x14110e, 1.0), linear
-const vec3 HEMI_SKY = vec3(0.10224, 0.13287, 0.23074);
-const vec3 HEMI_GROUND = vec3(0.00699, 0.00561, 0.00439);
+// The stage's atmosphere: global uniforms (declared in project.godot, whose defaults
+// are the dungeon's; each stage sets its own in Stage.set_atmosphere, see stage.gd).
+//   fog_srgb, fog_density  FogExp2 color (sRGB) and density; the dungeon's is 0x0a0a0e, 0.04
+//   sky_srgb               background color straight up; empty pixels fade from fog_srgb
+//                          at the horizon to this (the dungeon's equals fog_srgb)
+//   hemi_sky, hemi_ground  HemisphereLight colors, linear; the dungeon's is
+//                          HemisphereLight(0x5a6684, 0x14110e, 1.0)
+global uniform vec3 fog_srgb;
+global uniform float fog_density;
+global uniform vec3 sky_srgb;
+global uniform vec3 hemi_sky;
+global uniform vec3 hemi_ground;
 
 const mat3 ACES_IN = mat3(
 	vec3(0.59719, 0.07600, 0.02840),
@@ -39,10 +46,10 @@ vec3 sketch_output(vec3 c) {
 
 // FogExp2 applied to an already encoded color, by view depth.
 vec3 sketch_fog(vec3 srgb, float view_depth) {
-	float d = FOG_DENSITY * view_depth;
-	return mix(srgb, FOG_SRGB, 1.0 - exp(-d * d));
+	float d = fog_density * view_depth;
+	return mix(srgb, fog_srgb, 1.0 - exp(-d * d));
 }
 
 vec3 hemisphere(vec3 world_normal) {
-	return mix(HEMI_GROUND, HEMI_SKY, 0.5 * world_normal.y + 0.5);
+	return mix(hemi_ground, hemi_sky, 0.5 * world_normal.y + 0.5);
 }

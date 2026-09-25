@@ -104,3 +104,26 @@ charge={
 textures/default_filters/anisotropic_filtering_level=3
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.039, 0.039, 0.055, 1)
+
+[shader_globals]
+
+fog_srgb={
+"type": "vec3",
+"value": Vector3(0.039215688, 0.039215688, 0.05490196)
+}
+fog_density={
+"type": "float",
+"value": 0.04
+}
+sky_srgb={
+"type": "vec3",
+"value": Vector3(0.039215688, 0.039215688, 0.05490196)
+}
+hemi_sky={
+"type": "vec3",
+"value": Vector3(0.10224, 0.13287, 0.23074)
+}
+hemi_ground={
+"type": "vec3",
+"value": Vector3(0.00699, 0.00561, 0.00439)
+}

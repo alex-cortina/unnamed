@@ -1,7 +1,10 @@
 class_name Wizard
 extends Node3D
-## The hooded fire wizard: low-poly body, locomotion, dash (afterimages + squash),
-## sword swing with its trail, and the body/arm animation for charging and throwing.
+## The player: a hooded wanderer with fire in his hand. Locomotion, dash (afterimages +
+## squash), sword swing with its trail, the body/arm animation for charging and throwing,
+## the walk cycle and the cape's sway. The body itself is built by wanderer_model.gd.
+## A skinned model (variant G, wanderer_skinned.gd) has no sword and animates its own
+## legs and cloth: it takes the same cast pose and poses its skeleton from it.
 
 const RADIUS := 0.45
 const MOVE_SPEED := 5.2
@@ -26,7 +29,7 @@ const SWING_SLASH_END := 0.5
 # twist/lean/roll: whole body (positive twist pulls the fire shoulder back), bal: sword arm reaching forward.
 enum P { YAW, PITCH, ELBOW, TWIST, LEAN, ROLL, BAL }
 const POSE_N := 7
-const REST_L: Array[float] = [0.4, -0.95, 0.0, 0.0, 0.0, 0.0, 0.0]
+const REST_L: Array[float] = [0.0, -0.12, -0.2, 0.0, 0.0, 0.0, 0.0]  # fire arm hangs at his side
 const COCK_L: Array[float] = [2.0, -1.5, -1.5, 0.3, -0.08, -0.04, 1.0]     # quarterback hold
 const PULL_L: Array[float] = [0.3, 0.05, -0.1, 0.12, -0.05, -0.02, 0.0]    # added at full charge
 const OVER_L: Array[float] = [1.0, -2.4, -1.2, 0.12, 0.0, -0.02, 0.7]      # hand over the shoulder
@@ -38,6 +41,15 @@ const THROW_END := 0.62
 const POSE_SPRING := 22.0    # ~0.22 s ease into / out of the hold
 
 const TRAIL_SEG := 22
+
+# ----- walk cycle and cloth -----
+const STEP_RATE := 2.6       # walk phase (radians) per unit traveled
+const HIP_SWING := 0.5       # radians at full speed
+const KNEE_BEND := 0.85
+const CAPE_DRAG := 0.065     # hem trails this far per unit of speed
+const CAPE_MAX := 0.45
+const CAPE_SPRING := 70.0    # stiffness (1/s^2): a slow, soft swing
+const CAPE_DAMP := 6.5
 
 ## Set by main before _ready.
 var camera: Camera3D
@@ -57,7 +69,15 @@ var left_hand: Node3D
 var right_shoulder: Node3D
 var sword: Node3D
 
+var _rig: WandererModel.Rig
+var _skinned: WandererSkinned  # set for a skinned model (variant G) instead of the joints
 var _walk_phase := 0.0
+var _walk_amount := 0.0
+var _walk_dir := Vector3.BACK
+var _cape_off := Vector3.ZERO  # hem offset, facing space
+var _cape_vel := Vector3.ZERO
+var _prev_yaw := 0.0
+var _prev_local_vel := Vector3.ZERO
 var _squash := 0.0
 var _cast_vel := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
 var _throw_from := PackedFloat32Array(REST_L)
@@ -82,6 +102,7 @@ var _source_nodes: Array[Node3D] = []
 class Ghost:
 	var root: Node3D
 	var nodes: Array[Node3D] = []
+	var skeleton: Skeleton3D  # a skinned model's afterimage
 	var material: ShaderMaterial
 	var age := 0.0
 	var active := false
@@ -89,128 +110,55 @@ class Ghost:
 
 func _ready() -> void:
 	_build_body()
-	_build_trail()
-	_build_ghosts()
+	if _skinned == null:
+		_build_trail()
+		_build_ghosts()
+	else:
+		_build_skinned_ghosts()
 
 
 # =====================================================================
 # Body
 # =====================================================================
 
-## Cylinder tube with a torn, jagged bottom edge and uneven folds.
-static func ragged_tube(r_top: float, r_bot: float, h: float, seg: int, jag: float, seed_value: int) -> Geo.Data:
-	var g := Geo.cylinder(r_top, r_bot, h, seg, 2, true)
-	var r := SeededRng.new(seed_value)
-	var cut := PackedFloat64Array()
-	for _i in seg:
-		cut.append(r.next())
-	var fold := PackedFloat64Array()
-	for _i in seg:
-		fold.append(r.next())
-	for iy in 3:
-		for ix in seg + 1:
-			var i := iy * (seg + 1) + ix
-			var k := ix % seg
-			var f := 1.0 + (iy / 2.0) * (fold[k] - 0.5) * 0.28
-			var p := g.pos[i]
-			var y := p.y
-			if iy == 2:
-				y += jag * (0.55 + 0.45 * cut[k]) if k % 2 == 1 else jag * 0.15 * cut[k]
-			if iy == 1:
-				y += (cut[k] - 0.5) * jag * 0.3
-			g.pos[i] = Vector3(p.x * f, y, p.z * f)
-	g.compute_normals()
-	return g
-
-
-func _part(data: Geo.Data, mat: Material, pos: Vector3 = Vector3.ZERO, shadow: bool = true) -> MeshInstance3D:
-	var mi := Mats.mesh(data, mat, shadow)
-	mi.position = pos
-	return mi
-
-
 func _build_body() -> void:
-	var cloth := ProcTextures.cloth()
-	var robe_mat := Mats.lambert(Mats.LIT_CLOTH, 0x5a4b3d, cloth)
-	var mantle_mat := Mats.lambert(Mats.LIT_CLOTH, 0x4f4338, cloth)
-	var wrap_mat := Mats.lambert(Mats.LIT_ACTOR, 0x8a7760)
-	var rope_mat := Mats.lambert(Mats.LIT_ACTOR, 0x5a4630)
-	var steel_mat := Mats.lambert(Mats.LIT_ACTOR, 0xa8aeb6)
-	steel_mat.set_shader_parameter("emissive", Mats.srgb(0x16181b))
-	var dark_steel_mat := Mats.lambert(Mats.LIT_ACTOR, 0x4a4744)
-	var leather_mat := Mats.lambert(Mats.LIT_ACTOR, 0x3a2616)
-	var void_mat := ShaderMaterial.new()
-	void_mat.shader = Mats.VOID
-
 	lean = Node3D.new()     # velocity lean, bob, squash
 	lean.rotation_order = EULER_ORDER_XYZ
 	facing = Node3D.new()   # aim yaw
-	twist = Node3D.new()    # body twist during sword swing and throws
-	twist.rotation_order = EULER_ORDER_XYZ
 	add_child(lean)
 	lean.add_child(facing)
-	facing.add_child(twist)
-
-	twist.add_child(_part(ragged_tube(0.2, 0.44, 1.2, 14, 0.24, 3), robe_mat, Vector3(0, 0.62, 0)))
-	twist.add_child(_part(ragged_tube(0.13, 0.37, 0.45, 10, 0.16, 9), mantle_mat, Vector3(0, 1.18, 0)))
-	var belt := _part(Geo.torus(0.29, 0.028, 5, 12), rope_mat, Vector3(0, 0.78, 0))
-	belt.rotation.x = PI / 2.0
-	twist.add_child(belt)
-
-	var hood := _part(Geo.sphere(0.2, 8, 6), mantle_mat, Vector3(0, 1.5, -0.02))
-	hood.scale = Vector3(1, 1.05, 1.1)
-	twist.add_child(hood)
-	var hood_peak := _part(Geo.cone(0.15, 0.36, 6), mantle_mat, Vector3(0, 1.6, -0.2))
-	hood_peak.rotation.x = -1.1
-	twist.add_child(hood_peak)
-	twist.add_child(_part(Geo.torus(0.13, 0.04, 5, 10), mantle_mat, Vector3(0, 1.47, 0.14)))
-	var face := _part(Geo.sphere(0.12, 8, 6), void_mat, Vector3(0, 1.46, 0.13), false)
-	face.scale = Vector3(1, 1.1, 0.45)
-	twist.add_child(face)
-
-	# fire arm (his left, +X). He faces +Z. It bends at the elbow: upper sleeve,
-	# cloth-bunched elbow, forearm sleeve with the ragged cuff. The flame sits just above
-	# this hand, so the arm casts no shadow (it would black out the floor).
-	left_shoulder = _shoulder(1.0)
-	left_shoulder.add_child(_part(ragged_tube(0.07, 0.1, 0.27, 7, 0.0, 21), robe_mat, Vector3(0, -0.135, 0), false))
-	left_elbow = Node3D.new()
-	left_elbow.position.y = -0.26
-	left_shoulder.add_child(left_elbow)
-	left_elbow.add_child(_part(Geo.sphere(0.094, 7, 5), robe_mat, Vector3.ZERO, false))
-	left_elbow.add_child(_part(ragged_tube(0.095, 0.13, 0.28, 7, 0.07, 31), robe_mat, Vector3(0, -0.11, 0), false))
-	left_hand = Node3D.new()
-	left_hand.position.y = -0.26
-	left_elbow.add_child(left_hand)
-	left_hand.add_child(_part(Geo.sphere(0.065, 6, 5), wrap_mat, Vector3.ZERO, false))
-
-	# sword arm (his right, -X)
-	right_shoulder = _shoulder(-1.0)
-	right_shoulder.add_child(_part(ragged_tube(0.07, 0.13, 0.5, 7, 0.07, 22), robe_mat, Vector3(0, -0.25, 0)))
-	var right_hand := Node3D.new()
-	right_hand.position.y = -0.52
-	right_shoulder.add_child(right_hand)
-	right_hand.add_child(_part(Geo.sphere(0.065, 6, 5), wrap_mat))
-
-	# sword in the right hand; blade points down local -Y from the grip
-	sword = Node3D.new()
-	sword.rotation_order = EULER_ORDER_XYZ
-	right_hand.add_child(sword)
-	sword.add_child(_part(Geo.cylinder(0.02, 0.02, 0.16, 5), leather_mat))
-	sword.add_child(_part(Geo.sphere(0.035, 5, 4), dark_steel_mat, Vector3(0, 0.1, 0)))
-	sword.add_child(_part(Geo.box(0.22, 0.035, 0.05), dark_steel_mat, Vector3(0, -0.08, 0)))
-	var blade := _part(Geo.cylinder(0.045, 0.006, 0.9, 4), steel_mat, Vector3(0, -0.53, 0))
-	blade.scale.z = 0.25
-	sword.add_child(blade)
-
+	_rig = _build_model(facing)
+	_skinned = _rig.skinned
+	left_hand = _rig.left_hand
+	if _skinned != null:
+		return  # no joints: it poses itself (WandererSkinned.animate, called from tick)
+	twist = _rig.twist      # upper body twist during sword swing and throws
+	left_shoulder = _rig.left_shoulder
+	left_elbow = _rig.left_elbow
+	right_shoulder = _rig.right_shoulder
+	sword = _rig.sword
 	_apply_right_pose(_pose)
 
 
-func _shoulder(side: float) -> Node3D:
-	var s := Node3D.new()
-	s.position = Vector3(0.27 * side, 1.3, 0.0)
-	s.rotation_order = EULER_ORDER_YXZ
-	twist.add_child(s)
-	return s
+## Model variants under comparison, picked with the user arg `--variant=a|b|c|d|e|f|g`
+## (e.g. `godot --path game -- --variant=b`). Without it, the current model is used.
+## Variants A-F build the same joints as WandererModel, so all animation still fits;
+## G is a skinned model (Rig.skinned) that poses itself from the same cast pose.
+static func _build_model(parent: Node3D) -> WandererModel.Rig:
+	var variant := InspectCamera.variant  # picked in game with keys 0-7 (dev tool)
+	if not InspectCamera.variant_chosen:
+		for arg: String in OS.get_cmdline_user_args():
+			if arg.begins_with("--variant="):
+				variant = arg.trim_prefix("--variant=")
+	InspectCamera.variant = variant
+	var script_path := "res://scripts/wanderer_model_%s.gd" % variant
+	if variant != "" and ResourceLoader.exists(script_path):
+		var variant_script := load(script_path) as GDScript
+		var built: Object = variant_script.call("build", parent)
+		if built is WandererModel.Rig:
+			return built as WandererModel.Rig
+		push_error("%s: build() must return a WandererModel.Rig" % script_path)
+	return WandererModel.build(parent)
 
 
 # =====================================================================
@@ -222,6 +170,8 @@ func request_dash() -> void:
 
 
 func request_swing() -> void:
+	if _skinned != null:
+		return  # no sword on this model
 	if not _swing_active:
 		_swing_active = true
 		_swing_t = 0.0
@@ -239,7 +189,7 @@ func begin_throw() -> void:
 # =====================================================================
 
 func _resolve_collisions(p: Vector3) -> Vector3:
-	var lim := Room.HALF - RADIUS
+	var lim := Stage.HALF - RADIUS
 	p.x = clampf(p.x, -lim, lim)
 	p.z = clampf(p.z, -lim, lim)
 	for b in obstacles:
@@ -304,16 +254,22 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 
 	# body motion: lean into velocity, walk bob, squash
 	var speed := Vector2(vel.x, vel.z).length()
-	_walk_phase += speed * dt * 2.3
+	_walk_phase += minf(speed, MOVE_SPEED) * dt * STEP_RATE
 	lean.rotation.x = U.damp(lean.rotation.x, vel.z * 0.028, 10.0, dt)
 	lean.rotation.z = U.damp(lean.rotation.z, -vel.x * 0.028, 10.0, dt)
-	lean.position.y = absf(sin(_walk_phase)) * 0.035 * minf(1.0, speed / MOVE_SPEED)
+	if _skinned == null:  # a skinned model's clips bob on their own
+		lean.position.y = absf(sin(_walk_phase)) * 0.035 * minf(1.0, speed / MOVE_SPEED)
 	_squash = U.damp(_squash, 0.0, 9.0, dt)
 	lean.scale = Vector3(1.0 + _squash * 0.6, 1.0 - _squash, 1.0 + _squash * 0.6)
 	facing.rotation.y = yaw
 
 	_tick_fire_arm(dt, time)
-	_tick_sword_arm(dt, time)
+	if _skinned != null:
+		_skinned.animate(dt, self)
+	else:
+		_tick_sword_arm(dt, time)
+		_tick_legs(dt, speed)
+		_tick_cloth(dt, speed)
 
 
 # left arm + body: spring into the quarterback hold while charging, keyframed overhand throw on release
@@ -346,8 +302,9 @@ func _tick_fire_arm(dt: float, time: float) -> void:
 			if k == P.PITCH:
 				target += sin(time * 1.9) * 0.03
 			_spring_pose(k, target, dt)
-	left_shoulder.rotation = Vector3(cast_pose[P.PITCH], cast_pose[P.YAW], 0.0)
-	left_elbow.rotation.x = cast_pose[P.ELBOW]
+	if _skinned == null:
+		left_shoulder.rotation = Vector3(cast_pose[P.PITCH], cast_pose[P.YAW], 0.0)
+		left_elbow.rotation.x = cast_pose[P.ELBOW]
 
 
 # critically damped spring: eases in and out, and keeps velocity when interrupted
@@ -402,6 +359,58 @@ func _tick_sword_arm(dt: float, time: float) -> void:
 
 
 # =====================================================================
+# Walk cycle and cloth
+# =====================================================================
+
+## Legs swing along the direction of travel (he may strafe while aiming); the pelvis
+## follows a part of the upper body's twist; the feet stay level.
+func _tick_legs(dt: float, speed: float) -> void:
+	var local_vel := Basis(Vector3.UP, yaw).inverse() * Vector3(vel.x, 0.0, vel.z)
+	if speed > 0.3:
+		_walk_dir = _walk_dir.slerp(local_vel.normalized(), 1.0 - exp(-12.0 * dt)).normalized()
+	_walk_amount = U.damp(_walk_amount, minf(1.0, speed / MOVE_SPEED), 10.0, dt)
+	_rig.pelvis.rotation.y = twist.rotation.y * 0.35
+	var axis := _walk_dir.cross(Vector3.UP).normalized()
+	for i in 2:
+		var ph := _walk_phase + PI * i
+		var swing := sin(ph) * HIP_SWING * _walk_amount
+		var bend := (maxf(0.0, cos(ph)) * KNEE_BEND + 0.1) * _walk_amount
+		var roll := 0.035 if i == 0 else -0.035  # slight A stance
+		var hip_b := Basis(axis, swing) * Basis(Vector3.BACK, roll)
+		var knee_b := Basis(Vector3.RIGHT, bend)
+		_rig.hips[i].basis = hip_b
+		_rig.knees[i].basis = knee_b
+		_rig.ankles[i].basis = (hip_b * knee_b).inverse()
+
+
+## Cape and tunic sway: a soft spring pulls the hem toward where drag and turning put
+## it (behind the motion, lifted a little, lagging turns) and lets it settle when still.
+func _tick_cloth(dt: float, speed: float) -> void:
+	if dt <= 0.0:
+		return
+	var local_vel := Basis(Vector3.UP, yaw).inverse() * Vector3(vel.x, 0.0, vel.z)
+	var turn := angle_difference(_prev_yaw, yaw) / dt
+	_prev_yaw = yaw
+	var target := -local_vel * CAPE_DRAG
+	target.y = minf(speed, 12.0) * CAPE_DRAG * 0.35
+	target.x += clampf(turn * 0.03, -0.25, 0.25)
+	# a jolt when he speeds up or stops short
+	var accel := (local_vel - _prev_local_vel) / dt
+	_prev_local_vel = local_vel
+	_cape_vel -= Vector3(accel.x, 0.0, accel.z) * 0.012
+	_cape_vel += ((target - _cape_off) * CAPE_SPRING - _cape_vel * CAPE_DAMP) * dt
+	_cape_off += _cape_vel * dt
+	if _cape_off.length() > CAPE_MAX:
+		_cape_off = _cape_off.normalized() * CAPE_MAX
+	var ripple := 0.35 + 0.65 * minf(1.0, speed / MOVE_SPEED)
+	_rig.cape_mat.set_shader_parameter("sway", twist.basis.inverse() * _cape_off)
+	_rig.cape_mat.set_shader_parameter("ripple", ripple)
+	var swish := _walk_dir * sin(_walk_phase) * 0.04 * _walk_amount
+	_rig.tunic_mat.set_shader_parameter("sway", _rig.pelvis.basis.inverse() * (_cape_off * 0.3 + swish))
+	_rig.tunic_mat.set_shader_parameter("ripple", ripple * 0.4)
+
+
+# =====================================================================
 # Sword swing trail (ribbon sampled from the actual arm poses)
 # =====================================================================
 
@@ -425,7 +434,7 @@ func _blade_point(pose: Vector4, local_y: float) -> Vector3:
 	var tw := Basis.from_euler(Vector3(cast_pose[P.LEAN], pose.w + cast_pose[P.TWIST], cast_pose[P.ROLL]), EULER_ORDER_XYZ)
 	var sh := Basis.from_euler(Vector3(pose.y, pose.x, 0.0), EULER_ORDER_YXZ)
 	var sw := Basis.from_euler(Vector3(pose.z, 0.0, 0.0), EULER_ORDER_XYZ)
-	return tw * (right_shoulder.position + sh * (Vector3(0, -0.52, 0) + sw * Vector3(0, local_y, 0)))
+	return twist.position + tw * (right_shoulder.position + sh * (Vector3(0, -WandererModel.SWORD_ARM_LEN, 0) + sw * Vector3(0, local_y, 0)))
 
 
 func _update_trail(p: float) -> void:
@@ -496,12 +505,30 @@ func _build_ghosts() -> void:
 		_ghosts.append(g)
 
 
+## A skinned model's afterimages: copies of its skeleton and mesh, frozen in the pose
+## of the moment they are spawned.
+func _build_skinned_ghosts() -> void:
+	for _i in 8:
+		var g := Ghost.new()
+		g.material = Mats.additive(Vector3(0.9, 0.3, 0.06), 0.0)
+		g.skeleton = _skinned.make_ghost(g.material)
+		g.root = Node3D.new()
+		g.root.add_child(g.skeleton)
+		g.root.top_level = true
+		g.root.visible = false
+		add_child(g.root)
+		_ghosts.append(g)
+
+
 func _spawn_ghost() -> void:
 	var g := _ghosts[_ghost_cursor]
 	_ghost_cursor = (_ghost_cursor + 1) % _ghosts.size()
-	for i in _source_nodes.size():
-		g.nodes[i].transform = _source_nodes[i].transform
-	g.root.global_position = global_position
+	if g.skeleton != null:
+		_skinned.pose_ghost(g.skeleton, g.root)
+	else:
+		for i in _source_nodes.size():
+			g.nodes[i].transform = _source_nodes[i].transform
+		g.root.global_position = global_position
 	g.root.visible = true
 	g.active = true
 	g.age = 0.0

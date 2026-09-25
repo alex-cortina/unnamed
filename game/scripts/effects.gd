@@ -145,7 +145,7 @@ func throw_fireball(charge: float, from: Vector3, radius: float, thrower_pos: Ve
 	var dir := Vector3(to.x - thrower_pos.x, 0.0, to.z - thrower_pos.z)
 	if dir.length() > THROW_RANGE:
 		to = thrower_pos + dir.normalized() * THROW_RANGE
-	var lim := Room.HALF - 0.6
+	var lim := Stage.HALF - 0.6
 	to.x = clampf(to.x, -lim, lim)
 	to.z = clampf(to.z, -lim, lim)
 	to.y = 0.1

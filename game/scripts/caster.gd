@@ -5,6 +5,7 @@ extends Node3D
 
 const CHARGE_TIME := 1.5  # seconds to full charge
 const IDLE_FLAME_R := 0.075
+const IDLE_FLAME := false  # off for now: no flame (and no light) in the hand at rest, only while charging
 
 ## Set by main before _ready.
 var wizard: Wizard
@@ -91,9 +92,13 @@ func tick(dt: float, time: float) -> void:
 
 	var c := charge
 	var held := charging or _pending  # the charged ball stays in the hand until the throw lets go
-	var target_r := IDLE_FLAME_R + 0.34 * U.ease_out_quad(c) if held else IDLE_FLAME_R * _reignite
+	var idle_k := 1.0 if IDLE_FLAME else 0.0
+	var target_r := IDLE_FLAME_R + 0.34 * U.ease_out_quad(c) if held else IDLE_FLAME_R * _reignite * idle_k
 	_radius = U.damp(_radius, target_r, 18.0, dt)
 	var r := _radius
+	var lit := held or IDLE_FLAME or r > 0.004
+	_flame.visible = lit
+	_light.visible = lit
 
 	# ball sits on the palm: ahead of the open hand at rest, straight above it when the elbow is cocked
 	var elbow_k := clampf(wizard.cast_pose[Wizard.P.ELBOW] / Wizard.COCK_L[Wizard.P.ELBOW], 0.0, 1.0)
@@ -115,13 +120,13 @@ func tick(dt: float, time: float) -> void:
 	_flame.set_state(r * (1.0 + wob * 0.05), time, jitter)
 
 	_light.position = _center + Vector3(0.0, 0.05, 0.0)
-	var base_i := 9.0 + 36.0 * c if held else 9.0 * _reignite + 1.0
+	var base_i := 9.0 + 36.0 * c if held else (9.0 * _reignite + 1.0) * r / IDLE_FLAME_R
 	_light.light_energy = Lights.energy(base_i * (1.0 + wob * 0.12))
 	_light.omni_range = 12.0 + 8.0 * c
 	_light.light_color = Color(1.0, 0.62 + 0.12 * c, 0.32 + 0.12 * c).linear_to_srgb()
 
 	# flames licking up off the ball
-	_emit += (40.0 + 140.0 * c) * dt
+	_emit = _emit + (40.0 + 140.0 * c) * dt if lit else 0.0
 	while _emit >= 1.0:
 		_emit -= 1.0
 		var v := U.random_unit()
