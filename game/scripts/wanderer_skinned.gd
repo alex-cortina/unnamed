@@ -78,6 +78,13 @@ const SLASH_IN := 0.08          # s: a swing takes over the upper body from loco
 const SLASH_OUT := 0.1          # ... and gives it back when the combo stops
 const SLASH_QUEUE_FROM := 0.35  # of a swing: a click from here on queues the next swing (earlier ones are dropped)
 const SLASH_GRACE := 0.25       # s after a swing ends: a click still goes on to the next swing; later, back to the first
+# the sword is only out while he fights, like Zagreus's: it appears with the first click, stays
+# SWORD_HOLD seconds after the last swing ends, then vanishes and he is unarmed again
+const SWORD_HOLD := 2.5
+const SWORD_APPEAR := 0.08      # s: it grows into the hand, with a flash of glow
+const SWORD_VANISH := 0.28      # s: it fades away as a glowing afterimage
+const SWORD_GLOW := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow
+const SWORD_GLOW_NODE := "SwordGlow"
 ## The bones a swing drives (the legs, hips and left arm stay locomotion's).
 const SLASH_BONES: Array[String] = ["Spine", "Spine1", "Spine2", "Neck", "Head", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
 ## The sword hand's fist: these bones curl about the axes of the slash clip's own fist, by add_sword's angles.
@@ -239,6 +246,11 @@ var _hand_bone := -1
 var _grip := Transform3D.IDENTITY   # the sword in the hand bone's space while swinging ...
 var _carry := Transform3D.IDENTITY  # ... and between swings
 var _sword: Node3D
+var _sword_glow: Node3D           # a copy of the sword in the glow material: its flash and fade
+var _sword_glow_mat: ShaderMaterial
+var _sword_state := 0             # 0 away, 1 appearing, 2 held, 3 vanishing
+var _sword_t := 0.0               # seconds in the state
+var _armed := 0.0                 # 0..1: how much the fist is closed around it
 
 
 ## `scene`: the glb (with the clips "walking" and "running"); `idle_clip`: its standing
@@ -359,8 +371,9 @@ func animate(dt: float, w: Wizard) -> void:
 	_compute_globals()
 	_pose_left_arm(cp)
 	_pose_right_arm(cp)
-	for k in _fist.size():
-		_rot[_fist[k]] = _rest_rot[_fist[k]] * _fist_curl[k]
+	if _armed > 0.001:
+		for k in _fist.size():
+			_rot[_fist[k]] = _rot[_fist[k]].slerp(_rest_rot[_fist[k]] * _fist_curl[k], _armed).normalized()
 	_compute_globals()
 	for i in _n:
 		_skeleton.set_bone_pose_position(i, _pos[i])
@@ -640,7 +653,17 @@ func add_sword(grip: Transform3D, carry: Transform3D, fist_deg: PackedFloat32Arr
 	_skeleton.add_child(attach)
 	attach.bone_name = _skeleton.get_bone_name(_hand_bone)  # (set once it knows its skeleton)
 	_sword = WandererModel.build_sword(attach)
+	_sword.name = "Blade"
 	_sword.transform = carry
+	_sword.visible = false
+	_sword_glow_mat = Mats.additive(SWORD_GLOW, 0.0)
+	_sword_glow = WandererModel.build_sword(attach)
+	_sword_glow.name = SWORD_GLOW_NODE
+	for n in _sword_glow.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		mi.material_override = _sword_glow_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sword_glow.visible = false
 	# the fist: each finger bone turns from its rest about the axis the clip's fist turns it
 	for i in _n:
 		_pos_c[i] = _rest_pos[i]
@@ -666,6 +689,9 @@ func has_sword() -> bool:
 func request_slash() -> void:
 	if _sword == null:
 		return
+	if _sword_state == 0 or _sword_state == 3:
+		_sword_state = 1  # draw it: it appears with this click's swing
+		_sword_t = 0.0
 	if _slash_on:
 		if _slash_t >= SLASH_QUEUE_FROM * _slashes[_slash_i].length:
 			_slash_queued = true
@@ -685,6 +711,47 @@ func slashing() -> bool:
 ## How much of the upper body the swing has (0..1).
 func slash_blend() -> float:
 	return _slash_w
+
+
+## The sword comes and goes: appearing (a quick grow and a flash of glow), held while he fights
+## and for SWORD_HOLD seconds after the last swing, then vanishing (it fades as a glowing
+## afterimage) so he runs and stands unarmed again. The fist closes and opens with it.
+func _tick_sword_state(dt: float) -> void:
+	_sword_t += dt
+	var glow := 0.0
+	var grow := 1.0
+	match _sword_state:
+		1:
+			var k := minf(_sword_t / SWORD_APPEAR, 1.0)
+			_sword.visible = true
+			grow = lerpf(0.55, 1.0, U.ease_out_cubic(k))
+			glow = 0.45 * (1.0 - k)
+			if k >= 1.0:
+				_sword_state = 2
+				_sword_t = 0.0
+		2:
+			if _slash_on:
+				_sword_t = 0.0  # the hold counts from the last swing's end
+			elif _sword_t >= SWORD_HOLD:
+				_sword_state = 3
+				_sword_t = 0.0
+		3:
+			var k := minf(_sword_t / SWORD_VANISH, 1.0)
+			_sword.visible = false
+			grow = lerpf(1.0, 1.12, U.ease_out_cubic(k))
+			glow = 0.35 * (1.0 - k) * (1.0 - k)
+			if k >= 1.0:
+				_sword_state = 0
+	_armed = move_toward(_armed, 1.0 if _sword_state == 1 or _sword_state == 2 else 0.0, dt / 0.12)
+	_sword.scale = Vector3.ONE * grow
+	_sword_glow.transform = _sword.transform.scaled_local(Vector3.ONE * grow)
+	_sword_glow.visible = glow > 0.001
+	_sword_glow_mat.set_shader_parameter("opacity", glow)
+
+
+## True while the sword is in his hand (for the trail and the afterimages).
+func sword_out() -> bool:
+	return _sword != null and _sword.visible
 
 
 ## The sword's blade, where the trail runs, in world space: [base, tip] (from this frame's pose).
@@ -716,6 +783,7 @@ func _tick_slash(dt: float) -> void:
 	_slash_amount = move_toward(_slash_amount, 1.0 if _slash_on else 0.0, dt / (SLASH_IN if _slash_on else SLASH_OUT))
 	_slash_w = smoothstep(0.0, 1.0, _slash_amount)
 	_sword.transform = _carry.interpolate_with(_grip, _slash_w)
+	_tick_sword_state(dt)
 	if _slash_w <= 0.001 or _slash_i < 0:
 		return
 	for i in _n:
@@ -771,6 +839,9 @@ func make_ghost(material: Material) -> Skeleton3D:
 	if void_copy != null:
 		ghost.remove_child(void_copy)
 		void_copy.free()  # afterimages glow as one silhouette: no void
+	for glow in ghost.find_children(SWORD_GLOW_NODE, "", true, false):
+		glow.get_parent().remove_child(glow)
+		glow.free()
 	for n in ghost.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		mi.material_override = material
@@ -786,3 +857,9 @@ func pose_ghost(ghost: Skeleton3D, root: Node3D) -> void:
 		ghost.set_bone_pose_position(i, _pos[i])
 		ghost.set_bone_pose_rotation(i, _rot[i])
 	root.global_transform = _skeleton.global_transform
+	if _sword != null:
+		var copy := ghost.get_node_or_null(NodePath("Sword/" + String(_sword.name)))
+		if copy is Node3D:
+			var sword_copy := copy as Node3D
+			sword_copy.transform = _sword.transform
+			sword_copy.visible = _sword.visible
