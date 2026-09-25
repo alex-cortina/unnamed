@@ -24,6 +24,10 @@ const TOE_IN_FOOT := Vector2(9.0, 8.0)
 ## The sprint's right heel kick flicks that foot out to the side (16 cm vs the left's 12):
 ## tuck it back in while the knee is bent deep (degrees; see wanderer_skinned.gd swing_tuck).
 const SWING_TUCK := Vector2(0.0, 12.0)
+## The face is a void of darkness inside the hood, like the concept (wanderer_skinned.gd
+## add_face_void): from the head bone, metres (x his left, y up, z forward), and the radii.
+const FACE_VOID_OFFSET := Vector3(0.0, 0.03, 0.0)
+const FACE_VOID_RADII := Vector3(0.115, 0.13, 0.11)  # fills the opening down to the knot; larger pokes past the hood
 
 
 static func build(facing: Node3D) -> WandererModel.Rig:
@@ -33,6 +37,7 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.toe_in_hip = TOE_IN_HIP
 	body.toe_in_foot = TOE_IN_FOOT
 	body.swing_tuck = SWING_TUCK
+	body.add_face_void(FACE_VOID_OFFSET, FACE_VOID_RADII)
 	facing.add_child(body)
 	var rig := WandererModel.Rig.new()
 	rig.skinned = body

@@ -133,6 +133,8 @@ var run_blend := Vector2(WALK_SPEED, RUN_SPEED)
 ## the blended pose, fading with the run; the clips themselves are untouched.
 var toe_in_hip := Vector2.ZERO
 var toe_in_foot := Vector2.ZERO
+const FACE_VOID := "FaceVoid"
+const HIPS_TO_HEAD := 0.622  # metres from the hips bone to the head bone on the 1.85 m wanderer
 const KNEE_FADE := Vector2(20.0, 45.0)  # degrees of knee bend: the thigh twist is full below x, gone above y
 const TUCK_BEND := Vector2(45.0, 120.0)  # degrees of knee bend over which swing_tuck comes in
 ## Degrees (x: left leg, y: right leg) the thigh turns outward when the knee is bent deep in the
@@ -574,9 +576,46 @@ func _override_chain(chain: Array[int], targets: Array[Basis], weight: float) ->
 # Dash afterimages
 # =====================================================================
 
+## Fills the inside of the hood with darkness: a pitch-black shape on the head bone that no
+## light reaches (Mats.VOID), so the face is a void from every angle. `offset` (from the head
+## bone, in metres: x toward his left, y up, z forward) and `radii` place an ellipsoid just
+## behind the hood's opening. Measured on a 1.85 m model; scales with the model's size.
+func add_face_void(offset: Vector3, radii: Vector3) -> void:
+	var head := _bone("Head")
+	var fwd := Vector3.ZERO
+	for leg in _legs:
+		fwd += _rest_global[leg[3]].origin - _rest_global[leg[2]].origin
+	fwd = (fwd - _up * fwd.dot(_up)).normalized()
+	var size := (_rest_global[head].origin - _rest_global[_hips].origin).length() / HIPS_TO_HEAD
+	var center := _rest_global[head].origin + (_to_left * offset.x + _up * offset.y + fwd * offset.z) * size
+	var shape := Basis(_to_left * radii.x, _up * radii.y, fwd * radii.z) * size
+	var attach := BoneAttachment3D.new()
+	attach.name = FACE_VOID
+	_skeleton.add_child(attach)
+	attach.bone_name = _skeleton.get_bone_name(head)  # (set once it knows its skeleton)
+	var mat := ShaderMaterial.new()
+	mat.shader = Mats.VOID
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 16
+	sphere.rings = 8
+	var mi := MeshInstance3D.new()
+	mi.mesh = sphere
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# the attachment follows the head bone's pose: place the shape in the bone's own space
+	mi.transform = _rest_global[head].affine_inverse() * Transform3D(shape, center)
+	attach.add_child(mi)
+
+
 ## A copy of the skeleton and its skinned mesh in `material`, for an afterimage.
 func make_ghost(material: Material) -> Skeleton3D:
 	var ghost := _skeleton.duplicate() as Skeleton3D
+	var void_copy := ghost.get_node_or_null(NodePath(FACE_VOID))
+	if void_copy != null:
+		ghost.remove_child(void_copy)
+		void_copy.free()  # afterimages glow as one silhouette: no void
 	for n in ghost.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		mi.material_override = material
