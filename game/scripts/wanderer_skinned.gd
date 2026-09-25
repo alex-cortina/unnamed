@@ -82,7 +82,10 @@ const SLASH_GRACE := 0.25       # s after a swing ends: a click still goes on to
 # SWORD_HOLD seconds after the last swing ends, then vanishes and he is unarmed again
 const SWORD_HOLD := 1.0
 const SWORD_APPEAR := 0.08      # s: it grows into the hand, with a flash of glow
-const SWORD_VANISH := 0.28      # s: it fades away as a glowing afterimage
+const SWORD_VANISH := 0.35      # s: it fades away as a glowing afterimage
+const SWORD_FLASH := 0.22       # s: the glow of its appearing lingers this long (it grows in faster)
+const SWORD_FLASH_GLOW := 0.9   # opacity of the appearing flash, and of the vanishing afterimage
+const SWORD_FADE_GLOW := 0.75
 const SWORD_GLOW := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow
 const SWORD_GLOW_NODE := "SwordGlow"
 ## The bones a swing drives (the legs, hips and left arm stay locomotion's).
@@ -251,6 +254,7 @@ var _sword_glow_mat: ShaderMaterial
 var _sword_state := 0             # 0 away, 1 appearing, 2 held, 3 vanishing
 var _sword_t := 0.0               # seconds in the state
 var _armed := 0.0                 # 0..1: how much the fist is closed around it
+var _flash := 99.0                # seconds since it appeared (its flash fades over SWORD_FLASH)
 
 
 ## `scene`: the glb (with the clips "walking" and "running"); `idle_clip`: its standing
@@ -718,14 +722,20 @@ func slash_blend() -> float:
 ## afterimage) so he runs and stands unarmed again. The fist closes and opens with it.
 func _tick_sword_state(dt: float) -> void:
 	_sword_t += dt
+	_flash += dt
 	var glow := 0.0
 	var grow := 1.0
+	if _flash < SWORD_FLASH and (_sword_state == 1 or _sword_state == 2):
+		var f := _flash / SWORD_FLASH
+		glow = SWORD_FLASH_GLOW * (1.0 - f) * (1.0 - f)
 	match _sword_state:
 		1:
+			if _sword_t <= dt:
+				_flash = 0.0
+				glow = SWORD_FLASH_GLOW
 			var k := minf(_sword_t / SWORD_APPEAR, 1.0)
 			_sword.visible = true
 			grow = lerpf(0.55, 1.0, U.ease_out_cubic(k))
-			glow = 0.45 * (1.0 - k)
 			if k >= 1.0:
 				_sword_state = 2
 				_sword_t = 0.0
@@ -738,13 +748,13 @@ func _tick_sword_state(dt: float) -> void:
 		3:
 			var k := minf(_sword_t / SWORD_VANISH, 1.0)
 			_sword.visible = false
-			grow = lerpf(1.0, 1.12, U.ease_out_cubic(k))
-			glow = 0.35 * (1.0 - k) * (1.0 - k)
+			grow = lerpf(1.0, 1.2, U.ease_out_cubic(k))
+			glow = SWORD_FADE_GLOW * (1.0 - k) * (1.0 - k)
 			if k >= 1.0:
 				_sword_state = 0
 	_armed = move_toward(_armed, 1.0 if _sword_state == 1 or _sword_state == 2 else 0.0, dt / 0.12)
 	_sword.scale = Vector3.ONE * grow
-	_sword_glow.transform = _sword.transform.scaled_local(Vector3.ONE * grow)
+	_sword_glow.transform = _sword.transform.scaled_local(Vector3.ONE * (grow * 1.04))  # a hair bigger: a halo
 	_sword_glow.visible = glow > 0.001
 	_sword_glow_mat.set_shader_parameter("opacity", glow)
 
