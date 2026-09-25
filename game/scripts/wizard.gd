@@ -231,6 +231,8 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_dash_cooldown = DASH_COOLDOWN
 		_ghost_timer = 0.0
 		_squash = 0.3
+		if _skinned != null:
+			_skinned.cancel_stop()
 	_dash_requested = false
 
 	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else 1.0)
@@ -244,6 +246,8 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 			_ghost_timer = 0.035
 		if _dash_t <= 0.0:
 			vel = _dash_dir * max_speed
+	elif _skinned != null and _skinned.stop_tick(dt, self, has_input):
+		vel = _skinned.stop_velocity  # the run-to-stop clip's own steps set the pace
 	else:
 		var target := move * max_speed
 		var rate := MOVE_RESPONSE if has_input else MOVE_RESPONSE * 0.8
@@ -255,8 +259,11 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	# body motion: lean into velocity, walk bob, squash
 	var speed := Vector2(vel.x, vel.z).length()
 	_walk_phase += minf(speed, MOVE_SPEED) * dt * STEP_RATE
-	lean.rotation.x = U.damp(lean.rotation.x, vel.z * 0.028, 10.0, dt)
-	lean.rotation.z = U.damp(lean.rotation.z, -vel.x * 0.028, 10.0, dt)
+	var stop_w := _skinned.stop_blend() if _skinned != null else 0.0
+	var lean_k := 0.028 * (1.0 - stop_w)  # a run-to-stop clip leans him itself ...
+	var lean_rate := 10.0 + 20.0 * stop_w  # ... and plants a foot ahead of him: unlean quickly
+	lean.rotation.x = U.damp(lean.rotation.x, vel.z * lean_k, lean_rate, dt)
+	lean.rotation.z = U.damp(lean.rotation.z, -vel.x * lean_k, lean_rate, dt)
 	if _skinned == null:  # a skinned model's clips bob on their own
 		lean.position.y = absf(sin(_walk_phase)) * 0.035 * minf(1.0, speed / MOVE_SPEED)
 	_squash = U.damp(_squash, 0.0, 9.0, dt)

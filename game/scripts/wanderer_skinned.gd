@@ -4,7 +4,8 @@ extends Node3D
 ## run clips. Model G (wanderer_model_g.gd): the Meshy-rigged mesh from
 ## assets/characters/wanderer/wanderer.glb. Model H (wanderer_model_h.gd): the same mesh
 ## rigged by Mixamo, assets/characters/wanderer_mixamo/wanderer_mixamo.glb, with G's walk
-## and run copied onto its skeleton in Blender and its own idle clip for standing.
+## copied onto its skeleton in Blender, Mixamo's "Run Forward" as its run (a sprint) and
+## Mixamo's idle for standing.
 ## Both are Mixamo skeletons (same bone names).
 ##
 ## Every frame wizard.gd calls animate(), which poses the skeleton by hand, in order:
@@ -13,6 +14,9 @@ extends Node3D
 ##    into standing when he stops (the idle clip if the model has one, else a calm
 ##    rest pose with a slow breath). The legs turn toward the way he moves
 ##    (backward: the walk plays in reverse), the spine turns the chest back to the aim.
+##    Letting go of the keys while running plays the model's run-to-stop clip, if it has
+##    one (H: Mixamo's "Run To Stop", "run_stop", braking on the left foot, and its mirror
+##    "run_stop_right"; see stop_tick).
 ## 2. The fire arm: wizard.gd's cast pose (the quarterback hold while charging, the
 ##    overhand throw) laid over the clip on the left arm, and its body twist on the
 ##    spine; the right arm reaches toward the target for balance.
@@ -29,7 +33,7 @@ const WALK_CLIP := &"walking"
 const RUN_CLIP := &"running"
 const CLIP_START := 1.0 / 24.0  # each loop's first key repeats its second: a cycle starts here
 const WALK_SPEED := 1.45        # m/s: how fast the walk clip's feet pass under him at 1x
-const RUN_SPEED := 4.5
+const RUN_SPEED := 4.5          # (G's run; a model with another run sets run_stride)
 const WALK_DROP := 0.028        # G's clips hold the feet a little above the ground: lower him
 const RUN_DROP := 0.012         # (a model built with other drops passes its own to _init)
 const ANIM_SPEED_MAX := 6.5     # a dash does not spin the legs any faster than this
@@ -41,6 +45,19 @@ const BACK_LEAVE := deg_to_rad(80.0)
 const SPINE_SHARE: Array[float] = [0.3, 0.65, 1.0]  # of the body turn, reached by Spine, Spine1, Spine2
 const BREATH_RATE := 1.7        # radians per second
 const ARM_BLEND_RATE := 11.0    # how fast the cast pose takes over the left arm (and lets go)
+
+# ----- run to stop -----
+const STOP_CLIP := &"run_stop"              # starts at run phase STOP_ENTRY: the right foot pushing off, the left swinging through
+const STOP_CLIP_RIGHT := &"run_stop_right"  # the same mirrored (braking on the right foot): half a cycle later
+const STOP_ENTRY := 0.925       # (mstop.py prints it: ENTRY)
+const STOP_SPEED := 5.2         # m/s: the running speed the clip was made for (Wizard.MOVE_SPEED)
+const STOP_MIN_SPEED := 3.8     # letting go of the keys faster than this plays it; slower just eases to standing
+const STOP_WAIT := 0.47         # of a cycle: before an entry, keep running to it ...
+const STOP_SKIP := 0.03         # ... after one, start the clip that far in (only a little: its brake step comes at once)
+const STOP_IN := 0.06           # seconds: the blend into the clip (smooth, and done before its brake step lands) ...
+const STOP_LAND := 0.1          # ... at this many seconds into the clip (mstop.py: TIMING, brake step)
+const STOP_OUT := 0.15          # seconds: the clip ends holding the idle's first frame still; it eases into the idle clip there
+const STOP_CANCEL_RATE := 14.0  # new input: back to locomotion (about 0.15 s)
 
 # ----- arms -----
 const WRIST_COCK := -0.5        # the fire hand bends back (palm up under the flame) in the hold
@@ -59,6 +76,7 @@ class Clip:
 	var tracks := PackedInt32Array()
 	var bones := PackedInt32Array()
 	var is_rot: Array[bool] = []
+	var root_track := -1  # the rig node's own position: how far the clip moves him (run_stop)
 
 	func _init(a: Animation, skeleton: Skeleton3D) -> void:
 		anim = a
@@ -67,6 +85,9 @@ class Clip:
 		for t in a.get_track_count():
 			var type := a.track_get_type(t)
 			if type != Animation.TYPE_POSITION_3D and type != Animation.TYPE_ROTATION_3D:
+				continue
+			if type == Animation.TYPE_POSITION_3D and a.track_get_path(t).get_subname_count() == 0:
+				root_track = t
 				continue
 			var bone := skeleton.find_bone(String(a.track_get_path(t).get_concatenated_subnames()))
 			if bone < 0:
@@ -77,22 +98,53 @@ class Clip:
 
 	## Writes the pose at `phase` (0..1 through one cycle) over the given arrays.
 	func sample(phase: float, pos: Array[Vector3], rot: Array[Quaternion]) -> void:
-		var t := start + fposmod(phase, 1.0) * length
+		sample_at(fposmod(phase, 1.0) * length, pos, rot)
+
+	## Writes the pose `time` seconds into the clip (clamped to its ends).
+	func sample_at(time: float, pos: Array[Vector3], rot: Array[Quaternion]) -> void:
+		var t := start + clampf(time, 0.0, length)
 		for i in tracks.size():
 			if is_rot[i]:
 				rot[bones[i]] = anim.rotation_track_interpolate(tracks[i], t)
 			else:
 				pos[bones[i]] = anim.position_track_interpolate(tracks[i], t)
 
+	## Where the clip has carried him `time` seconds in, in his own frame (x: his left, z: forward;
+	## zero without a root track).
+	func travel(time: float) -> Vector3:
+		if root_track < 0:
+			return Vector3.ZERO
+		var t := start + clampf(time, 0.0, length)
+		var d := anim.position_track_interpolate(root_track, t) - anim.position_track_interpolate(root_track, start)
+		return Vector3(d.x, 0.0, d.z)
+
 
 ## Where the flame sits: his left wrist, moved every frame (the caster reads it).
 var left_hand: Node3D
+## Metres he covers in one cycle of the run clip (its planted foot stays put); 0: RUN_SPEED
+## times the clip's length (G's run). A model sets these after new().
+var run_stride := 0.0
+## Ground speeds (m/s) between which the walk hands over to the run: below x only the walk
+## plays, above y only the run.
+var run_blend := Vector2(WALK_SPEED, RUN_SPEED)
+## Turns the feet forward while running (the run clip lands toe-out), in degrees (x: left
+## leg, y: right leg): the thigh rolls in about its own line, then the foot turns in about
+## the vertical through the ankle (so heel and toes keep their height). Added live on top of
+## the blended pose, fading with the run; the clips themselves are untouched.
+var toe_in_hip := Vector2.ZERO
+var toe_in_foot := Vector2.ZERO
+const KNEE_FADE := Vector2(20.0, 45.0)  # degrees of knee bend: the thigh twist is full below x, gone above y
+const TUCK_BEND := Vector2(45.0, 120.0)  # degrees of knee bend over which swing_tuck comes in
+## Degrees (x: left leg, y: right leg) the thigh turns outward when the knee is bent deep in the
+## run's swing, which tucks a foot that flicks out sideways back under him.
+var swing_tuck := Vector2.ZERO
 
 var _body: Node3D  # the glb instance; turns with the legs
 var _skeleton: Skeleton3D
 var _walk: Clip
 var _run: Clip
 var _idle: Clip  # null: he stands in the rest pose and breathes
+var _stops: Array[Clip] = []  # run_stop and run_stop_right, or empty
 var _walk_drop := WALK_DROP
 var _run_drop := RUN_DROP
 var _n := 0
@@ -108,6 +160,8 @@ var _pos: Array[Vector3] = []
 var _rot: Array[Quaternion] = []
 var _pos_b: Array[Vector3] = []
 var _rot_b: Array[Quaternion] = []
+var _pos_c: Array[Vector3] = []
+var _rot_c: Array[Quaternion] = []
 var _global: Array[Transform3D] = []
 
 var _hips := -1
@@ -115,6 +169,12 @@ var _spine: Array[int] = []
 var _spine2 := -1
 var _left: Array[int] = []   # shoulder, arm, forearm, hand
 var _right: Array[int] = []
+var _legs: Array[PackedInt32Array] = []  # left, right: thigh, shin, foot, toe
+var _up := Vector3.UP        # skeleton space: straight up, and ...
+var _to_left := Vector3.RIGHT  # ... toward his left, from the rest pose
+var _thigh_axis: Array[Vector3] = []  # left, right: each thigh's own long axis (its local space)
+var _hip_in := PackedFloat32Array([1.0, 1.0])   # which way (+1/-1) turns that leg's toes in, ...
+var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest pose
 
 var _phase := 0.0
 var _run_amount := 0.0
@@ -124,6 +184,20 @@ var _backward := false
 var _arm_w := 0.0
 var _breath := 0.0
 var _idle_phase := 0.0
+
+enum Stop { NONE, WAIT, PLAY }
+## Set by stop_tick while the run-to-stop moves him: the velocity to use this frame.
+var stop_velocity := Vector3.ZERO
+var _stop := Stop.NONE
+var _stop_clip: Clip
+var _stop_t := 0.0      # seconds into _stop_clip
+var _stop_in := 0.0     # seconds since _stop_clip started
+var _stop_in_len := STOP_IN  # how long its blend in takes (shorter when it starts late)
+var _stop_entry := 0.0  # WAIT: the run phase to reach before the clip starts
+var _stop_w := 0.0      # how much of the pose the clip has
+var _stop_dir := Vector3.ZERO  # world: the way he was running
+var _stop_scale := 1.0  # his speed over STOP_SPEED: the clip's steps are scaled by it
+var _had_input := false  # move keys held at the last stop_tick
 
 
 ## `scene`: the glb (with the clips "walking" and "running"); `idle_clip`: its standing
@@ -143,6 +217,8 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 	_run = Clip.new(player.get_animation(RUN_CLIP), _skeleton)
 	if idle_clip != &"":
 		_idle = Clip.new(player.get_animation(idle_clip), _skeleton)
+	if player.has_animation(STOP_CLIP) and player.has_animation(STOP_CLIP_RIGHT):
+		_stops = [Clip.new(player.get_animation(STOP_CLIP), _skeleton), Clip.new(player.get_animation(STOP_CLIP_RIGHT), _skeleton)]
 	player.queue_free()  # the clips are sampled by hand (see animate)
 
 	for n in _skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -161,6 +237,8 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 	_rot = _rest_rot.duplicate()
 	_pos_b = _rest_pos.duplicate()
 	_rot_b = _rest_rot.duplicate()
+	_pos_c = _rest_pos.duplicate()
+	_rot_c = _rest_rot.duplicate()
 	_global = _rest_global.duplicate()
 
 	_hips = _bone("Hips")
@@ -168,6 +246,19 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 	_spine2 = _spine[2]
 	_left = [_bone("LeftShoulder"), _bone("LeftArm"), _bone("LeftForeArm"), _bone("LeftHand")]
 	_right = [_bone("RightShoulder"), _bone("RightArm"), _bone("RightForeArm"), _bone("RightHand")]
+	for side: String in ["Left", "Right"]:
+		_legs.append(PackedInt32Array([_bone(side + "UpLeg"), _bone(side + "Leg"), _bone(side + "Foot"), _bone(side + "ToeBase")]))
+	_up = (_rest_global[_bone("Head")].origin - _rest_global[_hips].origin).normalized()
+	var across := _rest_global[_legs[0][0]].origin - _rest_global[_legs[1][0]].origin
+	_to_left = (across - _up * across.dot(_up)).normalized()
+	for side in 2:
+		var leg := _legs[side]
+		var inward := -_to_left if side == 0 else _to_left
+		var toe_rest := _rest_global[leg[3]].origin - _rest_global[leg[2]].origin
+		_thigh_axis.append(_rest_pos[leg[1]].normalized())
+		var thigh_world := (_rest_global[leg[0]].basis * _thigh_axis[side]).normalized()
+		_hip_in[side] = 1.0 if (Basis(thigh_world, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
+		_foot_in[side] = 1.0 if (Basis(_up, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
 
 	left_hand = Node3D.new()
 	left_hand.name = "LeftHand"
@@ -213,6 +304,7 @@ func _setup_mesh(mi: MeshInstance3D) -> void:
 func animate(dt: float, w: Wizard) -> void:
 	_tick_locomotion(dt, w)
 	_compute_globals()
+	_toe_in()
 	var cp := w.cast_pose
 	var arm_on := w.caster.charging or w.caster.throw_t >= 0.0
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
@@ -231,14 +323,18 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	var local_vel := Basis(Vector3.UP, w.yaw).inverse() * Vector3(w.vel.x, 0.0, w.vel.z)
 	var speed := local_vel.length()
 
-	# which way the legs walk: toward the movement, or backward away from it
+	# which way the legs walk: toward the movement, or backward away from it (while
+	# stopping: the way he was running, so the planted feet stay put)
 	var leg_target := 0.0
-	if speed > 0.3:
-		var ang := atan2(local_vel.x, local_vel.z)
-		if _backward and absf(ang) < BACK_LEAVE:
-			_backward = false
-		elif not _backward and absf(ang) > BACK_ENTER:
-			_backward = true
+	var stopping := _stop != Stop.NONE
+	if speed > 0.3 or stopping:
+		var dir := Basis(Vector3.UP, w.yaw).inverse() * _stop_dir if stopping else local_vel
+		var ang := atan2(dir.x, dir.z)
+		if not stopping:
+			if _backward and absf(ang) < BACK_LEAVE:
+				_backward = false
+			elif not _backward and absf(ang) > BACK_ENTER:
+				_backward = true
 		if _backward:
 			ang = wrapf(ang + PI, -PI, PI)
 		leg_target = clampf(ang, -LEG_TURN_MAX, LEG_TURN_MAX)
@@ -247,10 +343,12 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 
 	# walk <-> run by speed; the shared phase advances by ground covered / stride
 	var s := minf(speed, ANIM_SPEED_MAX)
-	_run_amount = U.damp(_run_amount, clampf((s - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0.0, 1.0), 10.0, dt)
-	var stride := lerpf(WALK_SPEED * _walk.length, RUN_SPEED * _run.length, _run_amount)
+	_run_amount = U.damp(_run_amount, clampf((s - run_blend.x) / (run_blend.y - run_blend.x), 0.0, 1.0), 10.0, dt)
+	var stride := lerpf(WALK_SPEED * _walk.length, _run_cycle_length(), _run_amount)
 	_phase = fposmod(_phase + (-1.0 if _backward else 1.0) * s / stride * dt, 1.0)
-	_move = U.damp(_move, clampf(s / STAND_BELOW, 0.0, 1.0), 10.0, dt)
+	# (under a playing run-to-stop he is standing: its end hands over to the idle, and its own
+	# steps must not show the walk)
+	_move = U.damp(_move, 0.0 if _stop == Stop.PLAY else clampf(s / STAND_BELOW, 0.0, 1.0), 10.0, dt)
 	_breath += dt * BREATH_RATE
 	if _idle != null:
 		_idle_phase = fposmod(_idle_phase + dt / _idle.length, 1.0)
@@ -274,6 +372,90 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 		for i in _n:
 			_pos[i] = _pos_b[i].lerp(_pos[i], _move)
 			_rot[i] = _rot_b[i].slerp(_rot[i], _move)
+	# ... and toward the run-to-stop clip while it plays (and while it lets go)
+	if _stop == Stop.PLAY:
+		var fade := clampf((_stop_clip.length - _stop_t) / STOP_OUT, 0.0, 1.0)
+		_stop_w = smoothstep(0.0, _stop_in_len, _stop_in) * fade * fade * (3.0 - 2.0 * fade)
+	else:
+		_stop_w = U.damp(_stop_w, 0.0, STOP_CANCEL_RATE, dt)
+	if _stop_w > 0.001 and _stop_clip != null:
+		for i in _n:
+			_pos_c[i] = _rest_pos[i]
+			_rot_c[i] = _rest_rot[i]
+		_stop_clip.sample_at(_stop_t, _pos_c, _rot_c)
+		for i in _n:
+			_pos[i] = _pos[i].lerp(_pos_c[i], _stop_w)
+			_rot[i] = _rot[i].slerp(_rot_c[i], _stop_w)
+
+
+## The run-to-stop. wizard.gd calls this before it moves him; while it returns true,
+## stop_velocity is his velocity. Letting go of the keys while running starts it: the
+## clip whose entry (a foot pushing off, the other swinging through to brake) comes next
+## (run_stop brakes on the left foot, run_stop_right on the right). Up to STOP_WAIT of a
+## cycle before that entry he keeps running to it; up to STOP_SKIP after it the clip starts
+## that far in (the two add up to half a cycle, one step). From then on the clip's own
+## travel moves him (forward and sideways, in the frame of the way he ran), so his planted
+## feet stay put (scaled by how fast he was running). Any move input hands him back to
+## locomotion.
+func stop_tick(dt: float, w: Wizard, has_input: bool) -> bool:
+	if _stops.is_empty():
+		return false
+	var released := _had_input and not has_input
+	_had_input = has_input
+	if has_input:
+		cancel_stop()
+		return false
+	if _stop == Stop.NONE:
+		var planar := Vector3(w.vel.x, 0.0, w.vel.z)
+		var speed := planar.length()
+		if not released or speed < STOP_MIN_SPEED or _backward or _run_amount < 0.6:
+			return false  # (a dash let go of with no keys held ends as before)
+		_stop_dir = planar / speed
+		_stop_scale = speed / STOP_SPEED
+		var k := 0
+		var d := wrapf(_phase - STOP_ENTRY, -0.5, 0.5)
+		if d < -STOP_WAIT or d >= STOP_SKIP:
+			k = 1
+			d = wrapf(_phase - STOP_ENTRY - 0.5, -0.5, 0.5)
+		_stop_clip = _stops[k]
+		_stop_entry = fposmod(STOP_ENTRY + 0.5 * k, 1.0)
+		_stop = Stop.WAIT
+	var cycle := _run_cycle_length() / (STOP_SPEED * _stop_scale)
+	if _stop == Stop.WAIT:
+		var ahead := wrapf(_stop_entry - _phase, -0.5, 0.5)
+		if ahead > 0.0:
+			stop_velocity = _stop_dir * (STOP_SPEED * _stop_scale)
+			return true
+		_stop = Stop.PLAY
+		_stop_t = -ahead * cycle
+		_stop_in = 0.0
+		_stop_in_len = clampf(STOP_LAND - _stop_t, 0.03, STOP_IN)
+		if _idle != null:  # the clip ends in the idle's first frame: the idle clip gets there just then
+			_idle_phase = fposmod(-(_stop_clip.length - _stop_t) / _idle.length, 1.0)
+	var t := minf(_stop_t + dt, _stop_clip.length)
+	var step := (_stop_clip.travel(t) - _stop_clip.travel(_stop_t)) * _stop_scale
+	_stop_t = t
+	_stop_in += dt
+	var along := Basis(Vector3.UP, atan2(_stop_dir.x, _stop_dir.z))  # his frame while stopping
+	stop_velocity = along * (step / dt) if dt > 0.0 else Vector3.ZERO
+	if _stop_t >= _stop_clip.length:
+		_stop = Stop.NONE
+	return true
+
+
+## Metres per cycle of the run clip.
+func _run_cycle_length() -> float:
+	return run_stride if run_stride > 0.0 else RUN_SPEED * _run.length
+
+
+## Ends the run-to-stop early (new input, a dash): the pose blends back to locomotion.
+func cancel_stop() -> void:
+	_stop = Stop.NONE
+
+
+## How much of his pose the run-to-stop has (0..1): its clip leans him on its own.
+func stop_blend() -> float:
+	return _stop_w
 
 
 ## The standing pose into the b buffers: the idle clip, or the rest pose with a slow
@@ -288,6 +470,37 @@ func _stand_pose() -> void:
 	var breath := sin(_breath) * 0.012
 	var chest := _spine[1]
 	_rot_b[chest] = _rot_b[chest] * Quaternion(Vector3.RIGHT, breath)
+
+
+## Turns the feet forward while running (see toe_in_hip / toe_in_foot): each thigh twists
+## about its own long axis, then each foot turns about the vertical through the ankle. The
+## direction of each turn is fixed once from the rest pose, so it never flips mid-stride.
+## Needs fresh globals; leaves them fresh.
+func _toe_in() -> void:
+	var k := _run_amount * _move * (1.0 - _stop_w)
+	if k <= 0.001 or (toe_in_hip == Vector2.ZERO and toe_in_foot == Vector2.ZERO):
+		return
+	for side in 2:
+		var leg := _legs[side]
+		var hip_deg := toe_in_hip.x if side == 0 else toe_in_hip.y
+		var foot_deg := toe_in_foot.x if side == 0 else toe_in_foot.y
+		var tuck_deg := swing_tuck.x if side == 0 else swing_tuck.y
+		if hip_deg != 0.0 or tuck_deg != 0.0:
+			# only while the leg is fairly straight: twisting a bent leg's thigh swings the
+			# foot out sideways (the swing's flail), so it fades out as the knee bends
+			var thigh := _global[leg[1]].origin - _global[leg[0]].origin
+			var shin := _global[leg[2]].origin - _global[leg[1]].origin
+			var bend := rad_to_deg(thigh.angle_to(shin))
+			var straight := 1.0 - smoothstep(KNEE_FADE.x, KNEE_FADE.y, bend)
+			var tuck := smoothstep(TUCK_BEND.x, TUCK_BEND.y, bend)
+			var twist := deg_to_rad(hip_deg) * straight - deg_to_rad(tuck_deg) * tuck
+			_rot[leg[0]] = _rot[leg[0]] * Quaternion(_thigh_axis[side], _hip_in[side] * twist * k)
+			_compute_globals()
+		if foot_deg != 0.0:
+			var foot := leg[2]
+			var turned := Basis(_up, _foot_in[side] * deg_to_rad(foot_deg) * k) * _global[foot].basis
+			_rot[foot] = (_global[_parent[foot]].basis.inverse() * turned).get_rotation_quaternion()
+			_compute_globals()
 
 
 ## Local poses -> skeleton-space transforms (parents come before children).
