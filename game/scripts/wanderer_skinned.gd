@@ -17,9 +17,14 @@ extends Node3D
 ##    Letting go of the keys while running plays the model's run-to-stop clip, if it has
 ##    one (H: Mixamo's "Run To Stop", "run_stop", braking on the left foot, and its mirror
 ##    "run_stop_right"; see stop_tick).
-## 2. The fire arm: wizard.gd's cast pose (the quarterback hold while charging, the
+## 2. The sword combo, if the model has "slash_1", "slash_2", ... clips (H: Mixamo's
+##    "Sword And Shield Slash", split by art/models/wanderer/scripts/slash.py) and a sword
+##    (add_sword): the playing swing's upper body (spine, neck, head, right arm) laid over
+##    locomotion; the legs and the left arm stay locomotion's. See request_slash.
+## 3. The fire arm: wizard.gd's cast pose (the quarterback hold while charging, the
 ##    overhand throw) laid over the clip on the left arm, and its body twist on the
-##    spine; the right arm reaches toward the target for balance.
+##    spine; the right arm reaches toward the target for balance (not while swinging).
+## 4. The sword hand's fist (fixed curls on the thumb and index chains).
 ## The poses are computed here rather than by an AnimationTree, so the hand is final
 ## when the caster reads it in the same frame (left_hand).
 ##
@@ -66,6 +71,19 @@ const WRIST_COCK := -0.5        # the fire hand bends back (palm up under the fl
 const BAL_YAW := 0.05
 const BAL_PITCH := -1.2
 const BAL_ELBOW := -0.3
+
+# ----- sword combo -----
+const SLASH_CLIP := "slash_%d"  # slash_1, slash_2, ...: each swing's last frame is the next one's first
+const SLASH_IN := 0.08          # s: a swing takes over the upper body from locomotion ...
+const SLASH_OUT := 0.1          # ... and gives it back when the combo stops
+const SLASH_QUEUE_FROM := 0.35  # of a swing: a click from here on queues the next swing (earlier ones are dropped)
+const SLASH_GRACE := 0.25       # s after a swing ends: a click still goes on to the next swing; later, back to the first
+## The bones a swing drives (the legs, hips and left arm stay locomotion's).
+const SLASH_BONES: Array[String] = ["Spine", "Spine1", "Spine2", "Neck", "Head", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
+## The sword hand's fist: these bones curl about the axes of the slash clip's own fist, by add_sword's angles.
+const FIST_BONES: Array[String] = ["RightHandThumb1", "RightHandThumb2", "RightHandThumb3", "RightHandIndex1", "RightHandIndex2", "RightHandIndex3"]
+const BLADE_BASE := -0.4   # the sword's local y (WandererModel.build_sword) where the trail starts ...
+const BLADE_TIP := -0.97   # ... and ends
 
 
 ## One looping clip, sampled into local bone poses.
@@ -201,6 +219,27 @@ var _stop_dir := Vector3.ZERO  # world: the way he was running
 var _stop_scale := 1.0  # his speed over STOP_SPEED: the clip's steps are scaled by it
 var _had_input := false  # move keys held at the last stop_tick
 
+## The combo's speed: 1 plays the swings at the pace of the source clip (a model sets it).
+var slash_speed := 1.0
+## The slash clips' keys are stored this many times slower than the source clip ran (slash.py:
+## one key per source frame, at the blend's 24 fps). A model sets it.
+var slash_key_rate := 1.0
+var _slashes: Array[Clip] = []  # slash_1, slash_2, ... or empty (no combo)
+var _slash_bones := PackedInt32Array()
+var _slash_i := -1         # the swing playing (or last played)
+var _slash_t := 0.0        # seconds into its clip (clip time: slash_key_rate times slower than real)
+var _slash_on := false     # a swing is playing
+var _slash_queued := false # the next swing starts where this one ends
+var _slash_since := 0.0    # seconds since the last swing ended
+var _slash_amount := 0.0   # 0..1, linear: how far the upper body has gone over to the swing ...
+var _slash_w := 0.0        # ... and eased: the weight of the swing's pose
+var _fist := PackedInt32Array()
+var _fist_curl: Array[Quaternion] = []
+var _hand_bone := -1
+var _grip := Transform3D.IDENTITY   # the sword in the hand bone's space while swinging ...
+var _carry := Transform3D.IDENTITY  # ... and between swings
+var _sword: Node3D
+
 
 ## `scene`: the glb (with the clips "walking" and "running"); `idle_clip`: its standing
 ## clip, or empty for the rest pose; the drops lower his hips while walking / running.
@@ -221,6 +260,8 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 		_idle = Clip.new(player.get_animation(idle_clip), _skeleton)
 	if player.has_animation(STOP_CLIP) and player.has_animation(STOP_CLIP_RIGHT):
 		_stops = [Clip.new(player.get_animation(STOP_CLIP), _skeleton), Clip.new(player.get_animation(STOP_CLIP_RIGHT), _skeleton)]
+	while player.has_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))):
+		_slashes.append(Clip.new(player.get_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))), _skeleton))
 	player.queue_free()  # the clips are sampled by hand (see animate)
 
 	for n in _skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -266,6 +307,9 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 	left_hand.name = "LeftHand"
 	left_hand.top_level = true
 	add_child(left_hand)
+	if not _slashes.is_empty():
+		for b in SLASH_BONES:
+			_slash_bones.append(_bone(b))
 
 
 ## Mixamo bone names; the glTF importer turns "mixamorig:Hips" into "mixamorig_Hips".
@@ -305,6 +349,7 @@ func _setup_mesh(mi: MeshInstance3D) -> void:
 ## cast pose is updated), then moves left_hand to the wrist.
 func animate(dt: float, w: Wizard) -> void:
 	_tick_locomotion(dt, w)
+	_tick_slash(dt)
 	_compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
@@ -314,6 +359,8 @@ func animate(dt: float, w: Wizard) -> void:
 	_compute_globals()
 	_pose_left_arm(cp)
 	_pose_right_arm(cp)
+	for k in _fist.size():
+		_rot[_fist[k]] = _rest_rot[_fist[k]] * _fist_curl[k]
 	_compute_globals()
 	for i in _n:
 		_skeleton.set_bone_pose_position(i, _pos[i])
@@ -551,7 +598,7 @@ func _pose_left_arm(cp: PackedFloat32Array) -> void:
 
 ## The right arm reaches toward the target while charging / throwing (the pose's BAL).
 func _pose_right_arm(cp: PackedFloat32Array) -> void:
-	var bal := cp[Wizard.P.BAL] * _arm_w
+	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - _slash_w)
 	if bal <= 0.001:
 		return
 	var chest := _chest_frame()
@@ -570,6 +617,114 @@ func _override_chain(chain: Array[int], targets: Array[Basis], weight: float) ->
 		var local_target := (parent_basis.orthonormalized().inverse() * target).get_rotation_quaternion()
 		_rot[b] = _rot[b].slerp(local_target, weight).normalized()
 		parent_basis = target
+
+
+# =====================================================================
+# Sword combo
+# =====================================================================
+
+## Puts the sword (WandererModel.build_sword) in the right hand: `grip` places it in the hand
+## bone's space while he swings (its origin in the fist, its -Y along the blade), `carry`
+## between swings (turned in the fist so the blade hangs down out of the way; the sword turns
+## from one to the other as the swing takes over the arm). `fist_deg`: the curl of each of
+## FIST_BONES in degrees, about the axes of the slash clip's own fist. Needs slash clips.
+func add_sword(grip: Transform3D, carry: Transform3D, fist_deg: PackedFloat32Array) -> void:
+	if _slashes.is_empty():
+		push_error("%s: no %s clips for a sword" % [_body.scene_file_path, SLASH_CLIP % 1])
+		return
+	_hand_bone = _right[3]
+	_grip = grip
+	_carry = carry
+	var attach := BoneAttachment3D.new()
+	attach.name = "Sword"
+	_skeleton.add_child(attach)
+	attach.bone_name = _skeleton.get_bone_name(_hand_bone)  # (set once it knows its skeleton)
+	_sword = WandererModel.build_sword(attach)
+	_sword.transform = carry
+	# the fist: each finger bone turns from its rest about the axis the clip's fist turns it
+	for i in _n:
+		_pos_c[i] = _rest_pos[i]
+		_rot_c[i] = _rest_rot[i]
+	_slashes[0].sample_at(0.0, _pos_c, _rot_c)
+	for k in FIST_BONES.size():
+		var b := _bone(FIST_BONES[k])
+		var q := (_rest_rot[b].inverse() * _rot_c[b]).normalized()
+		var axis := q.get_axis() if q.w >= 0.0 else -q.get_axis()
+		_fist.append(b)
+		_fist_curl.append(Quaternion(axis.normalized(), deg_to_rad(fist_deg[k])))
+
+
+func has_sword() -> bool:
+	return _sword != null
+
+
+## A click: starts a swing, or queues the next one. While a swing plays, a click from
+## SLASH_QUEUE_FROM of it on queues the next swing, which starts right where this one ends
+## (the clips are cut so each ends in the next one's first frame; the last leads back to
+## the first). Not queued, the upper body eases back to locomotion when the swing ends; a
+## click within SLASH_GRACE of that still goes on to the next swing, later ones start over.
+func request_slash() -> void:
+	if _sword == null:
+		return
+	if _slash_on:
+		if _slash_t >= SLASH_QUEUE_FROM * _slashes[_slash_i].length:
+			_slash_queued = true
+		return
+	var go_on := _slash_i >= 0 and _slash_since <= SLASH_GRACE
+	_slash_i = (_slash_i + 1) % _slashes.size() if go_on else 0
+	_slash_t = 0.0
+	_slash_on = true
+	_slash_queued = false
+
+
+## True while a swing plays (the upper body may still be easing out after it).
+func slashing() -> bool:
+	return _slash_on
+
+
+## How much of the upper body the swing has (0..1).
+func slash_blend() -> float:
+	return _slash_w
+
+
+## The sword's blade, where the trail runs, in world space: [base, tip] (from this frame's pose).
+func blade_points() -> PackedVector3Array:
+	var t := _skeleton.global_transform * _global[_hand_bone] * _sword.transform
+	return PackedVector3Array([t * Vector3(0.0, BLADE_BASE, 0.0), t * Vector3(0.0, BLADE_TIP, 0.0)])
+
+
+## Plays the combo and lays the playing swing's upper body over locomotion (in _rot). The
+## clip's hips turn (from their rest) goes into the lowest spine bone, so the chest turns and
+## leans as in the clip while the legs and hips stay locomotion's.
+func _tick_slash(dt: float) -> void:
+	if _sword == null:
+		return
+	if _slash_on:
+		_slash_t += dt * slash_key_rate * slash_speed
+		var length := _slashes[_slash_i].length
+		if _slash_t >= length:
+			if _slash_queued:
+				_slash_queued = false
+				_slash_t -= length
+				_slash_i = (_slash_i + 1) % _slashes.size()
+			else:
+				_slash_t = length
+				_slash_on = false
+				_slash_since = 0.0
+	else:
+		_slash_since += dt
+	_slash_amount = move_toward(_slash_amount, 1.0 if _slash_on else 0.0, dt / (SLASH_IN if _slash_on else SLASH_OUT))
+	_slash_w = smoothstep(0.0, 1.0, _slash_amount)
+	_sword.transform = _carry.interpolate_with(_grip, _slash_w)
+	if _slash_w <= 0.001 or _slash_i < 0:
+		return
+	for i in _n:
+		_pos_c[i] = _rest_pos[i]
+		_rot_c[i] = _rest_rot[i]
+	_slashes[_slash_i].sample_at(_slash_t, _pos_c, _rot_c)
+	_rot_c[_spine[0]] = _rest_rot[_hips].inverse() * _rot_c[_hips] * _rot_c[_spine[0]]
+	for b in _slash_bones:
+		_rot[b] = _rot[b].slerp(_rot_c[b], _slash_w).normalized()
 
 
 # =====================================================================

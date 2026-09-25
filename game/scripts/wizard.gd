@@ -3,8 +3,10 @@ extends Node3D
 ## The player: a hooded wanderer with fire in his hand. Locomotion, dash (afterimages +
 ## squash), sword swing with its trail, the body/arm animation for charging and throwing,
 ## the walk cycle and the cape's sway. The body itself is built by wanderer_model.gd.
-## A skinned model (variants G and H, wanderer_skinned.gd) has no sword and animates its own
-## legs and cloth: it takes the same cast pose and poses its skeleton from it.
+## A skinned model (variants G and H, wanderer_skinned.gd) animates its own legs and cloth: it
+## takes the same cast pose and poses its skeleton from it. G has no sword (a click does
+## nothing); H swings its sword in a combo from its own clips (WandererSkinned.request_slash),
+## and the trail follows its blade.
 
 const RADIUS := 0.45
 const MOVE_SPEED := 5.2
@@ -41,6 +43,10 @@ const THROW_END := 0.62
 const POSE_SPRING := 22.0    # ~0.22 s ease into / out of the hold
 
 const TRAIL_SEG := 22
+# a skinned model's sword trail: a ribbon through the blade's last few frames
+const BLADE_TRAIL_TIME := 0.12  # seconds of the blade's path it shows
+const BLADE_TRAIL_SPEED := Vector2(14.0, 26.0)  # m/s of the tip, in his own frame: no trail below x, full above y
+const BLADE_TRAIL_SUB := 4      # ribbon steps per frame (a smooth curve through the frames' blade places)
 
 # ----- walk cycle and cloth -----
 const STEP_RATE := 2.6       # walk phase (radians) per unit traveled
@@ -94,6 +100,9 @@ var _ghost_timer := 0.0
 
 var _trail: MeshInstance3D
 var _trail_mesh: ArrayMesh
+var _blade_hist: Array[PackedVector3Array] = []  # skinned sword, oldest first: [base, tip] in the facing node's space
+var _blade_glow := PackedFloat32Array()          # ... how bright the trail is there
+var _blade_age := PackedFloat32Array()           # ... seconds ago
 var _ghosts: Array[Ghost] = []
 var _ghost_cursor := 0
 var _source_nodes: Array[Node3D] = []
@@ -115,6 +124,8 @@ func _ready() -> void:
 		_build_ghosts()
 	else:
 		_build_skinned_ghosts()
+		if _skinned.has_sword():
+			_build_trail()
 
 
 # =====================================================================
@@ -171,7 +182,8 @@ func request_dash() -> void:
 
 func request_swing() -> void:
 	if _skinned != null:
-		return  # no sword on this model
+		_skinned.request_slash()  # (a skinned model without a sword ignores it)
+		return
 	if not _swing_active:
 		_swing_active = true
 		_swing_t = 0.0
@@ -273,6 +285,8 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	_tick_fire_arm(dt, time)
 	if _skinned != null:
 		_skinned.animate(dt, self)
+		if _skinned.has_sword():
+			_tick_blade_trail(dt)
 	else:
 		_tick_sword_arm(dt, time)
 		_tick_legs(dt, speed)
@@ -479,6 +493,72 @@ func _update_trail(p: float) -> void:
 	_trail_mesh.clear_surfaces()
 	_trail_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_trail.global_transform = facing.global_transform
+
+
+## A skinned model's sword trail: the blade's place each frame (in the facing node's space, so
+## it keeps its shape as he moves and turns), shown for BLADE_TRAIL_TIME as a ribbon through
+## those places. It glows only where the tip moves fast and a swing has the arm.
+func _tick_blade_trail(dt: float) -> void:
+	var to_facing := facing.global_transform.affine_inverse()
+	var world := _skinned.blade_points()
+	var blade := PackedVector3Array([to_facing * world[0], to_facing * world[1]])
+	var glow := 0.0
+	if not _blade_hist.is_empty() and dt > 0.0:
+		var speed := (blade[1] - _blade_hist[-1][1]).length() / dt
+		# (not while the upper body blends into or out of a swing: that sweep is not a cut)
+		var swinging := 1.0 if _skinned.slashing() and _skinned.slash_blend() > 0.995 else 0.0
+		glow = smoothstep(BLADE_TRAIL_SPEED.x, BLADE_TRAIL_SPEED.y, speed) * swinging
+	for i in _blade_age.size():
+		_blade_age[i] += dt
+	_blade_hist.append(blade)
+	_blade_glow.append(glow)
+	_blade_age.append(0.0)
+	while _blade_age.size() > 2 and _blade_age[1] >= BLADE_TRAIL_TIME:
+		_blade_hist.pop_front()
+		_blade_glow.remove_at(0)
+		_blade_age.remove_at(0)
+	var lit := false
+	for g in _blade_glow:
+		lit = lit or g > 0.01
+	if not lit or _blade_hist.size() < 2:
+		_trail.visible = false
+		return
+	_trail.visible = true
+
+	var verts := PackedVector3Array()
+	var col_rg := PackedVector2Array()
+	var col_b := PackedVector2Array()
+	var n := _blade_hist.size()
+	for j in n - 1:
+		var steps := BLADE_TRAIL_SUB if j < n - 2 else BLADE_TRAIL_SUB + 1
+		for k in steps:
+			var t := float(k) / BLADE_TRAIL_SUB
+			var fade := clampf(1.0 - lerpf(_blade_age[j], _blade_age[j + 1], t) / BLADE_TRAIL_TIME, 0.0, 1.0)
+			var b := pow(fade, 1.6) * lerpf(_blade_glow[j], _blade_glow[j + 1], t)
+			for e in 2:
+				verts.append(_catmull(_blade_hist[maxi(j - 1, 0)][e], _blade_hist[j][e], _blade_hist[j + 1][e], _blade_hist[mini(j + 2, n - 1)][e], t))
+			col_rg.append(Vector2(1.3 * b, 1.0 * b))
+			col_b.append(Vector2(0.75 * b, 0.0))
+			col_rg.append(Vector2(0.12 * b, 0.08 * b))
+			col_b.append(Vector2(0.05 * b, 0.0))
+	var index := PackedInt32Array()
+	for a in range(0, verts.size() - 2, 2):
+		index.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = col_rg
+	arrays[Mesh.ARRAY_TEX_UV2] = col_b
+	arrays[Mesh.ARRAY_INDEX] = index
+	_trail_mesh.clear_surfaces()
+	_trail_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_trail.global_transform = facing.global_transform
+
+
+## A point on the Catmull-Rom curve through b and c (a and d: the points around them).
+static func _catmull(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -> Vector3:
+	var t2 := t * t
+	return 0.5 * ((2.0 * b) + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (3.0 * b - a - 3.0 * c + d) * t2 * t)
 
 
 # =====================================================================

@@ -148,7 +148,7 @@ static func build(facing: Node3D) -> Rig:
 	_add(rig.right_shoulder, _forearm(0.25), wrap_mat, Vector3(0, -0.3, 0))
 	var right_hand := _joint(rig.right_shoulder, Vector3(0, -SWORD_ARM_LEN, 0), EULER_ORDER_XYZ)
 	_add(right_hand, _ellipsoid(0.048, Vector3(1.0, 1.15, 1.2)), hand_mat)
-	rig.sword = _sword(right_hand)
+	rig.sword = build_sword(right_hand)
 	return rig
 
 
@@ -365,7 +365,9 @@ static func _cape() -> Geo.Data:
 	return g
 
 
-static func _sword(hand: Node3D) -> Node3D:
+## The placeholder sword under `hand`: grip at the origin, the blade down local -Y (tip at -0.98),
+## the guard and the blade's edges along local X. Also held by the skinned model H (WandererSkinned.add_sword).
+static func build_sword(hand: Node3D) -> Node3D:
 	var steel_mat := Mats.lambert(Mats.LIT_ACTOR, 0xa8aeb6)
 	steel_mat.set_shader_parameter("emissive", Mats.srgb(0x16181b))
 	var dark_steel_mat := Mats.lambert(Mats.LIT_ACTOR, 0x4a4744)
