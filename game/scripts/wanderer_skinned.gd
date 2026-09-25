@@ -80,7 +80,7 @@ const SLASH_QUEUE_FROM := 0.35  # of a swing: a click from here on queues the ne
 const SLASH_GRACE := 0.25       # s after a swing ends: a click still goes on to the next swing; later, back to the first
 # the sword is only out while he fights, like Zagreus's: it appears with the first click, stays
 # SWORD_HOLD seconds after the last swing ends, then vanishes and he is unarmed again
-const SWORD_HOLD := 1.5
+const SWORD_HOLD := 1.0
 const SWORD_APPEAR := 0.08      # s: it grows into the hand, with a flash of glow
 const SWORD_VANISH := 0.28      # s: it fades away as a glowing afterimage
 const SWORD_GLOW := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow
