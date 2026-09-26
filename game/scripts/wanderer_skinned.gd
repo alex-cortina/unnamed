@@ -105,6 +105,7 @@ const HEAVY_IN := 0.09          # s: the whole body goes over to it from locomot
 const HEAVY_OUT := 0.12         # s of the clip's end: it eases into the idle clip there
 const HEAVY_CANCEL_RATE := 14.0 # cut short (move input after heavy_free, a dash): back to locomotion (about 0.15 s)
 const HEAVY_AIM_RATE := 30.0    # the facing settles onto the locked lunge direction
+const HEAVY_CARRY := 0.5        # s: swung mid-run, his running momentum carries on and fades out over this
 
 
 ## One looping clip, sampled into local bone poses.
@@ -856,7 +857,11 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 	_heavy_t = t
 	_heavy_in += dt
 	var clip_vel := Basis(Vector3.UP, heavy_yaw) * (step / dt) if dt > 0.0 else Vector3.ZERO
-	heavy_velocity = _heavy_entry.lerp(clip_vel, smoothstep(0.0, HEAVY_IN, _heavy_in))
+	# the clip's lunge comes in as the swing takes over, on top of the momentum he had: it carries
+	# him on the way he was running and fades out evenly through the wind-up's plant, so a swing
+	# mid-sprint slides into the slash instead of stopping first; from standing there is none
+	var carry := 1.0 - minf(_heavy_in / HEAVY_CARRY, 1.0)
+	heavy_velocity = clip_vel * smoothstep(0.0, HEAVY_IN, _heavy_in) + _heavy_entry * carry
 	if _heavy_t >= _heavy.length:
 		_heavy_on = false
 	return true
