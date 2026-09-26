@@ -102,7 +102,9 @@ const BLADE_TIP := -0.97   # ... and ends
 
 # ----- the heavy first swing (whole body, with a lunge) -----
 const HEAVY_CLIP := &"slash_heavy"  # ends in the idle's first frame, held still for its last moment
-const HEAVY_IN := 0.09          # s: the whole body goes over to it from locomotion (and his speed to the clip's)
+const HEAVY_IN := 0.09          # s: the whole body goes over to it from locomotion (and his speed to the clip's) ...
+const HEAVY_IN_MOVING := 0.14   # ... or this long when he was moving (from the pose he had at the click, held)
+const HEAVY_MOVING := 1.0       # m/s: faster than this at the click, he was moving
 const HEAVY_OUT := 0.12         # s of the clip's end: it eases into the idle clip there
 const HEAVY_CANCEL_RATE := 14.0 # cut short (move input after heavy_free, a dash): back to locomotion (about 0.15 s)
 const HEAVY_AIM_RATE := 30.0    # the facing settles onto the locked lunge direction
@@ -311,6 +313,14 @@ var _heavy_in := 0.0              # seconds since it started
 var _heavy_w := 0.0               # how much of the pose it has
 var _heavy_entry := Vector3.ZERO  # his velocity when it started (eased into the clip's)
 var _heavy_hips_yaw := 0.0        # its hips' turn about the vertical (skeleton space), this frame
+var _heavy_in_len := HEAVY_IN     # s: this one's blend in (HEAVY_IN, or HEAVY_IN_MOVING)
+var _from_pos: Array[Vector3] = []  # locomotion's last pose before it (held while it blends in)
+var _from_rot: Array[Quaternion] = []
+## Real seconds from the click to its strike (heavy_peak): the wind-up plays faster to get there, easing into
+## the clip's own pace by the strike (0: at its own pace). The same standing or moving.
+var heavy_startup := 0.0
+## Seconds into it (at its own pace) at which the strike peaks (the hand's fastest).
+var heavy_peak := 0.0
 ## Seconds into it (at its own pace) at which its front (left) foot lands, before the strike: clicked
 ## mid-sprint, the whole body goes over to it there (a model sets it; 0: always as from standing).
 var heavy_plant := 0.0
@@ -369,6 +379,8 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 	_rot = _rest_rot.duplicate()
 	_pos_b = _rest_pos.duplicate()
 	_rot_b = _rest_rot.duplicate()
+	_from_pos = _rest_pos.duplicate()
+	_from_rot = _rest_rot.duplicate()
 	_pos_c = _rest_pos.duplicate()
 	_rot_c = _rest_rot.duplicate()
 	_global = _rest_global.duplicate()
@@ -549,9 +561,15 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	# on; the whole body goes over to it just before its plant, as the sprint's same foot lands.
 	if _heavy == null:
 		return
+	if not _heavy_on:
+		for i in _n:  # (kept: the pose it blends in from)
+			_from_pos[i] = _pos[i]
+			_from_rot[i] = _rot[i]
+	var held := false  # blending in from the held pose
 	if _heavy_on:
 		var fade := clampf((_heavy.length - _heavy_t) / (HEAVY_OUT * heavy_key_rate * heavy_speed), 0.0, 1.0)
-		var take := smoothstep(0.0, HEAVY_IN, _heavy_in)
+		var take := smoothstep(0.0, _heavy_in_len, _heavy_in)
+		held = not _heavy_run and take < 1.0
 		_heavy_u = 0.0
 		if _heavy_run:
 			take = smoothstep(_run_d - HEAVY_HAND, _run_d, _run_tau)
@@ -594,6 +612,11 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 			_rot[b] = _rot[b].slerp(_rot_c[b], _heavy_u).normalized()
 	if _heavy_w <= 0.001:
 		return
+	if held:
+		# it blends in from the pose he had at the click, held still (a running stride does not go on under it)
+		for i in _n:
+			_pos[i] = _from_pos[i]
+			_rot[i] = _from_rot[i]
 	for i in _n:
 		_pos[i] = _pos[i].lerp(_pos_c[i], _heavy_w)
 		_rot[i] = _rot[i].slerp(_rot_c[i], _heavy_w)
@@ -943,8 +966,10 @@ func heavy_holds_aim() -> bool:
 ## planted feet stay put), eased in from his own velocity as the pose blends in. Move input
 ## does nothing until heavy_free; after that it cuts the swing short (locomotion and wizard.gd's
 ## movement take over again). Played out, it ends in the idle.
-## Clicked mid-sprint (running forward, the aim within HEAVY_RUN_AIM of the way he runs) he keeps
-## running instead: the clip's wind-up plays on his upper body while his legs sprint on at his
+## Its wind-up is timed so the strike comes heavy_startup after the click, standing or moving. Clicked
+## while moving, the pose blends in over HEAVY_IN_MOVING from the one he had at the click, held.
+## With heavy_plant set (off for model H, which uses the blend above), clicked mid-sprint (running forward,
+## the aim within HEAVY_RUN_AIM of the way he runs) he keeps running instead: the clip's wind-up plays on his upper body while his legs sprint on at his
 ## speed, the run turning toward the lunge while both feet are off the ground. The clip's front
 ## foot plants on the left (heavy_plant): the wind-up is timed so that comes just as the sprint's
 ## left foot lands (it starts up to HEAVY_SKIP in, or waits for the next step, easing into the
@@ -963,12 +988,15 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		heavy_yaw = aim_yaw
 		_heavy_run = false
 		var speed := _heavy_entry.length()
+		_heavy_in_len = HEAVY_IN_MOVING if speed > HEAVY_MOVING else HEAVY_IN
 		if heavy_plant > 0.0 and speed >= HEAVY_RUN_MIN and _run_amount >= 0.6 and not _backward and _stop != Stop.PLAY \
 				and _heavy_entry.angle_to(Vector3(sin(aim_yaw), 0.0, cos(aim_yaw))) <= HEAVY_RUN_AIM:
 			_start_run(_heavy_entry / speed, speed)
 		cancel_stop()
 		if _idle != null:  # the clip ends in the idle's first frame: the idle clip gets there just then
 			var left := _heavy.length / (heavy_key_rate * heavy_speed)
+			if _heavy_warped():
+				left = heavy_startup + (_heavy.length / heavy_key_rate - heavy_peak) / heavy_speed
 			if _heavy_run:
 				left = _run_d + (_heavy.length / heavy_key_rate - heavy_plant) / heavy_speed
 			_idle_phase = fposmod(-left / _idle.length, 1.0)
@@ -979,6 +1007,8 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		cancel_heavy()
 		return false
 	var t := minf(_heavy_t + dt * heavy_key_rate * heavy_speed, _heavy.length)
+	if _heavy_warped():
+		t = minf(_warped_clip_time(_heavy_in + dt) * heavy_key_rate, _heavy.length)
 	if _heavy_run:
 		_run_tau += dt
 		t = minf(_run_clip_time(_run_tau) * heavy_key_rate, _heavy.length)
@@ -989,10 +1019,25 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 	if _heavy_run:
 		heavy_velocity = _run_velocity(dt, clip_vel)
 	else:
-		heavy_velocity = _heavy_entry.lerp(clip_vel, smoothstep(0.0, HEAVY_IN, _heavy_in))
+		heavy_velocity = _heavy_entry.lerp(clip_vel, smoothstep(0.0, _heavy_in_len, _heavy_in))
 	if _heavy_t >= _heavy.length:
 		_heavy_on = false
 	return true
+
+
+## True while its wind-up is timed to heavy_startup (not the wind-up on the run, which keeps its own timing).
+func _heavy_warped() -> bool:
+	return heavy_startup > 0.0 and heavy_peak > 0.0 and not _heavy_run
+
+
+## Seconds into the heavy clip (at its own pace) `tau` real seconds after the click: its strike (heavy_peak)
+## at heavy_startup, the wind-up's pace easing down (linearly) into the clip's own there; after it, its own.
+func _warped_clip_time(tau: float) -> float:
+	var t0 := heavy_startup
+	if tau >= t0:
+		return heavy_peak + (tau - t0) * heavy_speed
+	var a := maxf(0.0, 2.0 * heavy_peak / t0 - heavy_speed)  # the pace at the click
+	return a * tau + (heavy_speed - a) * tau * tau / (2.0 * t0)
 
 
 ## Plans the heavy swing's wind-up on the run (see heavy_tick): `dir` the way he runs, at `speed`.
