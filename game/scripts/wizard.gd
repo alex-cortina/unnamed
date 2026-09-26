@@ -230,10 +230,13 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	if has_input:
 		move = move.normalized()
 
-	# aim direction
+	# aim direction (a skinned model's heavy swing holds him on the way he lunges)
 	var aim := Vector3(aim_point.x - position.x, 0.0, aim_point.z - position.z)
-	if aim.length() > 0.05:
-		yaw = U.angle_damp(yaw, atan2(aim.x, aim.z), 22.0, dt)
+	var aim_yaw := atan2(aim.x, aim.z) if aim.length() > 0.05 else yaw
+	if _skinned != null and _skinned.heavy_holds_aim():
+		yaw = U.angle_damp(yaw, _skinned.heavy_yaw, WandererSkinned.HEAVY_AIM_RATE, dt)
+	elif aim.length() > 0.05:
+		yaw = U.angle_damp(yaw, aim_yaw, 22.0, dt)
 
 	# dodge
 	_dash_cooldown -= dt
@@ -245,6 +248,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_squash = 0.3
 		if _skinned != null:
 			_skinned.cancel_stop()
+			_skinned.cancel_heavy()
 	_dash_requested = false
 
 	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else 1.0)
@@ -258,6 +262,8 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 			_ghost_timer = 0.035
 		if _dash_t <= 0.0:
 			vel = _dash_dir * max_speed
+	elif _skinned != null and _skinned.heavy_tick(dt, aim_yaw, vel, has_input):
+		vel = _skinned.heavy_velocity  # the heavy swing's lunge: its clip's own steps (move keys wait)
 	elif _skinned != null and _skinned.stop_tick(dt, self, has_input):
 		vel = _skinned.stop_velocity  # the run-to-stop clip's own steps set the pace
 	else:
@@ -271,8 +277,8 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	# body motion: lean into velocity, walk bob, squash
 	var speed := Vector2(vel.x, vel.z).length()
 	_walk_phase += minf(speed, MOVE_SPEED) * dt * STEP_RATE
-	var stop_w := _skinned.stop_blend() if _skinned != null else 0.0
-	var lean_k := 0.028 * (1.0 - stop_w)  # a run-to-stop clip leans him itself ...
+	var stop_w := maxf(_skinned.stop_blend(), _skinned.heavy_blend()) if _skinned != null else 0.0
+	var lean_k := 0.028 * (1.0 - stop_w)  # a run-to-stop clip (or the heavy swing) leans him itself ...
 	var lean_rate := 10.0 + 20.0 * stop_w  # ... and plants a foot ahead of him: unlean quickly
 	lean.rotation.x = U.damp(lean.rotation.x, vel.z * lean_k, lean_rate, dt)
 	lean.rotation.z = U.damp(lean.rotation.z, -vel.x * lean_k, lean_rate, dt)
@@ -505,8 +511,7 @@ func _tick_blade_trail(dt: float) -> void:
 	var glow := 0.0
 	if not _blade_hist.is_empty() and dt > 0.0:
 		var speed := (blade[1] - _blade_hist[-1][1]).length() / dt
-		# (not while the upper body blends into or out of a swing: that sweep is not a cut)
-		var swinging := 1.0 if _skinned.slashing() and _skinned.slash_blend() > 0.995 else 0.0
+		var swinging := 1.0 if _skinned.cutting() else 0.0
 		glow = smoothstep(BLADE_TRAIL_SPEED.x, BLADE_TRAIL_SPEED.y, speed) * swinging
 	for i in _blade_age.size():
 		_blade_age[i] += dt

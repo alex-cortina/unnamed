@@ -17,6 +17,10 @@ extends Node3D
 ##    Letting go of the keys while running plays the model's run-to-stop clip, if it has
 ##    one (H: Mixamo's "Run To Stop", "run_stop", braking on the left foot, and its mirror
 ##    "run_stop_right"; see stop_tick).
+##    If the model has a "slash_heavy" clip (H: ActionForge's "Sword Heavy A", retargeted by
+##    art/models/wanderer/scripts/heavy.py), it is the combo's first swing and plays on the
+##    whole body here, over locomotion: a lunge moved by the clip's own root motion (see
+##    heavy_tick).
 ## 2. The sword combo, if the model has "slash_1", "slash_2", ... clips (H: Mixamo's
 ##    "Sword And Shield Slash", split by art/models/wanderer/scripts/slash.py) and a sword
 ##    (add_sword): the playing swing's upper body (spine, neck, head, right arm) laid over
@@ -94,6 +98,13 @@ const SLASH_BONES: Array[String] = ["Spine", "Spine1", "Spine2", "Neck", "Head",
 const FIST_BONES: Array[String] = ["RightHandThumb1", "RightHandThumb2", "RightHandThumb3", "RightHandIndex1", "RightHandIndex2", "RightHandIndex3"]
 const BLADE_BASE := -0.4   # the sword's local y (WandererModel.build_sword) where the trail starts ...
 const BLADE_TIP := -0.97   # ... and ends
+
+# ----- the heavy first swing (whole body, with a lunge) -----
+const HEAVY_CLIP := &"slash_heavy"  # ends in the idle's first frame, held still for its last moment
+const HEAVY_IN := 0.09          # s: the whole body goes over to it from locomotion (and his speed to the clip's)
+const HEAVY_OUT := 0.12         # s of the clip's end: it eases into the idle clip there
+const HEAVY_CANCEL_RATE := 14.0 # cut short (move input after heavy_free, a dash): back to locomotion (about 0.15 s)
+const HEAVY_AIM_RATE := 30.0    # the facing settles onto the locked lunge direction
 
 
 ## One looping clip, sampled into local bone poses.
@@ -202,6 +213,7 @@ var _right: Array[int] = []
 var _legs: Array[PackedInt32Array] = []  # left, right: thigh, shin, foot, toe
 var _up := Vector3.UP        # skeleton space: straight up, and ...
 var _to_left := Vector3.RIGHT  # ... toward his left, from the rest pose
+var _fwd := Vector3.BACK     # ... and forward
 var _thigh_axis: Array[Vector3] = []  # left, right: each thigh's own long axis (its local space)
 var _hip_in := PackedFloat32Array([1.0, 1.0])   # which way (+1/-1) turns that leg's toes in, ...
 var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest pose
@@ -256,6 +268,32 @@ var _sword_t := 0.0               # seconds in the state
 var _armed := 0.0                 # 0..1: how much the fist is closed around it
 var _flash := 99.0                # seconds since it appeared (its flash fades over SWORD_FLASH)
 
+## The heavy swing's pace: 1 plays it at the source clip's own speed (a model sets these).
+var heavy_speed := 1.0
+## Its keys are stored this many times slower than the source ran (heavy.py: KEY_RATE).
+var heavy_key_rate := 1.0
+## Seconds into it (at its own pace) from which new move input cuts its tail short ...
+var heavy_free := 0.0
+## ... and from which a queued next swing starts (laid over its recovery, which goes on in the legs).
+var heavy_chain := 0.0
+## Seconds into it (at its own pace) between which the blade cuts (its trail glows): not its wind-up
+## or its recovery, whose body turns also swing the blade fast.
+var heavy_strike := Vector2.ZERO
+## Set by heavy_tick while the clip moves him: his velocity this frame.
+var heavy_velocity := Vector3.ZERO
+## The world yaw he lunges and faces along (the aim at the click), while heavy_holds_aim().
+var heavy_yaw := 0.0
+var _heavy: Clip                  # null: no heavy swing (the combo starts with slash_1)
+var _heavy_grip := Transform3D.IDENTITY  # the sword in the hand bone's space during it
+var _heavy_first := false         # add_heavy: the combo's first swing is the heavy one
+var _heavy_pending := false       # a click asked for it; heavy_tick starts it
+var _heavy_on := false            # the clip plays (and its root motion moves him)
+var _heavy_t := 0.0               # clip time (heavy_key_rate times slower than real)
+var _heavy_in := 0.0              # seconds since it started
+var _heavy_w := 0.0               # how much of the pose it has
+var _heavy_entry := Vector3.ZERO  # his velocity when it started (eased into the clip's)
+var _heavy_hips_yaw := 0.0        # its hips' turn about the vertical (skeleton space), this frame
+
 
 ## `scene`: the glb (with the clips "walking" and "running"); `idle_clip`: its standing
 ## clip, or empty for the rest pose; the drops lower his hips while walking / running.
@@ -278,6 +316,8 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 		_stops = [Clip.new(player.get_animation(STOP_CLIP), _skeleton), Clip.new(player.get_animation(STOP_CLIP_RIGHT), _skeleton)]
 	while player.has_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))):
 		_slashes.append(Clip.new(player.get_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))), _skeleton))
+	if player.has_animation(HEAVY_CLIP):
+		_heavy = Clip.new(player.get_animation(HEAVY_CLIP), _skeleton)
 	player.queue_free()  # the clips are sampled by hand (see animate)
 
 	for n in _skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -310,6 +350,7 @@ func _init(scene: PackedScene = SCENE, idle_clip: StringName = &"", walk_drop: f
 	_up = (_rest_global[_bone("Head")].origin - _rest_global[_hips].origin).normalized()
 	var across := _rest_global[_legs[0][0]].origin - _rest_global[_legs[1][0]].origin
 	_to_left = (across - _up * across.dot(_up)).normalized()
+	_fwd = _to_left.cross(_up).normalized()
 	for side in 2:
 		var leg := _legs[side]
 		var inward := -_to_left if side == 0 else _to_left
@@ -393,6 +434,8 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	# stopping: the way he was running, so the planted feet stay put)
 	var leg_target := 0.0
 	var stopping := _stop != Stop.NONE
+	if _heavy_on:
+		speed = 0.0  # the heavy swing moves him on its own clip: under it, locomotion stands, facing the aim
 	if speed > 0.3 or stopping:
 		var dir := Basis(Vector3.UP, w.yaw).inverse() * _stop_dir if stopping else local_vel
 		var ang := atan2(dir.x, dir.z)
@@ -405,7 +448,7 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 			ang = wrapf(ang + PI, -PI, PI)
 		leg_target = clampf(ang, -LEG_TURN_MAX, LEG_TURN_MAX)
 	_leg_yaw = U.angle_damp(_leg_yaw, leg_target, 9.0, dt)
-	_body.rotation.y = _leg_yaw
+	_body.rotation.y = _body_yaw()
 
 	# walk <-> run by speed; the shared phase advances by ground covered / stride
 	var s := minf(speed, ANIM_SPEED_MAX)
@@ -452,6 +495,40 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 		for i in _n:
 			_pos[i] = _pos[i].lerp(_pos_c[i], _stop_w)
 			_rot[i] = _rot[i].slerp(_rot_c[i], _stop_w)
+	# ... and toward the heavy swing, on the whole body (in the aim's frame: the legs turn to it as it comes in)
+	if _heavy == null:
+		return
+	if _heavy_on:
+		var fade := clampf((_heavy.length - _heavy_t) / (HEAVY_OUT * heavy_key_rate * heavy_speed), 0.0, 1.0)
+		_heavy_w = smoothstep(0.0, HEAVY_IN, _heavy_in) * fade * fade * (3.0 - 2.0 * fade)
+	else:
+		_heavy_w = U.damp(_heavy_w, 0.0, HEAVY_CANCEL_RATE, dt)
+	_body.rotation.y = _body_yaw()
+	if _heavy_w <= 0.001:
+		return
+	for i in _n:
+		_pos_c[i] = _rest_pos[i]
+		_rot_c[i] = _rest_rot[i]
+	_heavy.sample_at(_heavy_t, _pos_c, _rot_c)
+	var hips_fwd := (_rot_c[_hips] * _rest_rot[_hips].inverse()) * _fwd
+	hips_fwd -= _up * hips_fwd.dot(_up)
+	_heavy_hips_yaw = _fwd.signed_angle_to(hips_fwd, _up) if hips_fwd.length_squared() > 1e-6 else 0.0
+	for i in _n:
+		_pos[i] = _pos[i].lerp(_pos_c[i], _heavy_w)
+		_rot[i] = _rot[i].slerp(_rot_c[i], _heavy_w)
+	if _heavy_w < 0.999:
+		# half way between its low lunge and straighter legs, the blend can sink the feet into the
+		# floor: lift the hips so the lowest toe stays at its standing height
+		_compute_globals()
+		var low := minf(_global[_legs[0][3]].origin.dot(_up), _global[_legs[1][3]].origin.dot(_up))
+		var sink := _rest_global[_legs[0][3]].origin.dot(_up) - low
+		if sink > 0.0:
+			_pos[_hips] += _up * sink  # (the hips are the root bone: skeleton space)
+
+
+## The legs' turn toward the way he moves (the body node's yaw); none under the heavy swing.
+func _body_yaw() -> float:
+	return _leg_yaw * (1.0 - _heavy_w)
 
 
 ## The run-to-stop. wizard.gd calls this before it moves him; while it returns true,
@@ -543,7 +620,7 @@ func _stand_pose() -> void:
 ## direction of each turn is fixed once from the rest pose, so it never flips mid-stride.
 ## Needs fresh globals; leaves them fresh.
 func _toe_in() -> void:
-	var k := _run_amount * _move * (1.0 - _stop_w)
+	var k := _run_amount * _move * (1.0 - _stop_w) * (1.0 - _heavy_w)
 	if k <= 0.001 or (toe_in_hip == Vector2.ZERO and toe_in_foot == Vector2.ZERO):
 		return
 	for side in 2:
@@ -578,10 +655,11 @@ func _compute_globals() -> void:
 
 
 ## The chest faces the aim again after the legs turned (spread down the spine), plus
-## the cast pose's body twist, lean and roll.
+## the cast pose's body twist, lean and roll. A swing laid over the heavy swing's recovery
+## also undoes that clip's hips turn (it spins him round), so the chest swings at the aim.
 func _turn_spine(cp: PackedFloat32Array) -> void:
 	var tw := Basis.from_euler(Vector3(cp[Wizard.P.LEAN], cp[Wizard.P.TWIST], cp[Wizard.P.ROLL]), EULER_ORDER_XYZ)
-	var back := clampf(_leg_yaw, -CHEST_TURN_MAX, CHEST_TURN_MAX)
+	var back := clampf(_body_yaw(), -CHEST_TURN_MAX, CHEST_TURN_MAX) + _heavy_hips_yaw * _heavy_w * _slash_w
 	var turn := (Basis(Vector3.UP, -back) * tw).get_rotation_quaternion()
 	var prev := Quaternion.IDENTITY
 	for k in _spine.size():
@@ -615,7 +693,7 @@ func _pose_left_arm(cp: PackedFloat32Array) -> void:
 
 ## The right arm reaches toward the target while charging / throwing (the pose's BAL).
 func _pose_right_arm(cp: PackedFloat32Array) -> void:
-	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - _slash_w)
+	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_w))
 	if bal <= 0.001:
 		return
 	var chest := _chest_frame()
@@ -685,11 +763,23 @@ func has_sword() -> bool:
 	return _sword != null
 
 
+## Makes the "slash_heavy" clip the combo's first swing (in place of slash_1), with the sword at
+## `grip` in the hand bone's space while it has the body (see add_sword). Needs the clip and a sword.
+func add_heavy(grip: Transform3D) -> void:
+	if _heavy == null or _sword == null:
+		push_error("%s: no %s clip or no sword for a heavy swing" % [_body.scene_file_path, HEAVY_CLIP])
+		return
+	_heavy_grip = grip
+	_heavy_first = true
+
+
 ## A click: starts a swing, or queues the next one. While a swing plays, a click from
 ## SLASH_QUEUE_FROM of it on queues the next swing, which starts right where this one ends
 ## (the clips are cut so each ends in the next one's first frame; the last leads back to
 ## the first). Not queued, the upper body eases back to locomotion when the swing ends; a
 ## click within SLASH_GRACE of that still goes on to the next swing, later ones start over.
+## With a heavy swing (add_heavy), it is the first swing: for the combo it ends at heavy_chain
+## (its recovery goes on in the whole body, under the next swing if one comes).
 func request_slash() -> void:
 	if _sword == null:
 		return
@@ -697,7 +787,9 @@ func request_slash() -> void:
 		_sword_state = 1  # draw it: it appears with this click's swing
 		_sword_t = 0.0
 	if _slash_on:
-		if _slash_t >= SLASH_QUEUE_FROM * _slashes[_slash_i].length:
+		var at := _heavy_t / heavy_key_rate if _slash_heavy() else _slash_t
+		var length := heavy_chain if _slash_heavy() else _slashes[_slash_i].length
+		if at >= SLASH_QUEUE_FROM * length:
 			_slash_queued = true
 		return
 	var go_on := _slash_i >= 0 and _slash_since <= SLASH_GRACE
@@ -705,16 +797,76 @@ func request_slash() -> void:
 	_slash_t = 0.0
 	_slash_on = true
 	_slash_queued = false
+	if _slash_heavy():
+		_heavy_pending = true
 
 
-## True while a swing plays (the upper body may still be easing out after it).
-func slashing() -> bool:
-	return _slash_on
+## True while the combo's playing swing is the heavy one.
+func _slash_heavy() -> bool:
+	return _slash_i == 0 and _heavy_first
 
 
-## How much of the upper body the swing has (0..1).
-func slash_blend() -> float:
-	return _slash_w
+## True while the blade cuts, for its trail: a swing that fully has the upper body, or the heavy
+## swing's strike (heavy_strike) while it has the whole body. Not while blending into or out of a
+## swing: that sweep is not a cut.
+func cutting() -> bool:
+	if _slash_on and not _slash_heavy() and _slash_w > 0.995:
+		return true
+	var t := _heavy_t / heavy_key_rate
+	return _heavy_on and _heavy_w > 0.995 and _slash_w < 0.005 and t >= heavy_strike.x and t <= heavy_strike.y
+
+
+## How much of his pose the heavy swing has (0..1): its clip leans him on its own.
+func heavy_blend() -> float:
+	return _heavy_w
+
+
+## True while the heavy swing holds his facing on its lunge direction (heavy_yaw).
+func heavy_holds_aim() -> bool:
+	return _heavy_on
+
+
+## The heavy swing. wizard.gd calls this before it moves him; while it returns true,
+## heavy_velocity is his velocity. The click that starts it locks the way he lunges and faces
+## (`aim_yaw`, the aim at that moment); from then on the clip's own travel moves him (so its
+## planted feet stay put), eased in from his own velocity as the pose blends in. Move input
+## does nothing until heavy_free; after that it cuts the swing short (locomotion and wizard.gd's
+## movement take over again). Played out, it ends in the idle.
+func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> bool:
+	if not _heavy_first:
+		return false
+	if _heavy_pending:
+		_heavy_pending = false
+		_heavy_on = true
+		_heavy_t = 0.0
+		_heavy_in = 0.0
+		_heavy_entry = Vector3(vel.x, 0.0, vel.z)
+		heavy_yaw = aim_yaw
+		cancel_stop()
+		if _idle != null:  # the clip ends in the idle's first frame: the idle clip gets there just then
+			_idle_phase = fposmod(-_heavy.length / (heavy_key_rate * heavy_speed) / _idle.length, 1.0)
+	if not _heavy_on:
+		return false
+	_had_input = has_input  # (keeps stop_tick's key release fresh)
+	if has_input and _heavy_t >= heavy_free * heavy_key_rate:
+		cancel_heavy()
+		return false
+	var t := minf(_heavy_t + dt * heavy_key_rate * heavy_speed, _heavy.length)
+	var step := _heavy.travel(t) - _heavy.travel(_heavy_t)
+	_heavy_t = t
+	_heavy_in += dt
+	var clip_vel := Basis(Vector3.UP, heavy_yaw) * (step / dt) if dt > 0.0 else Vector3.ZERO
+	heavy_velocity = _heavy_entry.lerp(clip_vel, smoothstep(0.0, HEAVY_IN, _heavy_in))
+	if _heavy_t >= _heavy.length:
+		_heavy_on = false
+	return true
+
+
+## Ends the heavy swing early (move input after heavy_free, a dash): the pose blends back to
+## locomotion. (If it was still the combo's playing swing, _tick_slash ends that swing.)
+func cancel_heavy() -> void:
+	_heavy_pending = false
+	_heavy_on = false
 
 
 ## The sword comes and goes: appearing (a quick grow and a flash of glow), held while he fights
@@ -740,7 +892,7 @@ func _tick_sword_state(dt: float) -> void:
 				_sword_state = 2
 				_sword_t = 0.0
 		2:
-			if _slash_on:
+			if _slash_on or _heavy_on:
 				_sword_t = 0.0  # the hold counts from the last swing's end
 			elif _sword_t >= SWORD_HOLD:
 				_sword_state = 3
@@ -776,7 +928,18 @@ func blade_points() -> PackedVector3Array:
 func _tick_slash(dt: float) -> void:
 	if _sword == null:
 		return
-	if _slash_on:
+	if _slash_on and _slash_heavy():
+		# the heavy swing plays on its own clock (heavy_tick); for the combo it ends at heavy_chain,
+		# or when it is cut short
+		if not _heavy_pending and (not _heavy_on or _heavy_t >= heavy_chain * heavy_key_rate):
+			if _slash_queued:
+				_slash_queued = false
+				_slash_i = 1 % _slashes.size()
+				_slash_t = 0.0
+			else:
+				_slash_on = false
+				_slash_since = 0.0
+	elif _slash_on:
 		_slash_t += dt * slash_key_rate * slash_speed
 		var length := _slashes[_slash_i].length
 		if _slash_t >= length:
@@ -784,22 +947,36 @@ func _tick_slash(dt: float) -> void:
 				_slash_queued = false
 				_slash_t -= length
 				_slash_i = (_slash_i + 1) % _slashes.size()
+				if _slash_heavy():
+					_slash_t = 0.0
+					_heavy_pending = true
 			else:
 				_slash_t = length
 				_slash_on = false
 				_slash_since = 0.0
 	else:
 		_slash_since += dt
-	_slash_amount = move_toward(_slash_amount, 1.0 if _slash_on else 0.0, dt / (SLASH_IN if _slash_on else SLASH_OUT))
+	var upper := _slash_on and not _slash_heavy()  # (the heavy swing has the whole body, in _tick_locomotion)
+	_slash_amount = move_toward(_slash_amount, 1.0 if upper else 0.0, dt / (SLASH_IN if upper else SLASH_OUT))
 	_slash_w = smoothstep(0.0, 1.0, _slash_amount)
-	_sword.transform = _carry.interpolate_with(_grip, _slash_w)
+	# the sword: in the grip while a swing has the arm (the heavy swing's own grip while it has it alone,
+	# easing to the carry through its recovery)
+	var heavy_arm := 0.0
+	if _heavy_first:
+		heavy_arm = _heavy_w * (1.0 - smoothstep(heavy_free * heavy_key_rate, _heavy.length, _heavy_t))
+	var arm := maxf(_slash_w, heavy_arm)
+	var grip := _grip
+	if arm > 0.001:
+		grip = _grip.interpolate_with(_heavy_grip, heavy_arm * (1.0 - _slash_w) / arm)
+	_sword.transform = _carry.interpolate_with(grip, arm)
 	_tick_sword_state(dt)
 	if _slash_w <= 0.001 or _slash_i < 0:
 		return
+	var clip := _slashes[_slash_i]
 	for i in _n:
 		_pos_c[i] = _rest_pos[i]
 		_rot_c[i] = _rest_rot[i]
-	_slashes[_slash_i].sample_at(_slash_t, _pos_c, _rot_c)
+	clip.sample_at(_slash_t, _pos_c, _rot_c)
 	_rot_c[_spine[0]] = _rest_rot[_hips].inverse() * _rot_c[_hips] * _rot_c[_spine[0]]
 	for b in _slash_bones:
 		_rot[b] = _rot[b].slerp(_rot_c[b], _slash_w).normalized()

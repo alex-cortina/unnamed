@@ -5,8 +5,10 @@ extends RefCounted
 ## with G's walk (copied onto this skeleton in Blender) and runs with Mixamo's "Run Forward",
 ## a sprint: moving at full speed always looks like sprinting, the walk only shows when slow
 ## (charging, speeding up). The clips are made by the scripts in art/models/wanderer/scripts.
-## He holds the placeholder sword in his right hand and swings it in a three-swing combo (the
-## upper body of Mixamo's "Sword And Shield Slash"). See wanderer_skinned.gd. Picked with the
+## He holds the placeholder sword in his right hand and swings it in a three-swing combo: first
+## ActionForge's "Sword Heavy A" on the whole body (a spinning horizontal slash with a lunge,
+## moved by its own root motion; the clip "slash_heavy"), then the second and third swings of
+## Mixamo's "Sword And Shield Slash" on the upper body. See wanderer_skinned.gd. Picked with the
 ## user arg --variant=h or key 8.
 
 const SCENE := preload("res://assets/characters/wanderer_mixamo/wanderer_mixamo.glb")
@@ -49,6 +51,21 @@ const SWORD_CARRY_LEAN := 60.0
 const SWORD_CARRY_OUT := 25.0
 ## The fist around it, in degrees: thumb 1-3, index 1-3 (middle to little follow the index).
 const FIST_CURL: Array[float] = [40.0, 45.0, 20.0, 45.0, 45.0, 45.0]
+## The heavy first swing (heavy.py's "slash_heavy"): how fast it plays against the source clip's own
+## pace, and its keys' storage (heavy.py samples it at 60 fps, stored at the blend's 24 fps: 2.5 times slower).
+const HEAVY_SPEED := 1.0
+const HEAVY_KEY_RATE := 60.0 / 24.0
+## Seconds into it (at its own pace; the strike peaks at 0.4, the lunge lands at 0.5, he recovers
+## from 0.53 and stands in the idle at 0.85): from HEAVY_FREE new move input cuts it short, from
+## HEAVY_CHAIN a queued second swing starts (over the recovery, which goes on in the legs).
+const HEAVY_FREE := 0.55
+const HEAVY_CHAIN := 0.6
+## ... and the strike, between which its trail glows (the sweep across his front and round to his left).
+const HEAVY_STRIKE := Vector2(0.3, 0.56)
+## The sword's lean in the fist during it (see SWORD_LEAN, SWORD_OUT): turned toward the palm,
+## so the blade sweeps level (not tipped down into the floor) through its horizontal strike.
+const HEAVY_GRIP_LEAN := 25.0
+const HEAVY_GRIP_OUT := -30.0
 
 
 static func build(facing: Node3D) -> WandererModel.Rig:
@@ -62,6 +79,12 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.slash_speed = SLASH_SPEED
 	body.slash_key_rate = SLASH_KEY_RATE
 	body.add_sword(sword_grip(SWORD_LEAN, SWORD_OUT), sword_grip(SWORD_CARRY_LEAN, SWORD_CARRY_OUT), PackedFloat32Array(FIST_CURL))
+	body.heavy_speed = HEAVY_SPEED
+	body.heavy_key_rate = HEAVY_KEY_RATE
+	body.heavy_free = HEAVY_FREE
+	body.heavy_chain = HEAVY_CHAIN
+	body.heavy_strike = HEAVY_STRIKE
+	body.add_heavy(sword_grip(HEAVY_GRIP_LEAN, HEAVY_GRIP_OUT))
 	facing.add_child(body)
 	var rig := WandererModel.Rig.new()
 	rig.skinned = body
