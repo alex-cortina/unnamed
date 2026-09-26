@@ -583,10 +583,15 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	hips_fwd -= _up * hips_fwd.dot(_up)
 	_heavy_hips_yaw = _fwd.signed_angle_to(hips_fwd, _up) if hips_fwd.length_squared() > 1e-6 else 0.0
 	if _heavy_u > 0.001:
-		# the upper body only (the clip's hips turn goes into the lowest spine bone, as in _tick_slash)
-		var spine_q := _rest_rot[_hips].inverse() * _rot_c[_hips] * _rot_c[_spine[0]]
+		# the upper body only: the lowest spine bone takes the clip's hips turn and undoes the run's own (its lean,
+		# bob and sway), so the upper body stands as it does in the swing from a standstill and does not jump
+		# at the hand-over. The left arm goes over too: left running, it pumps on the wound-up body and then
+		# jumps to the clip's at the plant
+		var spine_q := _rot[_hips].inverse() * _rot_c[_hips] * _rot_c[_spine[0]]
 		for b in _slash_bones:
 			_rot[b] = _rot[b].slerp(spine_q if b == _spine[0] else _rot_c[b], _heavy_u).normalized()
+		for b in _left:
+			_rot[b] = _rot[b].slerp(_rot_c[b], _heavy_u).normalized()
 	if _heavy_w <= 0.001:
 		return
 	for i in _n:

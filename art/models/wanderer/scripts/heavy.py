@@ -35,6 +35,10 @@
 #    the back foot steps up beside the front one (lifted --step-lift m), the front foot turns on its heel to the idle's
 #    angle, and the body eases into the idle's first frame (turning back round to face ahead), which it then holds for
 #    the last 20% (the game eases into the idle clip there).
+#  - Calmed (after the legs): the neck and head are smoothed over --head-smooth s (default 0.4; the source snaps the
+#    head back at the strike, a twitch), and the left arm keeps --left-arm (0.2) of its turn from the idle's, its
+#    elbow --left-elbow (1: all of its bend; the source lifts the arm high in a guard, which read as holding a
+#    shield). It prints CALM: before and after.
 #  - Root motion: the armature object's location (x, y) follows the hips, so the planted feet stay put in the game
 #    (like mstop.py's run_stop). The hips' place over the root eases from the start's to the idle's by the end.
 #  - Keys: one per sample at the blend's 24 fps, so the clip is stored KEY_RATE (60 / 24 = 2.5) times slower than it
@@ -673,6 +677,71 @@ for s in legs:
               s, max(ang[k] for k in pl), max([ang[k] for k in range(LAST + 1) if not plant[s][k]] or [0.0]), air_bt[s][0], air_bt[s][1],
               min(planted_pose(k, s, heel[s][k])[0].z for k in pl), max(planted_pose(k, s, heel[s][k])[0].z for k in pl),
               math.degrees(max(heel[s])), (" at %.3f-%.3f s" % (hl[0] * dt, hl[-1] * dt)) if hl else "", miss[s], lifted[s]))
+
+# ---- the head and the free (left) arm, calmed: the source snaps the head back at the strike (about 28 deg in 0.07 s,
+# a twitch) and lifts the left arm high in a guard (up to 118 deg from the idle's hang; it read as holding a shield).
+# The neck and head are smoothed over --head-smooth s; the left arm keeps --left-arm of its turn from the idle's (a
+# little lift), the elbow (the forearm) --left-elbow of its own (the bend).
+# Only those bones and the bones below them change.
+HEAD_SMOOTH = opt('--head-smooth', 0.4)
+LEFT_ARM = opt('--left-arm', 0.2)
+LEFT_ELBOW = opt('--left-elbow', 1.0)
+CALM_HEAD = [P + 'Neck', P + 'Head']
+CALM_ARM = [P + 'LeftShoulder', P + 'LeftArm', P + 'LeftForeArm']
+
+
+def below(roots_):
+    out_ = set()
+    for n in bones:
+        b = HB[n]
+        while b is not None:
+            if b.name in roots_:
+                out_.add(n)
+                break
+            b = b.parent
+    return out_
+
+
+CALMED = below({CALM_HEAD[0], CALM_ARM[0]})
+loc = [to_local(solved[k]) for k in range(LAST + 1)]
+before_q = {n: [loc[k][n].copy() for k in range(LAST + 1)] for n in CALM_HEAD + CALM_ARM}
+sigma = max(1e-6, HEAD_SMOOTH * RATE / 4.0)  # the window (about 4 sigma) is HEAD_SMOOTH s
+reach = int(math.ceil(2.0 * sigma))
+for n in CALM_HEAD:
+    src_q = before_q[n]
+    for k in range(LAST + 1):
+        acc = Quaternion((0.0, 0.0, 0.0, 0.0))
+        for j in range(k - reach, k + reach + 1):
+            q = src_q[min(LAST, max(0, j))]
+            if q.dot(src_q[k]) < 0:
+                q = -q
+            w = math.exp(-0.5 * ((j - k) / sigma) ** 2)
+            acc = Quaternion((acc.w + q.w * w, acc.x + q.x * w, acc.y + q.y * w, acc.z + q.z * w))
+        loc[k][n] = acc.normalized()
+for n in CALM_ARM:
+    for k in range(LAST + 1):
+        q0 = idle_q[n].copy()
+        if q0.dot(loc[k][n]) < 0:
+            q0 = -q0
+        loc[k][n] = q0.slerp(loc[k][n], LEFT_ELBOW if n == P + 'LeftForeArm' else LEFT_ARM)
+for k in range(LAST + 1):
+    new = to_world(loc[k])
+    for n in CALMED:
+        solved[k][n] = new[n]
+
+
+def worst_step(qs):
+    return max(math.degrees(qs[k].rotation_difference(qs[k + 1]).angle) for k in range(len(qs) - 1)) * RATE / 60.0
+
+
+def widest(qs, n):
+    return max(math.degrees(idle_q[n].rotation_difference(q).angle) for q in qs)
+
+
+for n in CALM_HEAD:
+    print("CALM %s: largest turn per 60 fps frame %.1f -> %.1f deg" % (n[len(P):], worst_step(before_q[n]), worst_step([loc[k][n] for k in range(LAST + 1)])))
+for n in CALM_ARM:
+    print("CALM %s: largest turn from the idle's %.1f -> %.1f deg" % (n[len(P):], widest(before_q[n], n), widest([loc[k][n] for k in range(LAST + 1)], n)))
 
 baked = [(solved[k], fk(solved[k], hips[k])) for k in range(LAST + 1)]
 n_keys = len(baked)
