@@ -62,6 +62,11 @@ const HEAVY_FREE := 0.55
 const HEAVY_CHAIN := 0.6
 ## ... and the strike, between which its trail glows (the sweep across his front and round to his left).
 const HEAVY_STRIKE := Vector2(0.3, 0.56)
+## ... and the wind-up's front (left) foot landing: clicked mid-sprint, the whole body goes over to it
+## there, as the sprint's left foot lands (see wanderer_skinned.gd heavy_tick).
+const HEAVY_PLANT := 0.33
+## ... and its back (right) foot lifted off to come through (from a sprint, that leg is there from the start).
+const HEAVY_BACK_LIFT := 0.383
 ## The sword's lean in the fist during it (see SWORD_LEAN, SWORD_OUT): turned toward the palm,
 ## so the blade sweeps level (not tipped down into the floor) through its horizontal strike.
 const HEAVY_GRIP_LEAN := 25.0
@@ -84,6 +89,8 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.heavy_free = HEAVY_FREE
 	body.heavy_chain = HEAVY_CHAIN
 	body.heavy_strike = HEAVY_STRIKE
+	body.heavy_plant = HEAVY_PLANT
+	body.heavy_back_lift = HEAVY_BACK_LIFT
 	body.add_heavy(sword_grip(HEAVY_GRIP_LEAN, HEAVY_GRIP_OUT))
 	facing.add_child(body)
 	var rig := WandererModel.Rig.new()
