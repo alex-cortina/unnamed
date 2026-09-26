@@ -35,6 +35,9 @@
 #    the back foot steps up beside the front one (lifted --step-lift m), the front foot turns on its heel to the idle's
 #    angle, and the body eases into the idle's first frame (turning back round to face ahead), which it then holds for
 #    the last 20% (the game eases into the idle clip there).
+#  - Hips raised in the deep lunge: below --hips-min (0.85) of their rest height they keep only --hips-keep (0.3) of
+#    the dip (the source's hips drop to about half his height for this rig's short shins; the thighs then split so
+#    wide that the robe between them stretches into a sheet). It prints HIPS: the lowest, before and after.
 #  - Calmed (after the legs): the neck and head are smoothed over --head-smooth s (default 0.4; the source snaps the
 #    head back at the strike, a twitch), and the left arm keeps --left-arm (0.2) of its turn from the idle's, its
 #    elbow --left-elbow (1: all of its bend; the source lifts the arm high in a guard, which read as holding a
@@ -489,6 +492,17 @@ for k in range(G0, LAST + 1):
     run_of[back][k] = None
     A[back][k] = Vector((F[back][k].x, F[back][k].y, FLAT_Z[back]))
     clear[back][k] = STEP_LIFT * math.sin(math.pi * ks)
+
+# ---- the hips, raised in the deep lunge: below --hips-min of their rest height they keep only --hips-keep of the
+# dip. The source's hips drop low for this rig's short shins; there the thighs split so wide (the front one flat
+# forward) that the robe between them stretches into a sheet. Higher, they split less.
+HIPS_MIN = opt('--hips-min', 0.85) * HB[P + 'Hips'].head_local.z
+HIPS_KEEP = opt('--hips-keep', 0.3)
+low_before = min(h.z for h in hips)
+for k in range(LAST + 1):
+    if hips[k].z < HIPS_MIN:
+        hips[k].z = HIPS_MIN - (HIPS_MIN - hips[k].z) * HIPS_KEEP
+print("HIPS lowest %.3f m -> %.3f m (rest %.3f m)" % (low_before, min(h.z for h in hips), HB[P + 'Hips'].head_local.z))
 
 # ---- the legs, by IK with the knee over the toes (a hinge: no twist at the knee).
 # Planted: the flat foot as above. Where the ankle would have to bend more than --df (the lunge's front foot: the hips

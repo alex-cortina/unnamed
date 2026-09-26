@@ -64,7 +64,7 @@ const HEAVY_CHAIN := 0.6
 const HEAVY_STRIKE := Vector2(0.3, 0.56)
 ## ... and its strike's peak (heavy.py's STRIKE), which comes HEAVY_STARTUP after the click, standing or
 ## running: the wind-up plays faster to get there (the combo's opener: a little heavier than Hades).
-const HEAVY_PEAK := 0.383
+const HEAVY_PEAK := 0.4
 const HEAVY_STARTUP := 0.3
 ## ... and the wind-up's front (left) foot landing: for the wind-up on the run, timed to the sprint's left
 ## step (see wanderer_skinned.gd heavy_tick). Not used now: from a run it blends in as from standing, so
