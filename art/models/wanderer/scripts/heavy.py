@@ -13,17 +13,24 @@
 #  - Samples: SUB per source key (--sub, default 2: 60 fps), the source interpolated as the game would. Every sample
 #    gets the feet placed below (so the game, which interpolates linearly between keys, never shows a foot through the
 #    floor between the source's fast 30 fps keys).
-#  - Legs by IK (two-bone, analytic, the knee in the plane the copied pose bends it in): the thigh and shin lengths
-#    differ from the source's (this rig: longer thigh, shorter shin), so a copied pose would put the feet elsewhere. The
-#    ankles go where the scaled source ankles go (their height kept above the ground as at rest), then:
-#     - planted: a foot on the ground and slower than --v-plant m/s holds the ball of the foot still (it may roll about
-#       it); one that lands still moving (a skid) is planted from its touchdown, where it comes to rest.
-#     - steps: in between, the foot follows the source's path, eased onto the planted places, lifted at least
-#       min(--lift, 12% of the step) at its middle. Where the source slides a foot along the ground (the wind-up's
-#       front foot), it steps instead: up before it goes, on a straight line.
+#  - Legs by IK (two-bone, analytic, the knee over the toes, a hinge: no twist at the knee): the thigh and shin
+#    lengths differ from the source's (this rig: longer thigh, shorter shin), so a copied pose would put the feet
+#    elsewhere. The feet are not copied (the source's feet on this rig came out rolled and squashed when planted, and
+#    flipped round in the air); they are made:
+#     - planted: a foot on the ground and slower than --v-plant m/s holds the ball of the foot still; one that lands
+#       still moving (a skid) is planted from its touchdown, where it comes to rest. It stands flat, as the rest pose
+#       does (the ankle at its standing height, 0.12 m), turned to the clip's heading (its toes' way). Where the ankle
+#       would then bend more than --df deg (default 50; the lunge's front foot: the hips are low for this rig's short
+#       shins) or the leg cannot reach, the heel lifts (the foot turns about its ball, the toes stay flat), eased in
+#       and out. A landing the leg cannot reach at all comes a sample later.
+#     - steps: in between, the ankle follows the source's path, eased onto the planted places; the foot keeps its
+#       level turn (its heading keeps its place to the hips' facing, eased from the take-off's to the landing's),
+#       within --bend deg (45) and --twist deg (10) of its rest turn to the shin (near a take-off or landing, up to
+#       that one's own). Its lowest point (the ball or toe tip) clears the floor by min(--lift, 12% of the step) at
+#       its middle (--glide-lift where the source slides the foot along the ground: the wind-up's front foot, which
+#       steps instead); the ankle lifts where it must, eased in from the take-off and out to the landing.
 #     - start: he begins in the idle's stance: the planted foot turns from the idle's angle to the clip's on its ball
 #       (over --pivot s), the other starts at its idle place and angle and steps from there.
-#     - no toe under the floor: the ankle is lifted where the foot's turn would put the ball or tip below it.
 #  - The gather (from source key --gather, for --gtime s): the clip ends turned round in a wide lunge, so he recovers:
 #    the back foot steps up beside the front one (lifted --step-lift m), the front foot turns on its heel to the idle's
 #    angle, and the body eases into the idle's first frame (turning back round to face ahead), which it then holds for
@@ -32,8 +39,9 @@
 #    (like mstop.py's run_stop). The hips' place over the root eases from the start's to the idle's by the end.
 #  - Keys: one per sample at the blend's 24 fps, so the clip is stored KEY_RATE (60 / 24 = 2.5) times slower than it
 #    plays (the game's HEAVY_KEY_RATE).
-# It prints the planted times (FEET), the steps (STEP), the gather, the travel (TRAVEL; the game's lunge), per source
-# key the root speed and each foot's height and motion (SPEED), and the hand's speed peak (STRIKE).
+# It prints the planted times (FEET), late landings (REACH), the steps (STEP), the gather, per leg the foot's largest
+# turn from rest, the planted ankle heights and heel lift (LEG), the travel (TRAVEL; the game's lunge), per source key
+# the root speed and each foot's height and motion (SPEED), and the hand's speed peak (STRIKE).
 import bpy, sys, math, os
 from mathutils import Matrix, Vector, Quaternion
 from bpy_extras import anim_utils
@@ -197,28 +205,88 @@ def retarget(D, head):
     return rot, head[SP + 'Hips'] * KH, ank
 
 
-def ik(rot, hips, ank):
-    """Two-bone IK on both legs (the knee in the plane the pose bends it in); the feet keep their world turn."""
-    m = fk(rot, hips)
-    for s, (up, lo, ft) in legs.items():
-        hip, knee, a0 = m[up].translation, m[lo].translation, m[ft].translation
-        d = ank[s] - hip
-        dist = min(d.length, (L1[s] + L2[s]) * 0.9999)
-        ax = d.normalized()
-        bend = (knee - hip) - ax * (knee - hip).dot(ax)
-        if bend.length < 1e-4:
-            bend = rot[up] @ Vector((0, 0, 1))
-            bend = bend - ax * bend.dot(ax)
-        bend.normalize()
-        a = (L1[s] ** 2 + dist ** 2 - L2[s] ** 2) / (2 * dist)
-        knee2 = hip + ax * a + bend * math.sqrt(max(0.0, L1[s] ** 2 - a * a))
-        ank2 = hip + ax * dist
-        q1 = (knee - hip).rotation_difference(knee2 - hip).to_matrix()
-        rot[up] = q1 @ rot[up]
-        q2 = (q1 @ (a0 - knee)).rotation_difference(ank2 - knee2).to_matrix()
-        rot[lo] = q2 @ q1 @ rot[lo]
-        m = fk(rot, hips)
-    return m
+FT = {s: P + s + 'Foot' for s in legs}
+TB = {s: P + s + 'ToeBase' for s in legs}
+TE = {s: P + s + 'Toe_End' for s in legs}
+REL = {n: R3[HB[n].parent.name].inverted() @ R3[n] for n in bones if HB[n].parent is not None}
+# The rest pose stands flat (ankle 0.12 m up, the ball and toe tip on the floor): a planted foot is that foot, turned
+# about the vertical to its heading (the toes' direction, YAW0 at rest).
+FLAT_Z = {s: HB[FT[s]].head_local.z for s in legs}
+BALL0 = {s: REST[TB[s]].translation - REST[FT[s]].translation for s in legs}
+YAW0 = {s: math.atan2(R3[TB[s]].col[1].y, R3[TB[s]].col[1].x) for s in legs}
+
+
+def frame(x, y):
+    """The orthonormal frame (columns) with y along y and x as near x as it can be."""
+    y = y.normalized()
+    x = (x - y * x.dot(y)).normalized()
+    return Matrix((x, y, x.cross(y))).transposed()
+
+
+# the knee's hinge at rest: it bends toward the toes' direction (so a leg solved with its knee over its toes, at
+# rest, is the rest pose)
+HINGE0 = {}
+for s in legs:
+    toes0 = Vector((math.cos(YAW0[s]), math.sin(YAW0[s]), 0.0))
+    hinge = R3[legs[s][0]].col[1].cross(-toes0).normalized()
+    for n in legs[s][:2]:
+        HINGE0[n] = frame(hinge, R3[n].col[1]).transposed()
+
+
+def leg_ik(rot, hips_pos, s, target, yaw):
+    """Two-bone IK for one leg, the knee over the toes (it bends toward the heading `yaw`), as a hinge (no twist at
+    the knee). Sets the thigh's and shin's world turns; returns where the ankle ends up."""
+    up, lo, ft = legs[s]
+    hip = fk_hip(rot, hips_pos, up)
+    d = target - hip
+    dist = min(d.length, (L1[s] + L2[s]) * 0.9999)
+    ax = d.normalized()
+    toes = Vector((math.cos(yaw), math.sin(yaw), 0.0))
+    bend = toes - ax * toes.dot(ax)
+    if bend.length < 1e-4:
+        bend = Vector((0.0, 0.0, 1.0)) - ax * ax.z
+    bend.normalize()
+    a = (L1[s] ** 2 + dist ** 2 - L2[s] ** 2) / (2 * dist)
+    knee = hip + ax * a + bend * math.sqrt(max(0.0, L1[s] ** 2 - a * a))
+    ank2 = hip + ax * dist
+    hinge = bend.cross(ax)
+    rot[up] = frame(hinge, knee - hip) @ HINGE0[up] @ R3[up]
+    rot[lo] = frame(hinge, ank2 - knee) @ HINGE0[lo] @ R3[lo]
+    return ank2
+
+
+def fk_hip(rot, hips_pos, up):
+    """The hip joint (the thigh's head), world."""
+    par = HB[up].parent.name  # the hips
+    return hips_pos + rot[par] @ (R3[par].inverted() @ (REST[up].translation - REST[par].translation))
+
+
+def foot_local(rot, s):
+    return (REL[FT[s]].inverted() @ rot[legs[s][1]].inverted() @ rot[FT[s]]).to_quaternion().normalized()
+
+
+def bend_twist(q):
+    """A foot's turn from rest to the shin, as its bend (swing) and its twist about its own length (bone y), degrees."""
+    q = q.normalized()
+    if q.w < 0:
+        q = -q
+    tw = Quaternion((q.w, 0.0, q.y, 0.0))
+    tw = tw.normalized() if tw.magnitude > 1e-9 else Quaternion()
+    sw = q @ tw.inverted()
+    return sw, tw
+
+
+def clamp_foot(q, bend_max, twist_max):
+    sw, tw = bend_twist(q)
+    ta = 2.0 * math.atan2(tw.y, tw.w)
+    ta = max(-twist_max, min(twist_max, ta))
+    tw = Quaternion((0.0, 1.0, 0.0), ta)
+    if sw.w < 0:
+        sw = -sw
+    sa = sw.angle
+    if sa > bend_max:
+        sw = Quaternion(sw.axis, bend_max)
+    return sw @ tw
 
 
 def to_local(rot):
@@ -272,6 +340,7 @@ V_PLANT = opt('--v-plant', 0.9)              # m/s: a foot on the ground slower 
 LOW = 0.04                                   # m: "on the ground": the ball or toe tip below this
 LIFT = opt('--lift', 0.07)                   # m: the most a foot is lifted in a step it takes along the ground
 STEP_LIFT = opt('--step-lift', 0.06)         # m: the back foot's lift in the gather
+GLIDE_LIFT = opt('--glide-lift', 0.03)       # m: ... and in a step it takes where the source glides
 dt = 1.0 / RATE
 keys = [retarget(D, head) for D, head in SRC]
 keys += [keys[-1]] * (LAST + 1 - N_SRC)      # past the source's end: its last pose holds (under the gather)
@@ -336,46 +405,55 @@ b0, c0 = runs[other][0][1], runs[other][1][0]
 for k in range(N_SRC):
     turn_foot(rots[k], anchor, idle_rot[P + anchor + 'Foot'], 1.0 - smooth(0.0, n_piv, k))
     turn_foot(rots[k], other, idle_rot[P + other + 'Foot'], 1.0 - smooth(b0, c0, k))
-low_off = {s: [foot_low(r, s) for r in rots] for s in legs}
 balls = {s: [ball_off(r, s).xy for r in rots] for s in legs}
 lock = {s: [(ank[s][b].xy + balls[s][b]) for a, b in runs[s]] for s in legs}
 root0 = lock[anchor][0] - balls[anchor][0] - idle_ank[anchor].xy  # the ground place where he stands at the start
 lock[other][0] = root0 + idle_ank[other].xy + balls[other][0]
+
+
+def heading(rot, s):
+    h = rot[TB[s]].col[1]
+    return math.atan2(h.y, h.x)
+
+
+def flat_ball(s, yaw):
+    return (Matrix.Rotation(yaw - YAW0[s], 3, 'Z') @ BALL0[s]).xy
+
+
+def wrap(a):
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
+# ---- the feet. A planted foot stands as the rest pose does (flat: the ball and the toe tip on the floor, the ankle at
+# its standing height), turned about the vertical to the clip's heading (its toes' way), with its ball on the run's
+# lock. F: the place under the ankle of that flat foot. In the air, A: where the ankle goes, and `clear`: how high the
+# foot's lowest point (the ball or the toe tip) must be.
+head_pre = {s: [heading(rots[k], s) for k in range(LAST + 1)] for s in legs}
+src_ank = {s: [k[2][s].copy() for k in keys] for s in legs}
+plant = {s: [False] * (LAST + 1) for s in legs}
+run_of = {s: [None] * (LAST + 1) for s in legs}
+F = {s: [None] * (LAST + 1) for s in legs}
+A = {s: [None] * (LAST + 1) for s in legs}
+clear = {s: [0.0] * (LAST + 1) for s in legs}
 for s in legs:
     rs = runs[s]
-    src_xy = [k[2][s].xy.copy() for k in keys]
     for i, (a, b) in enumerate(rs):
         for k in range(a, (LAST if i == len(rs) - 1 else b) + 1):
-            ank[s][k].x, ank[s][k].y = lock[s][i] - balls[s][k]
-        if i + 1 < len(rs):  # the step to the next run: the lock offsets eased across it, and a lift
-            c = rs[i + 1][0]
-            off_a = lock[s][i] - balls[s][b] - src_xy[b]
-            off_b = lock[s][i + 1] - balls[s][c] - src_xy[c]
-            dist = (lock[s][i + 1] - lock[s][i]).length
-            h = min(LIFT, 0.12 * dist)
-            for k in range(b + 1, c):
-                u = (k - b) / (c - b)
-                if glides[s][i]:  # the source slides it along the ground: a step instead (up before it goes)
-                    xy = lock[s][i].lerp(lock[s][i + 1], smooth(0.0, 1.0, u)) - balls[s][k]
-                else:
-                    xy = src_xy[k] + off_a.lerp(off_b, smooth(0.0, 1.0, u))
-                ank[s][k].x, ank[s][k].y = xy
-                need = h * math.sin(math.pi * u)
-                ank[s][k].z += max(0.0, need - (ank[s][k].z + low_off[s][k]))
-            if b < G0:  # (later ones are replaced by the gather)
-                print("STEP %s %.3f-%.3f s: %.3f m, lift %.3f m%s" % (s, b * dt, c * dt, dist, h, " (a glide in the source)" if glides[s][i] else ""))
+            plant[s][k] = True
+            run_of[s][k] = i
+            F[s][k] = lock[s][i] - flat_ball(s, head_pre[s][k])
 
 # ---- the gather: the back foot steps up beside the front one, which turns on its heel; the body eases into the
 # idle's first frame (it then holds it: the game fades into the idle clip there)
-front = min(legs, key=lambda s: ank[s][G0].y)  # (he faces -y)
+front = min(legs, key=lambda s: F[s][G0].y)  # (he faces -y)
 back = 'Left' if front == 'Right' else 'Right'
-root_end = ank[front][G0].xy - idle_ank[front].xy
+assert all(plant[front][G0:]), "the front foot must stay planted through the gather"
+root_end = F[front][G0] - idle_ank[front].xy
 hips_end = idle_m[P + 'Hips'].translation + Vector((root_end.x, root_end.y, 0.0))
-back0 = ank[back][G0].copy()
-back1 = idle_ank[back] + Vector((root_end.x, root_end.y, 0.0))
-front_z0 = ank[front][G0].z
+back0 = F[back][G0].copy()
+back1 = idle_ank[back].xy + root_end
 print("GATHER from sample %d (%.3f s) for %.2f s: the %s foot steps %.3f m up beside the %s, which turns %.1f deg" % (
-    G0 + 1, G0 * dt, GTIME, back, (back1 - back0).xy.length, front,
+    G0 + 1, G0 * dt, GTIME, back, (back1 - back0).length, front,
     math.degrees(2.0 * math.acos(min(1.0, abs(rots[G0][P + front + 'Foot'].to_quaternion().dot(idle_rot[P + front + 'Foot'].to_quaternion())))))))
 for k in range(G0, LAST + 1):
     u = min(1.0, (k - G0) / (GK * G_MOVE))
@@ -401,19 +479,202 @@ for k in range(G0, LAST + 1):
         for part in ('Foot', 'ToeBase', 'Toe_End'):
             rots[k][P + s + part] = turn @ rots[k][P + s + part]
     hips[k] = hips[k].lerp(hips_end, wb)
-    ank[front][k].z = front_z0 + (idle_ank[front].z - front_z0) * kp
-    p = back0.lerp(back1, ks)
-    p.z += STEP_LIFT * math.sin(math.pi * ks)
-    ank[back][k] = p
+    F[front][k] = F[front][G0].copy()  # (its heel holds while it turns)
+    F[back][k] = back0.lerp(back1, ks)
+    plant[back][k] = ks <= 0.0 or ks >= 1.0
+    run_of[back][k] = None
+    A[back][k] = Vector((F[back][k].x, F[back][k].y, FLAT_Z[back]))
+    clear[back][k] = STEP_LIFT * math.sin(math.pi * ks)
 
-# ---- no toe below the floor: lift the ankle where the foot's turn would put the ball or tip under it
+# ---- the legs, by IK with the knee over the toes (a hinge: no twist at the knee).
+# Planted: the flat foot as above. Where the ankle would have to bend more than --df (the lunge's front foot: the hips
+# are low for this rig's short shins) or the leg cannot reach, the heel lifts (the foot turns about its ball; the toes
+# stay flat on the floor), eased in and out over HEEL_EASE samples.
+# In the air: the foot keeps its level turn (its heading keeps its place to the hips' facing, eased from the take-off's
+# to the landing's; its heel lift eased between theirs), within --bend and --twist of its rest turn to the shin (or the
+# take-off's and landing's own, if more); the ankle lifts where the ball or toe tip would come lower than `clear`.
+DF = math.radians(opt('--df', 50.0))
+BEND = math.radians(opt('--bend', 45.0))
+TWIST = math.radians(opt('--twist', 10.0))
+HEEL_MAX = 40
+HEEL_EASE = 4
+head = {s: [heading(rots[k], s) for k in range(LAST + 1)] for s in legs}
+hy = []
+for k in range(LAST + 1):
+    f = rots[k][P + 'Hips'] @ R3[P + 'Hips'].inverted() @ Vector((0.0, -1.0, 0.0))
+    a = math.atan2(f.y, f.x)
+    hy.append(a if not hy else hy[-1] + wrap(a - hy[-1]))
+solved = [{n: r.copy() for n, r in rots[k].items()} for k in range(LAST + 1)]
+
+
+def planted_pose(k, s, th):
+    """The planted foot's ankle place and the foot's and toes' world turns, its heel lifted `th` about its ball."""
+    yaw = head[s][k]
+    t = Matrix.Rotation(yaw - YAW0[s], 3, 'Z')
+    flat = Vector((F[s][k].x, F[s][k].y, FLAT_Z[s]))
+    ball = flat + t @ BALL0[s]
+    lift = Matrix.Rotation(th, 3, Vector((0.0, 0.0, 1.0)).cross(Vector((math.cos(yaw), math.sin(yaw), 0.0))))
+    return ball + lift @ (flat - ball), lift @ t, t
+
+
+def solve_planted(k, s, th):
+    rot = solved[k]
+    ankle, ft, tb = planted_pose(k, s, th)
+    got = leg_ik(rot, hips[k], s, ankle, head[s][k])
+    rot[FT[s]] = ft @ R3[FT[s]]
+    rot[TB[s]] = tb @ R3[TB[s]]
+    rot[TE[s]] = tb @ R3[TE[s]]
+    return (got - ankle).length
+
+
+heel = {s: [0.0] * (LAST + 1) for s in legs}
+short = {s: [0.0] * (LAST + 1) for s in legs}
+for k in range(LAST + 1):
+    for s in legs:
+        if not plant[s][k]:
+            continue
+        best = None
+        for d in range(HEEL_MAX + 1):
+            m = solve_planted(k, s, math.radians(d))
+            over = max(0.0, bend_twist(foot_local(solved[k], s))[0].angle - DF)
+            score = 10.0 * max(0.0, m - 1e-3) + over
+            if best is None or score < best[0] - 1e-6:
+                best = (score, math.radians(d), m)
+            if score <= 0.0:
+                break
+        heel[s][k], short[s][k] = best[1], best[2]
+# a landing (or take-off) the leg cannot reach is in the air (above the floor by REACH_CLEAR at least): the foot lands
+# a sample later (or leaves earlier)
+REACH_CLEAR = 0.04
+reach_air = {s: set() for s in legs}
+for s in legs:
+    for i, (a, b) in enumerate(runs[s]):
+        k = a
+        while k > 0 and plant[s][k] and run_of[s][k] == i and short[s][k] > 0.01:
+            plant[s][k] = False
+            reach_air[s].add(k)
+            print("REACH %s: out of reach by %.3f m at %.3f s: it lands a sample later" % (s, short[s][k], k * dt))
+            k += 1
+        k = b
+        while i + 1 < len(runs[s]) and plant[s][k] and run_of[s][k] == i and short[s][k] > 0.01:
+            plant[s][k] = False
+            reach_air[s].add(k)
+            print("REACH %s: out of reach by %.3f m at %.3f s: it leaves the floor a sample earlier" % (s, short[s][k], k * dt))
+            k -= 1
+for s in legs:  # ease the heel lift in and out
+    need = heel[s][:]
+    for k in range(LAST + 1):
+        if not plant[s][k]:
+            continue
+        v = 0.0
+        for j in range(max(0, k - HEEL_EASE), min(LAST, k + HEEL_EASE) + 1):
+            if all(plant[s][i] for i in range(min(j, k), max(j, k) + 1)):
+                v = max(v, need[j] * (1.0 - abs(k - j) / (HEEL_EASE + 1.0)))
+        heel[s][k] = v
+miss = {s: 0.0 for s in legs}
+for k in range(LAST + 1):
+    for s in legs:
+        if plant[s][k]:
+            miss[s] = max(miss[s], solve_planted(k, s, heel[s][k]))
+
+
+def toe_local(rot, s):
+    return (REL[TB[s]].inverted() @ rot[FT[s]].inverted() @ rot[TB[s]]).to_quaternion().normalized()
+
+
+# the steps: the source's path for the ankle, its offsets to the planted places eased across it
+for s in legs:
+    k = 0
+    while k <= LAST:
+        if plant[s][k] or A[s][k] is not None:
+            k += 1
+            continue
+        b = k - 1
+        c = k
+        while not plant[s][c]:
+            c += 1
+        ab, ac = planted_pose(b, s, heel[s][b])[0], planted_pose(c, s, heel[s][c])[0]
+        off_a, off_b = ab - src_ank[s][b], ac - src_ank[s][c]
+        ball_b = ab + solved[b][FT[s]] @ (R3[FT[s]].inverted() @ BALL0[s])
+        ball_c = ac + solved[c][FT[s]] @ (R3[FT[s]].inverted() @ BALL0[s])
+        dist = (ball_c - ball_b).xy.length
+        i = run_of[s][b]
+        glide = i is not None and i < len(glides[s]) and glides[s][i]
+        h = min(GLIDE_LIFT if glide else LIFT, 0.12 * dist)
+        for j in range(b + 1, c):
+            u = (j - b) / (c - b)
+            w = smooth(0.0, 1.0, u)
+            p = src_ank[s][j] + off_a.lerp(off_b, w)
+            if glide:  # the source slides it along the ground: a step instead (up before it goes)
+                p.x, p.y = ab.xy.lerp(ac.xy, w)
+            A[s][j] = p
+            clear[s][j] = max(h * math.sin(math.pi * u), REACH_CLEAR if j in reach_air[s] else 0.0)
+        print("STEP %s %.3f-%.3f s: %.3f m, lift %.3f m%s" % (s, b * dt, c * dt, dist, h, " (a glide in the source)" if glide else ""))
+        k = c
+
+def solve_air(k, s, up):
+    """The foot in the air at sample k, its ankle `up` above A (and more if the toes need it); returns the lift."""
+    b = max(j for j in range(k) if plant[s][j])
+    c = min(j for j in range(k + 1, LAST + 1) if plant[s][j])
+    w = smooth(0.0, 1.0, (k - b) / (c - b))
+    ob = wrap(head[s][b] - hy[b])
+    oc = ob + wrap(wrap(head[s][c] - hy[c]) - ob)
+    yaw = hy[k] + ob + (oc - ob) * w
+    th = heel[s][b] + (heel[s][c] - heel[s][b]) * w
+    want = Matrix.Rotation(th, 3, Vector((0.0, 0.0, 1.0)).cross(Vector((math.cos(yaw), math.sin(yaw), 0.0))))         @ Matrix.Rotation(yaw - YAW0[s], 3, 'Z') @ R3[FT[s]]
+    sb, tb_ = bend_twist(foot_local(solved[b], s))
+    sc_, tc = bend_twist(foot_local(solved[c], s))
+    eb, ec = 1.0 - smooth(0.0, 0.35, w), smooth(0.65, 1.0, w)  # (a take-off's or landing's own, near it)
+    bend_lim = max(BEND, sb.angle * eb, sc_.angle * ec)
+    tw_lim = max(TWIST, abs(2.0 * math.atan2(tb_.y, tb_.w)) * eb, abs(2.0 * math.atan2(tc.y, tc.w)) * ec)
+    qt_b, qt_c = toe_local(solved[b], s), toe_local(solved[c], s)
+    if qt_b.dot(qt_c) < 0:
+        qt_c = -qt_c
+    qt = qt_b.slerp(qt_c, w)
+    target = A[s][k] + Vector((0.0, 0.0, up))
+    rot = solved[k]
+    for _ in range(16):
+        got = leg_ik(rot, hips[k], s, target, yaw)
+        q = (REL[FT[s]].inverted() @ rot[legs[s][1]].inverted() @ want).to_quaternion()
+        q = clamp_foot(q, bend_lim, tw_lim)
+        rot[FT[s]] = rot[legs[s][1]] @ REL[FT[s]] @ q.to_matrix()
+        rot[TB[s]] = rot[FT[s]] @ REL[TB[s]] @ qt.to_matrix()
+        rot[TE[s]] = rot[TB[s]] @ REL[TE[s]]
+        low = got.z + foot_low(rot, s)
+        if low >= clear[s][k] - 1e-4:
+            break
+        target.z += clear[s][k] - low
+    return target.z - A[s][k].z
+
+
+# first the lift each sample needs, then that eased in from the take-off and out to the landing, then the pose
+air_up = {s: [solve_air(k, s, 0.0) if not plant[s][k] else 0.0 for k in range(LAST + 1)] for s in legs}
+lifted = {s: 0.0 for s in legs}
+air_bt = {s: [0.0, 0.0] for s in legs}
 for s in legs:
     for k in range(LAST + 1):
-        lo = ank[s][k].z + foot_low(rots[k], s)
-        if lo < 0.0:
-            ank[s][k].z -= lo
+        if plant[s][k]:
+            continue
+        b = max(j for j in range(k) if plant[s][j])
+        c = min(j for j in range(k + 1, LAST + 1) if plant[s][j])
+        up = max(air_up[s][j] * (smooth(b, j, k) if k <= j else 1.0 - smooth(j, c, k)) for j in range(b + 1, c))
+        lifted[s] = max(lifted[s], solve_air(k, s, up))
+        sw, tw = bend_twist(foot_local(solved[k], s))
+        air_bt[s][0] = max(air_bt[s][0], math.degrees(sw.angle))
+        air_bt[s][1] = max(air_bt[s][1], abs(math.degrees(2.0 * math.atan2(tw.y, tw.w))))
 
-baked = [(rots[k], ik(rots[k], hips[k], {s: ank[s][k] for s in legs})) for k in range(LAST + 1)]
+for s in legs:
+    pl = [k for k in range(LAST + 1) if plant[s][k]]
+    ang = [math.degrees(foot_local(solved[k], s).angle) for k in range(LAST + 1)]
+    ang = [min(a, 360.0 - a) for a in ang]
+    hl = [k for k in pl if heel[s][k] > 1e-4]
+    print("LEG %s: foot turn from rest up to %.1f deg planted, %.1f in the air (bend %.1f, twist %.1f); planted ankle %.3f-%.3f m "
+          "(heel lifted up to %.1f deg%s); short of reach up to %.4f m; air ankle lifted up to %.3f m for the toes" % (
+              s, max(ang[k] for k in pl), max([ang[k] for k in range(LAST + 1) if not plant[s][k]] or [0.0]), air_bt[s][0], air_bt[s][1],
+              min(planted_pose(k, s, heel[s][k])[0].z for k in pl), max(planted_pose(k, s, heel[s][k])[0].z for k in pl),
+              math.degrees(max(heel[s])), (" at %.3f-%.3f s" % (hl[0] * dt, hl[-1] * dt)) if hl else "", miss[s], lifted[s]))
+
+baked = [(solved[k], fk(solved[k], hips[k])) for k in range(LAST + 1)]
 n_keys = len(baked)
 
 # ---- the root: the hips' ground place, less their place over the root (from the start's to the idle's)

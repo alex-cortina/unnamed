@@ -65,8 +65,8 @@ const HEAVY_STRIKE := Vector2(0.3, 0.56)
 ## ... and the wind-up's front (left) foot landing: clicked mid-sprint, the whole body goes over to it
 ## there, as the sprint's left foot lands (see wanderer_skinned.gd heavy_tick).
 const HEAVY_PLANT := 0.33
-## ... and its back (right) foot lifted off to come through (from a sprint, that leg is there from the start).
-const HEAVY_BACK_LIFT := 0.383
+## ... and its back (right) foot just lifted off to come through (from a sprint, that leg is there from the start).
+const HEAVY_BACK_LIFT := 0.367
 ## The sword's lean in the fist during it (see SWORD_LEAN, SWORD_OUT): turned toward the palm,
 ## so the blade sweeps level (not tipped down into the floor) through its horizontal strike.
 const HEAVY_GRIP_LEAN := 25.0
