@@ -13,6 +13,7 @@ const PAVING := preload("res://shaders/paving.gdshader")
 const GRASS := preload("res://shaders/grass.gdshader")
 const LEAVES := preload("res://shaders/leaves.gdshader")
 const LIT_WALL_FADE := preload("res://shaders/lit_wall_fade.gdshader")
+const LIT_PROP := preload("res://shaders/lit_prop_gltf.gdshader")
 const IVY := preload("res://shaders/ivy.gdshader")
 const SHAFT := preload("res://shaders/shaft.gdshader")
 const MIST := preload("res://shaders/mist.gdshader")
@@ -92,3 +93,9 @@ static func glow_sprite(hex: int, opacity: float) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.extra_cull_margin = 4.0
 	return mi
+
+
+## Gives an imported mesh's materials (made by WandererSkinned.setup_mesh) `shader` instead (same parameters).
+static func use_shader(mi: MeshInstance3D, shader: Shader) -> void:
+	for k in mi.get_surface_override_material_count():
+		(mi.get_surface_override_material(k) as ShaderMaterial).shader = shader

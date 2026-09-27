@@ -2,8 +2,8 @@ class_name Room
 extends Stage
 ## Level 1: the overgrown prison yard. An 18 x 18 courtyard of pale sandstone in the evening sun,
 ## taken over by grass: a barred arch in the north wall, a barred gate in the west wall, sandstone
-## paths breaking up into the grass, a broken column and its fallen drums. Its walls, paving,
-## grass, pillar and forest are painted art (ChatGPT, Meshy); rocks and rubble are to come. A
+## paths breaking up into the grass (a broken column and its fallen drums: COLUMN). Its walls,
+## paving, grass, ivy and forest are painted art (ChatGPT, Meshy); rocks and rubble are to come. A
 ## dense forest of oaks stands all round, as close as it can without hiding the yard from the
 ## camera.
 ##
@@ -76,6 +76,12 @@ const DRUM_R := 0.334
 const COLUMN_AT := Vector2(-4.6, 3.6)  # the broken column
 const DRUMS_AT := Vector3(4.1, 0.0, 2.2)  # the first of its fallen drums; the rest follow it along DRUMS_YAW
 const DRUMS_YAW := 0.35
+const COLUMN := false  # the column and its drums placed (off for now: round among the walls' blocks; maybe later)
+# the gates' iron (art/textures/prison: ChatGPT's iron-chatgpt.png, made seamless by make_tile.py): its texture, metres
+# per repeat of it, and its colour multiplied
+const IRON_TEX := preload("res://assets/textures/prison/iron.png")
+const IRON_TILE := 0.9
+const IRON_HEX := 0xffffff
 # the arch wall's barred doorway, and the gate in the west wall (its z: where the west wall's two rows and its
 # posts fit, each row's cut end CUT_IN into a post)
 const CELL_GATE := Vector2(1.1, 2.09)  # width, height
@@ -227,7 +233,6 @@ class Clumps:
 
 var _wall_mat: ShaderMaterial
 var _cap_mat: ShaderMaterial
-var _iron_mat: ShaderMaterial
 var _grass_mats: Array[ShaderMaterial] = []
 var _old_nodes: Array[Node3D] = []
 var _cut_nodes: Array[Node3D] = []
@@ -249,7 +254,6 @@ func _ready() -> void:
 	var wall_tex := ProcTextures.prison_wall()
 	_wall_mat = Mats.lambert(Mats.LIT_ROOM, 0xffffff, wall_tex)
 	_cap_mat = Mats.lambert(Mats.LIT_ROOM, 0xc8c0b0, wall_tex)
-	_iron_mat = Mats.lambert(Mats.LIT_ACTOR, 0x3a3632)
 	_noise.seed = 7
 	_noise.frequency = 0.12
 	_build()
@@ -331,7 +335,8 @@ func _build() -> void:
 	_add_paths()
 	_add_walls()
 	_add_ivy()
-	_add_props()
+	if COLUMN:
+		_add_props()
 	_add_forest()
 	_add_grass()
 	_add_sun()
@@ -347,7 +352,7 @@ func _add_walls() -> void:
 	var zc := -h - ARCH_WALL_D / 2.0
 	var corner := h + PLAIN_T
 	_place(ARCH_WALL, Vector3(0.0, 0.0, zc), 0.0)
-	_arch_bars(Vector3(ARCH_X, 0.0, zc))
+	_arch_gate(Vector3(ARCH_X, 0.0, zc))
 	_lay_row(PLAIN_WALL, NORTH_EAST_ROW, Vector3(ARCH_WALL_W / 2.0 - CUT_IN, 0.0, zc), 0.0, Part.ALWAYS)
 	_lay_row(PLAIN_WALL, NORTH_WEST_ROW, Vector3(-corner, 0.0, zc), 0.0, Part.ALWAYS)
 	# the west wall: two rows of plain pieces, their fronts to the yard, a gate post either side of the gate (each row's
@@ -360,7 +365,7 @@ func _add_walls() -> void:
 	_lay_row(PLAIN_WALL, WEST_NORTH_ROW, Vector3(xc, 0.0, north_end + _row_length(WEST_NORTH_ROW)), PI / 2.0, Part.ALWAYS)
 	_place_piece(PLAIN_WALL, "post", Vector3(xc, 0.0, g1 + POST_W / 2.0), PI / 2.0)
 	_place_piece(PLAIN_WALL, "post", Vector3(xc, 0.0, g0 - POST_W / 2.0), PI / 2.0)
-	_gate_bars(Vector3(xc, 0, WEST_GATE_Z), Vector3.BACK, WEST_GATE)
+	_west_gate(Vector3(xc, 0, WEST_GATE_Z), Vector3.BACK, Vector3.RIGHT, WEST_GATE)
 	# the near walls: rows of pieces, their fronts to the camera; tall ones fade where they hide the player (the low
 	# east one, with the old camera, a full-height block instead)
 	var south_from := corner - _row_length(SOUTH_ROW)
@@ -375,21 +380,22 @@ func _add_walls() -> void:
 		_block(1.3, 0.25, 2 * h, h + 0.5, WALL_H + 0.125, 0, _cap_mat, false, true, Part.OLD_CAMERA)
 
 
-## A Meshy wall module (its foot's middle at `at`, turned `yaw` about the vertical), lit as the room is.
+## A Meshy wall module (its foot's middle at `at`, turned `yaw` about the vertical), lit as the room is, in the
+## shadows that fall on it.
 func _place(scene: PackedScene, at: Vector3, yaw: float, part: Part = Part.ALWAYS) -> void:
 	var node := scene.instantiate() as Node3D
 	node.position = at
 	node.rotation.y = yaw
 	for n in node.find_children("*", "MeshInstance3D", true, false):
 		WandererSkinned.setup_mesh(n as MeshInstance3D)
+		Mats.use_shader(n as MeshInstance3D, Mats.LIT_PROP)
 		_wall_meshes.append(n as MeshInstance3D)
 	add_child(node)
 	_register(node, part)
 
 
 ## One piece (the mesh named `piece`) of a file of Meshy pieces, its foot's middle at `at`, turned `yaw` about the
-## vertical.
-## With `fading`, it fades where it hides the player (see NEAR_TALL).
+## vertical, in the shadows that fall on it. With `fading`, it fades where it hides the player (see NEAR_TALL).
 func _place_piece(scene: PackedScene, piece: String, at: Vector3, yaw: float = 0.0, part: Part = Part.ALWAYS,
 		fading: bool = false) -> Node3D:
 	var node := scene.instantiate() as Node3D
@@ -399,11 +405,10 @@ func _place_piece(scene: PackedScene, piece: String, at: Vector3, yaw: float = 0
 			continue
 		var mi := n as MeshInstance3D
 		WandererSkinned.setup_mesh(mi)
+		Mats.use_shader(mi, Mats.LIT_WALL_FADE if fading else Mats.LIT_PROP)
 		if scene == PLAIN_WALL:
 			_wall_meshes.append(mi)
 		if fading:
-			for k in mi.get_surface_override_material_count():
-				(mi.get_surface_override_material(k) as ShaderMaterial).shader = Mats.LIT_WALL_FADE
 			_fading.append(mi)
 			_fade.append(0.0)
 			_fade_lead.append(_fading.size() - 1)
@@ -713,47 +718,164 @@ func _row_length(names: Array[String]) -> float:
 	return length
 
 
-## Iron bars in a cell-wall module's arched doorway (`at`: its foot, in the wall's middle), each up to the arch
-## (ARCH_SPRING, rounding up to ARCH_TOP), with crossbars below the arch (a few bars missing, one bent).
-func _arch_bars(at: Vector3) -> void:
-	var half := CELL_GATE.x / 2.0
-	var count := 8
+## The arch's gate: a barred door filling the doorway (`at`: its foot, in the wall's middle), its top rail following
+## the arch (ARCH_SPRING, rounding up to ARCH_TOP), with two rails, hinges on its left, a lock plate on its right, and
+## one bar bowed toward the yard.
+func _arch_gate(at: Vector3) -> void:
+	var g := Geo.Data.new()
+	var across := Vector3.RIGHT
+	var toward := Vector3.BACK  # (into the yard)
+	var half := CELL_GATE.x / 2.0 - 0.02
+	# the frame: stiles, the arched top rail (in straight pieces round the curve), the rails
+	for way: float in [-1.0, 1.0]:
+		_beam(g, _gp(at, across, toward, way * (half - 0.03), -0.05), _gp(at, across, toward, way * (half - 0.03), ARCH_SPRING + 0.02), across, 0.06, 0.05)
+	var arc := 10
+	for k in arc:
+		var x0 := -half + 0.03 + (2.0 * half - 0.06) * k / arc
+		var x1 := -half + 0.03 + (2.0 * half - 0.06) * (k + 1) / arc
+		_beam(g, _gp(at, across, toward, x0, _arch_top(x0, half) - 0.03), _gp(at, across, toward, x1, _arch_top(x1, half) - 0.03), toward, 0.05, 0.07, false)
+	for y: float in [0.2, 1.05]:
+		_beam(g, _gp(at, across, toward, -half + 0.03, y), _gp(at, across, toward, half - 0.03, y), toward, 0.045, 0.08, false)
+	# the bars, up into the arched rail; the middle one bowed toward the yard between the rails
+	var count := 6
 	for i in count:
-		if i == 2 or i == 5:
-			continue  # missing
-		var off := -half + (i + 0.5) * CELL_GATE.x / count
-		var u := off / half
-		var top := ARCH_SPRING + (ARCH_TOP - ARCH_SPRING) * sqrt(maxf(0.0, 1.0 - u * u)) - 0.04
-		var bar := Mats.mesh(Geo.cylinder(0.03, 0.03, top, 6), _iron_mat, true)
-		bar.position = at + Vector3(off, top / 2.0, 0.0)
-		if i == count >> 1:
-			bar.rotation = Vector3.RIGHT * 0.3  # bent (toward the yard)
-		add_child(bar)
-	for y: float in [0.35, 1.2, ARCH_SPRING - 0.1]:
-		var band := Mats.mesh(Geo.box(CELL_GATE.x, 0.07, 0.05), _iron_mat, true)
-		band.position = at + Vector3.UP * y
-		add_child(band)
+		var x := -half + 0.03 + (2.0 * half - 0.06) * (i + 1) / (count + 1)
+		var y1 := _arch_top(x, half) - 0.03
+		if i == 3:
+			_bowed(g, _gp(at, across, toward, x, -0.05), _gp(at, across, toward, x, 0.2), _gp(at, across, toward, x, 1.05), _gp(at, across, toward, x, y1), toward * 0.1, across)
+		else:
+			_beam(g, _gp(at, across, toward, x, -0.05), _gp(at, across, toward, x, y1), across, 0.042, 0.042)
+	# hinges (knuckles into the wall's side) and a lock plate
+	for y: float in [0.35, 1.35]:
+		_beam(g, _gp(at, across, toward, -half - 0.06, y - 0.07), _gp(at, across, toward, -half - 0.06, y + 0.07), across, 0.07, 0.07)
+		_beam(g, _gp(at, across, toward, -half - 0.06, y), _gp(at, across, toward, -half + 0.08, y), toward, 0.03, 0.06, false)
+	_beam(g, _gp(at, across, toward, half - 0.13, 0.95, 0.03), _gp(at, across, toward, half - 0.13, 1.13, 0.03), across, 0.14, 0.04)
+	_add_iron(g)
 
 
-## Iron bars across a gateway (`at`: its foot, in the wall's middle; `across`: along the wall), `size` wide and
-## high, with crossbars (a few bars missing, one bent).
-func _gate_bars(at: Vector3, across: Vector3, size: Vector2) -> void:
-	var along_x := absf(across.x) > 0.5
-	# the bars
-	var count := int(roundf(size.x / 0.2))
-	for i in count:
-		if i == 2 or i == count - 3:
-			continue  # missing
-		var off := -size.x / 2.0 + (i + 0.5) * size.x / count
-		var bar := Mats.mesh(Geo.cylinder(0.03, 0.03, size.y, 6), _iron_mat, true)
-		bar.position = at + across * off + Vector3.UP * (size.y / 2.0)
-		if i == count >> 1:
-			bar.rotation = across * 0.3  # bent (toward the yard)
-		add_child(bar)
-	for y: float in [0.35, size.y * 0.5, size.y - 0.3]:
-		var band := Mats.mesh(Geo.box(size.x, 0.07, 0.05) if along_x else Geo.box(0.05, 0.07, size.x), _iron_mat, true)
-		band.position = at + Vector3.UP * y
-		add_child(band)
+## The west gate: a double gate of barred leaves filling the gateway (`at`: its foot, in the wall's middle; `across`:
+## along the wall; `toward`: into the yard), `size` wide and high: stiles, three rails, bars with spear tips over the
+## top rail; one bar broken off (its stubs left), two bars prised apart between the low rails.
+func _west_gate(at: Vector3, across: Vector3, toward: Vector3, size: Vector2) -> void:
+	var g := Geo.Data.new()
+	var rails: Array[float] = [0.22, 1.4, size.y - 0.42]
+	var bar_top := size.y - 0.2
+	for leaf: float in [-1.0, 1.0]:
+		var outer := leaf * (size.x / 2.0 - 0.05)
+		var inner := leaf * 0.035
+		# stiles, with a pyramid cap
+		for x: float in [outer, inner]:
+			_beam(g, _gp(at, across, toward, x, -0.05), _gp(at, across, toward, x, bar_top - 0.05), across, 0.07, 0.06)
+			_spear(g, _gp(at, across, toward, x, bar_top - 0.05), across, toward, 0.08, 0.1)
+		for y in rails:
+			_beam(g, _gp(at, across, toward, outer, y), _gp(at, across, toward, inner, y), toward, 0.045, 0.09, false)
+		# the bars
+		var count := 7
+		for i in count:
+			var x := lerpf(inner, outer, (i + 1.0) / (count + 1.0))
+			if leaf > 0.0 and i == 4:  # broken off: a stub on the low rail, and its top still over the high one
+				_beam(g, _gp(at, across, toward, x, rails[0]), _gp(at, across, toward, x, rails[0] + 0.14), across, 0.042, 0.042)
+				_beam(g, _gp(at, across, toward, x, rails[2] - 0.1), _gp(at, across, toward, x, bar_top), across, 0.042, 0.042)
+				_spear(g, _gp(at, across, toward, x, bar_top), across, toward, 0.07, 0.15)
+				continue
+			if leaf < 0.0 and (i == 2 or i == 3):  # prised apart between the low rails
+				var way := -1.0 if i == 2 else 1.0
+				_bowed(g, _gp(at, across, toward, x, -0.05), _gp(at, across, toward, x, rails[0]), _gp(at, across, toward, x, rails[1]), _gp(at, across, toward, x, bar_top), across * (way * 0.07), across)
+			else:
+				_beam(g, _gp(at, across, toward, x, -0.05), _gp(at, across, toward, x, bar_top), across, 0.042, 0.042)
+			_spear(g, _gp(at, across, toward, x, bar_top), across, toward, 0.07, 0.15)
+	_add_iron(g)
+
+
+## Where the arch's gate's top rail is, `x` along it (its half width `half`).
+static func _arch_top(x: float, half: float) -> float:
+	var u := clampf(x / half, -1.0, 1.0)
+	return ARCH_SPRING + (ARCH_TOP - 0.04 - ARCH_SPRING) * sqrt(maxf(0.0, 1.0 - u * u))
+
+
+## A point on a gate: `x` along it (`across`), `y` up, `z` toward the yard (`toward`), from its foot `at`.
+static func _gp(at: Vector3, across: Vector3, toward: Vector3, x: float, y: float, z: float = 0.0) -> Vector3:
+	return at + across * x + Vector3.UP * y + toward * z
+
+
+## The gates' iron, as one mesh (IRON: its painted, rusty texture; UVs in texture repeats), casting shadows.
+func _add_iron(g: Geo.Data) -> void:
+	add_child(Mats.mesh(g, Mats.lambert(Mats.LIT_ROOM_SMOOTH, IRON_HEX, IRON_TEX), true))
+
+
+## A bar from a to d, straight to b and from c, bowed by `bow` (at its most) between b and c, in 6 straight pieces.
+static func _bowed(g: Geo.Data, a: Vector3, b: Vector3, c: Vector3, d: Vector3, bow: Vector3, side: Vector3) -> void:
+	_beam(g, a, b, side, 0.042, 0.042)
+	var last := b
+	for k in range(1, 7):
+		var f := k / 6.0
+		var q := b.lerp(c, f) + bow * sin(f * PI)
+		_beam(g, last, q, side, 0.042, 0.042)
+		last = q
+	_beam(g, c, d, side, 0.042, 0.042)
+
+
+## A square iron bar to `g` from `a` to `b`, `w` wide along `side` (square to the bar) and `h` deep, flat faced. Its
+## texture runs along it (its rust streaks down a standing bar) if `streaks_along`, else across it (a rail's).
+static func _beam(g: Geo.Data, a: Vector3, b: Vector3, side: Vector3, w: float, h: float, streaks_along: bool = true) -> void:
+	var length := a.distance_to(b)
+	if length < 1e-4:
+		return
+	var d := (b - a) / length
+	var sd := (side - d * side.dot(d)).normalized()
+	var td := d.cross(sd)
+	var corners: Array[Vector3] = [sd * (w / 2.0) + td * (h / 2.0), -sd * (w / 2.0) + td * (h / 2.0),
+		-sd * (w / 2.0) - td * (h / 2.0), sd * (w / 2.0) - td * (h / 2.0)]
+	var off := Vector2(fposmod(a.x * 1.37 + a.z * 2.11, 1.0), fposmod(a.y * 0.73 + a.x * 0.51, 1.0))
+	var run := length / IRON_TILE
+	for i in 4:
+		var c0 := corners[i]
+		var c1 := corners[(i + 1) % 4]
+		var wide := c0.distance_to(c1) / IRON_TILE
+		var n := ((c0 + c1) / 2.0).normalized()
+		var u0 := off.x + i * 0.25
+		var uv: Array[Vector2] = [Vector2(u0, off.y), Vector2(u0 + wide, off.y), Vector2(u0 + wide, off.y + run), Vector2(u0, off.y + run)]
+		if not streaks_along:
+			uv = [Vector2(off.x, u0), Vector2(off.x, u0 + wide), Vector2(off.x + run, u0 + wide), Vector2(off.x + run, u0)]
+		_quad(g, [a + c0, a + c1, b + c1, b + c0], uv, n)
+	var cap: Array[Vector2] = [off, off + Vector2(w, 0.0) / IRON_TILE, off + Vector2(w, h) / IRON_TILE, off + Vector2(0.0, h) / IRON_TILE]
+	for k in 2:
+		var at := a if k == 0 else b
+		_quad(g, [at + corners[0], at + corners[1], at + corners[2], at + corners[3]], cap, -d if k == 0 else d)
+
+
+## A four-sided spear tip to `g`, its square base `w` wide at `base`, `h` high (flat faced).
+static func _spear(g: Geo.Data, base: Vector3, across: Vector3, toward: Vector3, w: float, h: float) -> void:
+	var apex := base + Vector3.UP * h
+	var c: Array[Vector3] = [base + (across + toward) * (w / 2.0), base + (-across + toward) * (w / 2.0),
+		base + (-across - toward) * (w / 2.0), base + (across - toward) * (w / 2.0)]
+	for i in 4:
+		var a := c[i]
+		var b := c[(i + 1) % 4]
+		var n := (b - a).cross(apex - a).normalized()
+		if n.dot((a + b) / 2.0 - base) < 0.0:
+			n = -n
+		var k := g.pos.size()
+		g.add(a, n, Vector2(0.0, 0.0))
+		g.add(b, n, Vector2(w / IRON_TILE, 0.0))
+		g.add(apex, n, Vector2(w / 2.0 / IRON_TILE, h / IRON_TILE))
+		if (b - a).cross(apex - a).dot(n) >= 0.0:
+			g.tri(k, k + 1, k + 2)
+		else:
+			g.tri(k, k + 2, k + 1)
+
+
+## A flat four-cornered face to `g` (corners in order round it), facing `n` (its winding made to match).
+static func _quad(g: Geo.Data, p: Array[Vector3], t: Array[Vector2], n: Vector3) -> void:
+	var k := g.pos.size()
+	for i in 4:
+		g.add(p[i], n, t[i])
+	if (p[1] - p[0]).cross(p[2] - p[0]).dot(n) >= 0.0:
+		g.tri(k, k + 1, k + 2)
+		g.tri(k, k + 2, k + 3)
+	else:
+		g.tri(k, k + 2, k + 1)
+		g.tri(k, k + 3, k + 2)
 
 
 # ----- the yard -----

@@ -61,6 +61,7 @@ func add_tree(at: Vector3, size: float, turn: float) -> void:
 	for n in tree.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		WandererSkinned.setup_mesh(mi)
+		Mats.use_shader(mi, Mats.LIT_PROP)  # (in the shade of its own crown and its neighbours')
 		if mi.name == "crown":
 			var core := mi.get_surface_override_material(0) as ShaderMaterial
 			core.set_shader_parameter("albedo", Mats.srgb(CORE_HEX))
