@@ -1227,6 +1227,17 @@ func add_dash_swing(free: float, strike: Vector2, peak: float, startup: float, l
 	_heavy_swings.append(swing)
 
 
+## The swing playing (or last played): 0, 1, 2 the combo's, in order; -1 none. The dash
+## attack is dash_swing().
+func swing_index() -> int:
+	return _slash_i
+
+
+## True while the swing playing is the dash attack.
+func dash_swing() -> bool:
+	return _dash_i >= 0 and _slash_i == _dash_i
+
+
 ## True while a dash attack waits to start or plays (wizard.gd plays it along the dodge, which carries him on).
 func dash_attack_active() -> bool:
 	return _dash_i >= 0 and _slash_i == _dash_i and (_heavy_pending or _heavy_on)

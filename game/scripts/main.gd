@@ -19,7 +19,6 @@ var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
 var _viewer: ModelViewer  # debug only (--model-view)
-var _zombie: Zombie  # dev tool: key 1 stands him in front of the player
 var _recorder: FlightRecorder  # dev tool: the last seconds of play, saved with F8
 var _hint: Label
 var _mouse := Vector2.ZERO
@@ -160,13 +159,12 @@ func _update_hint() -> void:
 	_hint.text = HINT + "\n1 zombie  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam
 
 
-## Key 1: stands the zombie in front of the player (moves him there if he is already out).
+## Key 1 (dev tool): stands a new zombie in front of the player; each press adds one.
 func _spawn_zombie() -> void:
-	if _zombie == null:
-		_zombie = Zombie.new()
-		_zombie.target = _wizard
-		_world.add_child(_zombie)
-	_zombie.place(_wizard.position, _camera.aim_point)
+	var zombie := Zombie.new()
+	zombie.target = _wizard
+	_world.add_child(zombie)
+	zombie.place(_wizard.position, _camera.aim_point)
 
 
 ## Key C: swaps the Hades camera and the old perspective one (see CameraRig).

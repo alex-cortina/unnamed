@@ -179,6 +179,71 @@ func request_dash() -> void:
 	_dash_requested = true
 
 
+## The sword's blade in world space, [base, tip], while it cuts (its trail glows); empty
+## otherwise. Enemies test it for sword hits (zombie.gd).
+func sword_cut() -> PackedVector3Array:
+	if _skinned == null or not _skinned.sword_out() or not _skinned.cutting():
+		return PackedVector3Array()
+	return _skinned.blade_points()
+
+
+## A combo swing's lunge stops (he swings in place) while an enemy that can be hit stands
+## within LUNGE_STOP metres, and within LUNGE_STOP_CONE of the way he faces.
+const LUNGE_STOP := 1.0
+const LUNGE_STOP_CONE := deg_to_rad(60.0)
+
+
+## True when an enemy that the sword can hit (Zombie.blocks_lunge) is in front of him, in
+## reach (LUNGE_STOP, LUNGE_STOP_CONE).
+func _enemy_ahead() -> bool:
+	var ahead := Vector3(sin(yaw), 0.0, cos(yaw))
+	for n in get_tree().get_nodes_in_group(&"enemies"):
+		if not (n is Zombie and (n as Zombie).blocks_lunge()):
+			continue
+		var to := (n as Zombie).position - position
+		to.y = 0.0
+		var d := to.length()
+		if d <= LUNGE_STOP and (d < 0.001 or ahead.angle_to(to) <= LUNGE_STOP_CONE):
+			return true
+	return false
+
+
+## Hitstop per sword attack, in frames (the whole game freezes this long when it hits):
+## the more brutal the hit, the longer. The combo's swings 1, 2, 3, then the dash attack.
+const HITSTOP_COMBO: Array[int] = [3, 3, 5]
+const HITSTOP_DASH := 5
+
+
+## Hitstun per sword attack, in seconds: how long a hit enemy stays in its reaction before
+## it can act. Each combo swing's lasts until 0.05 s before the next swing's hit, at full
+## combo speed (hits 0.45, 0.87 and 1.01 s apart, the third to the next combo's first), so
+## a combo keeps him flinching but a pause lets him act. Then the dash attack's.
+const HITSTUN_COMBO: Array[float] = [0.40, 0.82, 0.96]
+const HITSTUN_DASH := 0.40
+
+
+## How long the playing sword attack's hit stuns an enemy (HITSTUN_*).
+func sword_hitstun() -> float:
+	var swing := sword_swing()
+	return HITSTUN_DASH if swing < 0 else HITSTUN_COMBO[clampi(swing, 0, HITSTUN_COMBO.size() - 1)]
+
+
+## The playing sword attack: the combo's swing 0, 1 or 2; -1 for the dash attack (or none).
+func sword_swing() -> int:
+	if _skinned == null or _skinned.dash_swing():
+		return -1
+	return _skinned.swing_index()
+
+
+## How many frames the playing sword attack's hit freezes the game (HITSTOP_*).
+func sword_hitstop() -> int:
+	if _skinned == null:
+		return HITSTOP_COMBO[0]
+	if _skinned.dash_swing():
+		return HITSTOP_DASH
+	return HITSTOP_COMBO[clampi(_skinned.swing_index(), 0, HITSTOP_COMBO.size() - 1)]
+
+
 func request_swing() -> void:
 	if _skinned != null:
 		_skinned.request_slash()  # (a skinned model without a sword ignores it)
@@ -273,6 +338,8 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 			vel = _dash_dir * max_speed
 	elif _skinned != null and _skinned.heavy_tick(dt, aim_yaw, vel, has_input):
 		vel = _skinned.heavy_velocity  # the heavy swing's lunge: its clip's own steps (move keys wait)
+		if not _skinned.dash_swing() and _enemy_ahead():
+			vel = Vector3.ZERO  # an enemy in reach: the swing roots him and hits in place (as in Hades)
 		if _dash_carry_t < DASH_CARRY_OUT:  # (the dash attack's dodge easing off)
 			vel = _dash_carry.lerp(vel, smoothstep(0.0, DASH_CARRY_OUT, _dash_carry_t))
 			_dash_carry_t += dt

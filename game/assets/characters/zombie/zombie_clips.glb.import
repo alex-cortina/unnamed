@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bst214dy5kjv0"
-path="res://.godot/imported/zombie_crawl.glb-7d5bba48d057a95def289c2f63ceb4ca.scn"
+uid="uid://76oba20a8o8x"
+path="res://.godot/imported/zombie_clips.glb-9f10637b83baa5e6a5424c5a590665b6.scn"
 
 [deps]
 
-source_file="res://assets/characters/zombie/zombie_crawl.glb"
-dest_files=["res://.godot/imported/zombie_crawl.glb-7d5bba48d057a95def289c2f63ceb4ca.scn"]
+source_file="res://assets/characters/zombie/zombie_clips.glb"
+dest_files=["res://.godot/imported/zombie_clips.glb-9f10637b83baa5e6a5424c5a590665b6.scn"]
 
 [params]
 

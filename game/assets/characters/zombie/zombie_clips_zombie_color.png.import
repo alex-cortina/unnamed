@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ceqbyhjgh03x4"
-path="res://.godot/imported/zombie_crawl_zombie_normal.png-3854428e6edd34d6fd048524403d8c84.ctex"
+uid="uid://wljqjos0wwmf"
+path="res://.godot/imported/zombie_clips_zombie_color.png-bbb598636ecf73b078eabc61caa98779.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "6cd06e92da40dee5f390403f2693629b"
+"md5": "80ff9c6195de939504b81328e3af8323"
 }
 
 [deps]
 
-source_file="res://assets/characters/zombie/zombie_crawl_zombie_normal.png"
-dest_files=["res://.godot/imported/zombie_crawl_zombie_normal.png-3854428e6edd34d6fd048524403d8c84.ctex"]
+source_file="res://assets/characters/zombie/zombie_clips_zombie_color.png"
+dest_files=["res://.godot/imported/zombie_clips_zombie_color.png-bbb598636ecf73b078eabc61caa98779.ctex"]
 
 [params]
 
