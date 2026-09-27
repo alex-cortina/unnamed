@@ -47,6 +47,11 @@ const LEGS_RADIUS := 0.3
 ## clips.py), with no blend in: he is already struck while the hitstop holds the game
 ## still. (The one exception to "every move blends in": the snap is the point of a hit.)
 const HIT_IMPACT := 0.267
+## The head snap (swing 1's, with a short hitstun) ends here, not at its clip's end: by
+## then he has mostly recovered (about 70%), and the rest is a slow settle that the blend
+## into his next move covers. Less to play in the hitstun, so it plays slower (about
+## 2.1 times, not 3.8).
+const HIT_END := 1.1
 const HIT_LIGHT_IMPACT := 0.233
 const HIT_2_IMPACT := 0.317
 
@@ -258,7 +263,8 @@ func _start_hit() -> void:
 	var i := clampi(swing, 0, 2)
 	# the timing is fixed, the animation bends to fit it: the reaction plays from its struck
 	# pose at the speed that ends it just as the hitstun ends
-	var rest := _anim.get_animation(clips[i]).length - impacts[i]
+	var ends: Array[float] = [HIT_END, _anim.get_animation(clips[1]).length, _anim.get_animation(clips[2]).length]
+	var rest := ends[i] - impacts[i]
 	_play(clips[i], rest / maxf(_stun_left, 0.05), 0.0)
 	_anim.seek(impacts[i], true)  # the struck pose, shown at once
 
