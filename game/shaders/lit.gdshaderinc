@@ -15,6 +15,9 @@
 //   FADE    dithered away by the instance's `fade` (0: whole, 1: gone): a 4 x 4 pattern of pixels drops out, more of
 //           it the higher `fade` (screen-door transparency: no sorting). Its shadow stays whole. The near walls and
 //           their ivy fade where they hide the player (room.gd).
+//   LEAF_CALM  calmer foliage (the forest's leaf cards): its glossy highlights pressed down (`leaf_gloss`), and darker
+//           further out from the yard (to `leaf_dark` over `leaf_reach` metres past `leaf_edge`), so the eye goes to the
+//           yard. `leaf_blur` (a mipmap bias) can soften it too; off: the user preferred the leaves sharp.
 //   CARD_NORMAL  lit as if facing `card_normal` (world space, set in the shader's vertex(); on both sides): leaf
 //           cards take the light of the crown they cover, not of their own faces (forest.gd).
 //   SMOOTH  the color map filtered smoothly (painted textures, not the chunky pixel ones)
@@ -63,6 +66,14 @@ uniform float cutout = 0.5;
 
 #ifdef CARD_NORMAL
 varying vec3 card_normal;
+#endif
+
+#ifdef LEAF_CALM
+uniform float leaf_blur = 0.0;
+uniform float leaf_gloss = 0.35;
+uniform float leaf_edge = 9.6;
+uniform float leaf_reach = 7.0;
+uniform float leaf_dark = 0.5;
 #endif
 
 #ifdef FADE
@@ -122,10 +133,19 @@ void fragment() {
 #endif
 #ifdef GLTF
 		c *= texture(map, t);
+#elif defined(LEAF_CALM)
+		c *= texture(map, vec2(t.x, 1.0 - t.y), leaf_blur);
 #else
 		c *= texture(map, vec2(t.x, 1.0 - t.y));  // UVs are in Three's convention (v up)
 #endif
 	}
+#ifdef LEAF_CALM
+	float luma = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+	c.rgb *= 1.0 - leaf_gloss * smoothstep(0.3, 0.75, luma);
+	vec3 leaf_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float leaf_out = max(max(abs(leaf_at.x), abs(leaf_at.z)) - leaf_edge, 0.0);
+	c.rgb *= mix(1.0, leaf_dark, smoothstep(0.0, leaf_reach, leaf_out));
+#endif
 #ifdef GLTF
 	if (use_normal_map) {
 		NORMAL_MAP = texture(normal_map, UV * map_repeat).rgb;

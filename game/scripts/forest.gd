@@ -25,9 +25,9 @@ const LEAF_ASPECT: Array[float] = [1.163, 1.088, 1.143, 1.087, 1.074, 1.111]  # 
 const CORE_HEX := 0x80885c   # the crown's colour, multiplied: its core, in shade
 const UNDER_HEX := 0x7a8058  # the undergrowth's core: a leaf sprite, tiled every UNDER_TILE m, darkened
 const UNDER_TILE := 1.3
-# the leaf cards' colour, multiplied: as the grass's (their sprites are recoloured to the grass sprites' palette by
-# cut_sprites.py --match)
-const LEAF_HEX := Room.GRASS_HEX
+# the leaf cards' colour, multiplied: a little greener and cooler than the grass's (their sprites are recoloured to
+# the grass sprites' palette by cut_sprites.py --match), so the sunlit canopy reads less yellow
+const LEAF_HEX := 0xbcd6dc
 const CARD_SIZE := Vector2(1.5, 2.1)  # metres high, a range (at the tree's own scale)
 const CARD_GAP := 0.75       # metres between card spots on the crown, at least
 const CARD_OUT := 0.2        # metres out from the crown along its normal

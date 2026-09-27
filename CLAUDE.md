@@ -25,7 +25,7 @@ This is an **exploratory process**. We find the game slowly, together.
 ## What the user has said about the game
 
 - 3D, low-poly, PS1 style. See "The picture in the user's head" below.
-- True wizard fantasy. Magic is the heart of the game.
+- **A battle mage.** "It is a game about spells. But really, at the heart, it's a game about being a battle mage." Sword and spells together, in one flow: fighting up close and casting, not a wizard standing back.
 - Real-time roguelike. You lose by dying.
 - Solo-developed with AI help. Built with care. Meant for commercial release.
 - Feel reference: **Dark Souls 1 pyromancy.** Being in 3D, being really committed to the cast. "Just really powerful shit."

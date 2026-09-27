@@ -1,7 +1,14 @@
 class_name Caster
 extends Node3D
-## The flame in the wizard's open hand (a real light, the only shadow caster), the
+## The left hand's spells. The rock throw (right click, throw_rock): no charge; the rock leaves the hand
+## Wizard.THROW_RELEASE after the click, every time (the fireball's overhand throw, from wherever the arm is), then
+## ROCK_COOLDOWN before the next; a click too early is remembered (ROCK_BUFFER) and throws as soon as it may.
+## The fireball (shelved: FIRE false): the flame in the open hand (a real light, the only shadow caster), the
 ## charge -> throw state machine, and the charging ball that grows in the hand.
+
+const FIRE := false  # the fireball on right click (shelved for now: the rock throw instead)
+const ROCK_COOLDOWN := 0.4  # seconds from one rock throw to the next
+const ROCK_BUFFER := 0.3    # seconds a click too early (in the cooldown, or a dodge) is remembered
 
 const CHARGE_TIME := 1.5  # seconds to full charge
 const IDLE_FLAME_R := 0.075
@@ -12,6 +19,7 @@ var wizard: Wizard
 var effects: Effects
 var fire: ParticlePool
 var camera_rig: CameraRig
+var rocks: Rocks
 
 var charging := false
 var charge := 0.0
@@ -24,6 +32,9 @@ var _radius := IDLE_FLAME_R
 var _emit := 0.0
 var _suck := 0.0
 var _center := Vector3.ZERO
+var _rock_since := INF   # seconds since the last rock throw began
+var _rock_buffer := 0.0   # seconds a remembered click still counts
+var _rock_pending := false  # thrown, but the rock has not left the hand yet
 var _flame: FireballVisual
 var _light: OmniLight3D
 
@@ -38,6 +49,31 @@ func _ready() -> void:
 	_light.shadow_normal_bias = 1.0
 	_light.shadow_blur = 1.5
 	add_child(_light)
+
+
+## A right click: throws a rock now if it may (no cooldown, no dodge), else remembers the click (ROCK_BUFFER).
+func throw_rock() -> void:
+	_rock_buffer = ROCK_BUFFER
+	_try_rock()
+
+
+func _try_rock() -> void:
+	if _rock_buffer <= 0.0 or _rock_since < ROCK_COOLDOWN - 1e-4 or wizard.dodging() or _rock_pending:  # (1e-4: frame sums)
+		return
+	_rock_buffer = 0.0
+	_rock_since = 0.0
+	_rock_pending = true
+	throw_t = 0.0
+	wizard.begin_throw()
+
+
+func _launch_rock() -> void:
+	_rock_pending = false
+	var from := wizard.left_hand.global_position
+	var aim := Vector3(camera_rig.aim_point.x - wizard.position.x, 0.0, camera_rig.aim_point.z - wizard.position.z)
+	if aim.length() < 0.5:
+		aim = Vector3(sin(wizard.yaw), 0.0, cos(wizard.yaw))
+	rocks.throw(from, aim)
 
 
 func start_charge() -> void:
@@ -80,6 +116,11 @@ func _launch() -> void:
 
 
 func tick(dt: float, time: float) -> void:
+	_rock_since += dt
+	_rock_buffer -= dt
+	_try_rock()
+	if _rock_pending and throw_t >= Wizard.THROW_RELEASE:
+		_launch_rock()
 	if charging:
 		charge = minf(1.0, charge + dt / CHARGE_TIME)
 		if charge >= 1.0 and not _maxed:

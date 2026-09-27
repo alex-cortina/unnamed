@@ -3,7 +3,7 @@ extends Node
 ## Scene root: sets up the 3D view, builds the world, routes input, and runs every
 ## system in the sketch's order.
 
-const HINT := "WASD move · Mouse aim · LMB sword · Hold RMB charge fireball · Space dodge"
+const HINT := "WASD move · Mouse aim · LMB sword · RMB rock throw · Space dodge"
 
 ## Debug only, set by the scripted demo (demo_driver.gd): keep the charge through focus
 ## changes and take input events from the demo alone.
@@ -18,6 +18,7 @@ var _stage: Stage  # level 1's prison yard (Room), or the Desert (dev tool, key 
 var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
+var _rocks: Rocks
 var _viewer: ModelViewer  # debug only (--model-view)
 var _recorder: FlightRecorder  # dev tool: the last seconds of play, saved with F8
 var _hint: Label
@@ -62,6 +63,10 @@ func _ready() -> void:
 	_caster.fire = _fire
 	_caster.camera_rig = _camera
 	_world.add_child(_caster)
+	_rocks = Rocks.new()
+	_rocks.smoke = _smoke
+	_world.add_child(_rocks)
+	_caster.rocks = _rocks
 
 	_add_hint()
 	_mouse = get_viewport().get_visible_rect().size / 2.0
@@ -192,15 +197,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		_mouse = motion.position
 		# safety net: if the right-button release was missed (e.g. released outside the window), throw now
-		if _caster.charging and (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) == 0:
+		if Caster.FIRE and _caster.charging and (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) == 0:
 			_caster.release_charge()
 		return
 	if event.is_action_pressed("swing"):
 		_wizard.request_swing()
 	elif event.is_action_pressed("charge"):
-		_caster.start_charge()
+		if Caster.FIRE:
+			_caster.start_charge()
+		else:
+			_caster.throw_rock()
 	elif event.is_action_released("charge"):
-		_caster.release_charge()
+		if Caster.FIRE:
+			_caster.release_charge()
 	elif event.is_action_pressed("dash"):
 		_wizard.request_dash()
 
@@ -223,6 +232,7 @@ func _process(delta: float) -> void:
 	InspectCamera.tick(dt, _camera, _wizard.position)
 	_wizard.tick(dt, _time, aim)
 	_caster.tick(dt, _time)
+	_rocks.tick(dt)
 	_stage.tick(dt, _time)
 	_effects.tick(dt, _time)
 	_wizard.tick_ghosts(dt)

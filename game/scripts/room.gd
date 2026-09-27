@@ -86,7 +86,7 @@ const IRON_HEX := 0xffffff
 # posts fit, each row's cut end CUT_IN into a post)
 const CELL_GATE := Vector2(1.1, 2.09)  # width, height
 const WEST_GATE_Z := 0.28
-const WEST_GATE := Vector2(2.6, 3.0)
+const WEST_GATE := Vector2(2.6, 3.66)  # (as high as its posts, their spear tips just under their tops)
 
 # the ground: a painted, seamless texture (art/textures/prison: ChatGPT's, made seamless by make_tile.py), this many
 # metres per tile
@@ -754,11 +754,11 @@ func _arch_gate(at: Vector3) -> void:
 
 
 ## The west gate: a double gate of barred leaves filling the gateway (`at`: its foot, in the wall's middle; `across`:
-## along the wall; `toward`: into the yard), `size` wide and high: stiles, three rails, bars with spear tips over the
+## along the wall; `toward`: into the yard), `size` wide and high: stiles, four rails, bars with spear tips over the
 ## top rail; one bar broken off (its stubs left), two bars prised apart between the low rails.
 func _west_gate(at: Vector3, across: Vector3, toward: Vector3, size: Vector2) -> void:
 	var g := Geo.Data.new()
-	var rails: Array[float] = [0.22, 1.4, size.y - 0.42]
+	var rails: Array[float] = [0.22, 1.35, 2.45, size.y - 0.42]
 	var bar_top := size.y - 0.2
 	for leaf: float in [-1.0, 1.0]:
 		var outer := leaf * (size.x / 2.0 - 0.05)
@@ -775,7 +775,7 @@ func _west_gate(at: Vector3, across: Vector3, toward: Vector3, size: Vector2) ->
 			var x := lerpf(inner, outer, (i + 1.0) / (count + 1.0))
 			if leaf > 0.0 and i == 4:  # broken off: a stub on the low rail, and its top still over the high one
 				_beam(g, _gp(at, across, toward, x, rails[0]), _gp(at, across, toward, x, rails[0] + 0.14), across, 0.042, 0.042)
-				_beam(g, _gp(at, across, toward, x, rails[2] - 0.1), _gp(at, across, toward, x, bar_top), across, 0.042, 0.042)
+				_beam(g, _gp(at, across, toward, x, rails[-1] - 0.1), _gp(at, across, toward, x, bar_top), across, 0.042, 0.042)
 				_spear(g, _gp(at, across, toward, x, bar_top), across, toward, 0.07, 0.15)
 				continue
 			if leaf < 0.0 and (i == 2 or i == 3):  # prised apart between the low rails

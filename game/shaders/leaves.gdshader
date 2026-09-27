@@ -1,13 +1,15 @@
 shader_type spatial;
 // The forest's leaf cards (forest.gd: MultiMeshes of painted leaf sprites, filtered smoothly): lit as the crown they
 // cover (CARD_NORMAL: each card's crown normal, world space, in its instance custom data as 0..1), tinted per card
-// (TINT), and swaying in the wind, each card as a whole, a little more at its top.
+// (TINT), calmer (LEAF_CALM: less glossy, darker away from the yard), and swaying in the wind, each card as
+// a whole, a little more at its top.
 render_mode diffuse_lambert, specular_disabled, fog_disabled, cull_disabled;
 
 #define CUTOUT
 #define SMOOTH
 #define TINT
 #define CARD_NORMAL
+#define LEAF_CALM
 #include "res://shaders/lit.gdshaderinc"
 
 uniform float wind = 0.05;  // metres a card sways

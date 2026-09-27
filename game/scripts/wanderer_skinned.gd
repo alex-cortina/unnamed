@@ -919,10 +919,10 @@ func _carry_moving() -> float:
 	return smoothstep(CARRY_MOVING.x, CARRY_MOVING.y, _move)
 
 
-## Carried (the sword out, no swing and no cast has the arm): the sword arm swings less (CARRY_ARM_KEEP of
-## locomotion's), nearer the idle's hanging arm. True if it moved.
+## Carried (the sword out, no swing has the arm; a cast leaves it be: it throws with the left): the sword arm swings
+## less (CARRY_ARM_KEEP of locomotion's), nearer the idle's hanging arm. True if it moved.
 func _carry_arm() -> bool:
-	var w := _armed * _carry_w * (1.0 - _arm_w) * _carry_moving() * (1.0 - CARRY_ARM_KEEP)
+	var w := _armed * _carry_w * _carry_moving() * (1.0 - CARRY_ARM_KEEP)
 	if _sword == null or _idle == null or w <= 0.001:
 		return false
 	if _idle_arm.is_empty():
@@ -1043,7 +1043,7 @@ func _dash_windup(dt: float) -> bool:
 
 ## Carried: the sword arm straight (the elbow as at rest) and reaching back from hanging (CARRY_REACH_BACK, _OUT).
 func _carry_reach() -> void:
-	var w := _armed * _carry_w * (1.0 - _arm_w) * _carry_moving()
+	var w := _armed * _carry_w * _carry_moving()
 	if w <= 0.001:
 		return
 	var arm := _right[1]
@@ -1063,7 +1063,7 @@ func _carry_reach() -> void:
 ## Carried: the blade hangs low and loose (see CARRY_STAND): the wrist bends toward it, then the sword pivots in
 ## the fist the rest of the way and turns its edge down and back. True if the hand bent.
 func _carry_wrist() -> bool:
-	var w := _armed * _carry_w * (1.0 - _arm_w) * _carry_moving()
+	var w := _armed * _carry_w * _carry_moving()
 	if _sword == null or w <= 0.001:
 		return false
 	var hand_t := _global[_hand_bone]
@@ -1130,9 +1130,10 @@ func _pose_left_arm(cp: PackedFloat32Array) -> void:
 	_override_chain(_left, [sh * _hang[_left[1]], elbow * _hang[_left[2]], wrist * _hang[_left[3]]], _arm_w)
 
 
-## The right arm reaches toward the target while charging / throwing (the pose's BAL).
+## The right arm reaches toward the target while charging / throwing (the pose's BAL); not while it holds the sword
+## (it keeps the sword where it is: carried, or hanging at his side).
 func _pose_right_arm(cp: PackedFloat32Array) -> void:
-	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_arm_w()))
+	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_arm_w())) * (1.0 - _armed)
 	if bal <= 0.001:
 		return
 	var chest := _chest_frame()

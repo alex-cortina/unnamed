@@ -383,6 +383,11 @@ func request_swing() -> void:
 
 
 ## The pose values at the moment the throw starts (the throw animates from here).
+## True during a dodge.
+func dodging() -> bool:
+	return _dash_t > 0.0
+
+
 func begin_throw() -> void:
 	_throw_from = cast_pose.duplicate()
 

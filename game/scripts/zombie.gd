@@ -59,6 +59,11 @@ const HIT_2_IMPACT := 0.317
 ## frames as the attack asks (Wizard.sword_hitstop). Counted in frames, not seconds, so
 ## every hit of one kind freezes exactly as long. Hits during a freeze do not add to it.
 
+## A rock (Rocks, the player's right click) makes him flinch as a sword hit does: this many frames of hitstop,
+## this hitstun (seconds), the muted head snap (`hit_light`), sped to end with it.
+const ROCK_HITSTOP := 3
+const ROCK_HITSTUN := 0.4
+
 ## The blade moves far in one frame at a swing's peak: test it at this many places between
 ## last frame's and this frame's, so it cannot pass through him unseen.
 const BLADE_STEPS := 4
@@ -253,6 +258,21 @@ func _check_sword() -> void:
 			return
 
 
+## A rock flying from a to b, `radius` in size: once he stands, if it passes through his body (as a sword hit
+## tests it), he flinches (ROCK_HITSTOP, ROCK_HITSTUN) and it is true (the rock bursts on him).
+func rock_hit(a: Vector3, b: Vector3, radius: float) -> bool:
+	if _state == State.CRAWL or _state == State.STAND or _hips_bone < 0:
+		return false
+	var hips := _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
+	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
+	var feet := Vector3(hips.x, global_position.y, hips.z)
+	if not (_near(a, b, hips, head, BODY_RADIUS + radius) or _near(a, b, feet, hips, LEGS_RADIUS + radius)):
+		return false
+	_hitstop(ROCK_HITSTOP)
+	_react(1, ROCK_HITSTUN, false)
+	return true
+
+
 ## True when segment a..b comes within `radius` of segment c..d.
 func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> bool:
 	var p := Geometry3D.get_closest_points_between_segments(a, b, c, d)
@@ -262,25 +282,30 @@ func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> boo
 ## A sword hit: the hitstop, and his reaction, from its struck pose.
 func _start_hit() -> void:
 	_hitstop((target as Wizard).sword_hitstop() if target is Wizard else 3)
-	_state = State.HIT
-	_anim.speed_scale = 1.0
 	# each sword attack has its reaction (the user's picks): the combo's swing 1 the head
 	# snap, 2 a muted head snap, 3 (the finisher) the double-over; the dash attack (-1) the
 	# double-over too
-	_stun_left = (target as Wizard).sword_hitstun() if target is Wizard else 0.4
 	var swing := (target as Wizard).sword_swing() if target is Wizard else -1
-	if swing < 0:
-		swing = 2
+	var dash := swing < 0 and target is Wizard
+	_react(2 if swing < 0 else clampi(swing, 0, 2), (target as Wizard).sword_hitstun() if target is Wizard else 0.4, dash)
+
+
+## His reaction to a hit, from its struck pose: reaction i (0 the head snap, 1 the muted head snap, 2 the
+## double-over), stunned `stun` seconds; the reaction sped to end with the stun, or at its own speed (`own_speed`,
+## cut where the stun ends).
+func _react(i: int, stun: float, own_speed: bool) -> void:
+	_state = State.HIT
+	_anim.speed_scale = 1.0
+	_stun_left = stun
 	var clips: Array[String] = ["hit", "hit_light", "hit_2"]
 	var impacts: Array[float] = [HIT_IMPACT, HIT_LIGHT_IMPACT, HIT_2_IMPACT]
-	var i := clampi(swing, 0, 2)
 	# the timing is fixed, the animation bends to fit it: the reaction plays from its struck
 	# pose at the speed that ends it just as the hitstun ends
 	var ends: Array[float] = [HIT_END, _anim.get_animation(clips[1]).length, _anim.get_animation(clips[2]).length]
 	var rest := ends[i] - impacts[i]
 	var speed := rest / maxf(_stun_left, 0.05)
-	if (target as Wizard).sword_swing() < 0 if target is Wizard else false:
-		speed = 1.0  # the dash attack's: at its own speed, cut where the hitstun ends (the user's call)
+	if own_speed:
+		speed = 1.0  # (the dash attack's: at its own speed, cut where the hitstun ends; the user's call)
 	_play(clips[i], speed, 0.0)
 	_anim.seek(impacts[i], true)  # the struck pose, shown at once
 
