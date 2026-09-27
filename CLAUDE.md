@@ -44,7 +44,8 @@ This is an **exploratory process**. We find the game slowly, together.
 
 ## Decided
 
-- **2026-09-25: Camera is Hades-style.** Orthographic (no perspective), turned 45°, looking down 38°, the player about 10% of the screen height. Walls facing the camera are low ledges. Why: the user compared it with Hades and it "looks really good".
+- **2026-09-25: Camera is Hades-style.** Orthographic (no perspective), turned 45°, looking down 38°, the player about 10% of the screen height. Why: the user compared it with Hades and it "looks really good".
+- **2026-09-27: Walls facing the camera are full height, and fade where they hide the player,** like Hades (the pieces in the way dither away). Why: the user tried it, and it was "one hell of an improvement" over low ledges.
 - **2026-09-23: Look direction is "A: Faithful PSX".** Chunky low-res pixel textures, smooth vertex lighting, dense fog, muted palette. Still anti-aliased, with smooth animation. Why: the user played all three looks and picked it.
 - **2026-09-23: Engine is Godot.** Why: the user wants to move off the web version. Godot's plain-text files let Claude see and change everything.
 - **2026-09-23: Code language is GDScript, in strict mode.** Types everywhere, and warnings count as errors. Why: simplest setup, fast play-and-fix loops, web builds stay possible. The user weighed it against C#.

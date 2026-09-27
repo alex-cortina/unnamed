@@ -1,5 +1,5 @@
 # blender -b --python cut_sprites.py -- SHEET.png OUT_PREFIX [--grid 3x2] [--pad PX] [--despill-all]
-#     [--match 'REF_*.png'] [--preview P.png]
+#     [--match 'REF_*.png'] [--row] [--preview P.png]
 # Cuts a sheet of sprites on a flat magenta background (ChatGPT's grass-sprites-chatgpt.png: 3 x 2 clumps) into one
 # PNG each, OUT_PREFIX_0.png, _1, ... (row by row), with a see-through background:
 #  - alpha from how magenta each pixel is (min(red, blue) - green: about 1 on the background, 0 or less on the
@@ -11,6 +11,8 @@
 #  - the colour of the clear pixels spread out from the plant, so filtering and mipmaps blend to its own colours
 #    instead of magenta or black.
 # Prints SPRITE: each one's size, and its plant's height against the second one's (the game's medium clump).
+# --row: the sprites stand in one row, unevenly spaced (the ivy curtains): each is a run of columns with plant in it,
+# the runs split where 12 or more columns in a row are clear (instead of the --grid's equal cells).
 # --match 'REF_*.png' (a glob): recolours the sprites so their colours match the REF sprites' (the grass's, for the
 # leaves: one palette): the mean and spread of lightness and of each colour axis (CIE Lab), over their opaque pixels,
 # moved to REF's (the spread by at most double or half; each colour axis's by at most 1.25, so faint reddish edges
@@ -93,13 +95,26 @@ def describe(c):
 
 
 sprites = []
-cw, ch = W // cols, H // rows
-for r in range(rows):
-    for c in range(cols):
-        cell = alpha[r * ch:(r + 1) * ch, c * cw:(c + 1) * cw] > 0.5
+cells = []  # (row0, row1, col0, col1) of each sprite's part of the sheet
+if '--row' in args:
+    used = np.nonzero((alpha > 0.5).sum(axis=0) >= 2)[0]
+    start = used[0]
+    for a, b in zip(used[:-1], used[1:]):
+        if b - a > 12:
+            cells.append((0, H, start, a + 1))
+            start = b
+    cells.append((0, H, start, used[-1] + 1))
+else:
+    cw, ch = W // cols, H // rows
+    for r in range(rows):
+        for c in range(cols):
+            cells.append((r * ch, (r + 1) * ch, c * cw, (c + 1) * cw))
+for r0, r1, c0, c1 in cells:
+    if True:
+        cell = alpha[r0:r1, c0:c1] > 0.5
         ys = np.nonzero(cell.sum(axis=1) >= 2)[0]
         xs = np.nonzero(cell.sum(axis=0) >= 2)[0]
-        y0, y1, x0, x1 = ys.min() + r * ch, ys.max() + 1 + r * ch, xs.min() + c * cw, xs.max() + 1 + c * cw
+        y0, y1, x0, x1 = ys.min() + r0, ys.max() + 1 + r0, xs.min() + c0, xs.max() + 1 + c0
         h, w = y1 - y0 + 2 * PAD, x1 - x0 + 2 * PAD
         out = np.zeros((h, w, 4))
         out[PAD:-PAD, PAD:-PAD, :3] = colour[y0:y1, x0:x1]

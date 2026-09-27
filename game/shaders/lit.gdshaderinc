@@ -12,6 +12,9 @@
 //           model comes, and its tangent-space `normal_map`.
 //   UP_NORMAL  lit as if facing straight up, on both sides (grass and ivy cards: they take
 //           the light of the ground they stand on, not of their thin faces).
+//   FADE    dithered away by the instance's `fade` (0: whole, 1: gone): a 4 x 4 pattern of pixels drops out, more of
+//           it the higher `fade` (screen-door transparency: no sorting). Its shadow stays whole. The near walls and
+//           their ivy fade where they hide the player (room.gd).
 //   CARD_NORMAL  lit as if facing `card_normal` (world space, set in the shader's vertex(); on both sides): leaf
 //           cards take the light of the crown they cover, not of their own faces (forest.gd).
 //   SMOOTH  the color map filtered smoothly (painted textures, not the chunky pixel ones)
@@ -62,6 +65,17 @@ uniform float cutout = 0.5;
 varying vec3 card_normal;
 #endif
 
+#ifdef FADE
+instance uniform float fade = 0.0;
+
+// A 4 x 4 ordered-dither threshold for a pixel, 1/32 to 31/32
+float fade_threshold(vec2 pixel) {
+	const float order[16] = { 0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0 };
+	ivec2 q = ivec2(mod(floor(pixel), 4.0));
+	return (order[q.x + q.y * 4] + 0.5) / 16.0;
+}
+#endif
+
 #ifdef PAVING
 uniform vec4 rects[4];
 uniform int rect_count = 0;
@@ -86,6 +100,11 @@ float paving_inside(vec2 p) {
 #endif
 
 void fragment() {
+#ifdef FADE
+	if (!IN_SHADOW_PASS && fade > fade_threshold(FRAGCOORD.xy)) {
+		discard;
+	}
+#endif
 #ifdef UP_NORMAL
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 #endif

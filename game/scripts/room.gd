@@ -8,8 +8,8 @@ extends Stage
 ## camera.
 ##
 ## The Hades camera (CameraRig) looks in from the south-east, so the south and east walls
-## face it. The south wall is always low; with that camera the east wall is cut down to
-## the same low ledge. The old camera (key C) sees the east wall at full height.
+## face it: they are as tall as the others, and dither away where they hide the player, as in
+## Hades (NEAR_TALL; false: low ledges, the east one full height with the old camera, key C).
 
 const WALL_H := 4.2
 const LOW_H := 0.7  # the low near walls; their caps sit on top, 0.9 high
@@ -36,9 +36,16 @@ const CUT_IN := 0.2
 # ... and "post": an end pillar joined to its mirror image, finished at both ends (a gate post)
 const POST_W := 0.725
 const PLAIN_T := 0.59  # their thickness at their pillars (their plain wall 0.45)
-# the low near walls (south, and east with the Hades camera): the same four pieces' broken tops (wall_module.py
-# --above 2.75: all of them above 2.75 m, moved down to the ground), 0.56 to 1.16 m high, LOW_T thick, their open
-# feet just under the ground; "long" 0.60 m high at its cut end, "short" 0.90 m (its pillars 0.89 to 0.91 m)
+# the near walls (south and east, facing the camera): tall (NEAR_TALL), the plain pieces, dithered away (FADE_MAX of
+# them, over FADE_TIME s) where they hide the player from the camera (a ray from his feet, middle and head toward
+# it, through a piece's box grown by FADE_MARGIN), as in Hades; or low: the same pieces' broken tops (wall_module.py
+# --above 2.75: all of them above 2.75 m, moved down to the ground), 0.56 to 1.16 m high, their open feet just under
+# the ground ("long" 0.60 m high at its cut end, "short" 0.90 m, their pillars 0.89 to 0.91 m); LOW_T thick either way
+const NEAR_TALL := true
+const FADE_MAX := 0.7
+const FADE_TIME := 0.15
+const FADE_MARGIN := 0.3
+const FADE_AT: Array[float] = [0.3, 1.0, 1.7]  # heights on the player the rays leave from
 const LOW_PIECES := preload("res://assets/props/prison/low_pieces.glb")
 const LOW_T := 0.59
 const LOW_SINK := 0.04
@@ -157,9 +164,56 @@ const FOREST_REACH := 34.0
 const WALL_ROW := Vector2(1.5, 3.0)
 const ROW_STEP := 3.6
 const TRUNK_GAP := 2.4
+# ... and the undergrowth outside the near (south and east) walls (forest.gd's loose cards over a dark core), right up
+# to the walls, so the yard reads as a clearing cut into the forest: its top UNDER_BASE m up at the walls, rising
+# UNDER_RISE m per metre out, lumpy (UNDER_LUMP m of noise, from nothing at the walls), up to UNDER_MAX; never so high
+# that, seen from the Hades camera, it covers the low walls' tops (LOW_TOP up at their lowest); its cards UNDER_GAP
+# apart, over a core laid on a grid UNDER_CELL m square, as far as the screen can reach
+const UNDER_BASE := 0.3
+const UNDER_RISE := 0.8
+const UNDER_LUMP := 1.8
+const UNDER_MAX := 5.5
+const UNDER_GAP := 0.7
+const UNDER_CELL := 0.5
+const LOW_TOP := 0.56
 # ... the widest screen it is made for (width over height), and a margin round the screen, in metres
 const VIEW_ASPECT := 2.0
 const VIEW_MARGIN := 1.0
+
+# the ivy (art/models/prison: ChatGPT's ivy-sprites-chatgpt.png, cut by cut_sprites.py --row --match: recoloured to
+# the grass sprites' palette): curtains of it hanging from the walls' broken tops (measured from their pieces'
+# meshes), flat on the faces the camera sees (the far walls' inner faces, the near walls' outer ones), tinted as the
+# grass. They grow in masses, as a designer would place them (see _ivy_masses): the biggest in the corners, masses
+# framing the arch and the west gate, and a few smaller ones along long bare stretches; each mass a few overlapping
+# curtains, the longest in its middle, shorter to its edges. None over the west gate, only short ones over the
+# arch's doorway (their strands ending above it). The sprites' sizes in pixels, and their clear border (of their
+# height), at IVY_PX metres per pixel (so the leaves are the same size on all), each scaled by IVY_SCALE's range
+const IVY: Array[Texture2D] = [
+	preload("res://assets/props/prison/ivy_0.png"), preload("res://assets/props/prison/ivy_1.png"),
+	preload("res://assets/props/prison/ivy_2.png"), preload("res://assets/props/prison/ivy_3.png")]
+const IVY_SIZE: Array[Vector2] = [Vector2(252, 768), Vector2(454, 344), Vector2(507, 773), Vector2(433, 590)]
+const IVY_PAD: Array[float] = [0.0104, 0.0233, 0.0103, 0.0136]
+const IVY_PX := 0.0045
+const IVY_SCALE := Vector2(0.85, 1.05)
+const IVY_LONG: Array[int] = [0, 2]  # (the sprites by length: long, medium, short)
+const IVY_MEDIUM: Array[int] = [3]
+const IVY_SHORT: Array[int] = [1]
+# ... the masses: in the corners IVY_CORNER m wide (a range), framing the arch and gate IVY_FRAME, and between them
+# IVY_FILL wide, with bare stone IVY_BARE m wide (a range) between each and the next; each curtain overlapping the one
+# before by IVY_OVERLAP of its width (a range)
+const IVY_CORNER := Vector2(2.6, 4.0)
+const IVY_FRAME := Vector2(1.4, 2.2)
+const IVY_FILL := Vector2(1.4, 3.2)
+const IVY_BARE := Vector2(0.7, 2.2)
+const IVY_OVERLAP := Vector2(0.25, 0.45)
+const IVY_OVER := 0.06  # metres its top leaves reach over the wall's top
+const IVY_OUT := 0.03   # metres off the wall's face
+# ... and each curtain drapes, hanging from the wall's top every IVY_COLUMN m along it, and goes on up over the wall's
+# edge and across its top, IVY_BACK_OVER past its back edge (painted with the curtain sprite's own top part, at most
+# IVY_TOP_BAND of it, so its leaves carry on over the edge and end in its ragged top edge)
+const IVY_COLUMN := 0.1
+const IVY_BACK_OVER := 0.12
+const IVY_TOP_BAND := 0.45
 
 ## Which camera a piece belongs to (see set_cutaway).
 enum Part { ALWAYS, OLD_CAMERA, CUTAWAY }
@@ -183,6 +237,11 @@ var _cut_solid: Array[Rect2] = []
 var _noise := FastNoiseLite.new()
 var _slabs: Image  # (PAVING_SLABS, read by _paving_at)
 var _trunks: Array[Vector3] = []  # the forest's trees: x, z, and their trunk's radius (no grass on it)
+var _fading: Array[MeshInstance3D] = []  # the near walls' pieces and ivy, dithered away where they hide the player ...
+var _fade_box: Array[AABB] = []  # ... their boxes, in world space (from the first tick) ...
+var _fade: Array[float] = []  # ... how far faded each is ...
+var _fade_lead: Array[int] = []  # ... and the wall piece it fades with (its own index: a piece; -1: not yet found)
+var _wall_meshes: Array[MeshInstance3D] = []  # every wall piece (for the ivy: the walls' tops and faces)
 
 
 func _ready() -> void:
@@ -208,7 +267,8 @@ func set_cutaway(on: bool) -> void:
 	obstacles.append_array(_cut_solid if on else _old_solid)
 
 
-func tick(_dt: float, _time: float) -> void:
+func tick(dt: float, _time: float) -> void:
+	_tick_fade(dt)
 	# the grass bends away from the player and the zombies (the nearest to the player, up to 8 in all)
 	var feet: Array[Vector3] = []
 	for e in get_tree().get_nodes_in_group(&"enemies"):
@@ -270,6 +330,7 @@ func _build() -> void:
 	add_child(Mats.mesh(Geo.floor_plane(90, 90), ground_mat))
 	_add_paths()
 	_add_walls()
+	_add_ivy()
 	_add_props()
 	_add_forest()
 	_add_grass()
@@ -300,15 +361,18 @@ func _add_walls() -> void:
 	_place_piece(PLAIN_WALL, "post", Vector3(xc, 0.0, g1 + POST_W / 2.0), PI / 2.0)
 	_place_piece(PLAIN_WALL, "post", Vector3(xc, 0.0, g0 - POST_W / 2.0), PI / 2.0)
 	_gate_bars(Vector3(xc, 0, WEST_GATE_Z), Vector3.BACK, WEST_GATE)
-	# the near walls (low, so the camera sees in; the east one full height for the old camera)
-	_block(1, WALL_H, 2 * h, h + 0.5, WALL_H / 2, 0, null, false, true, Part.OLD_CAMERA)
-	# ... the low ones: rows of low pieces, their fronts to the camera (the east one only with the Hades camera)
+	# the near walls: rows of pieces, their fronts to the camera; tall ones fade where they hide the player (the low
+	# east one, with the old camera, a full-height block instead)
 	var south_from := corner - _row_length(SOUTH_ROW)
-	_lay_row(LOW_PIECES, SOUTH_ROW, Vector3(south_from, -LOW_SINK, h + LOW_T / 2.0), 0.0, Part.ALWAYS)
 	var east_from := -h - CUT_IN + _row_length(EAST_ROW)
-	_lay_row(LOW_PIECES, EAST_ROW, Vector3(h + LOW_T / 2.0, -LOW_SINK, east_from), PI / 2.0, Part.CUTAWAY)
-	# ... its cap
-	_block(1.3, 0.25, 2 * h, h + 0.5, WALL_H + 0.125, 0, _cap_mat, false, true, Part.OLD_CAMERA)
+	if NEAR_TALL:
+		_lay_row(PLAIN_WALL, SOUTH_ROW, Vector3(south_from, 0.0, h + LOW_T / 2.0), 0.0, Part.ALWAYS, true)
+		_lay_row(PLAIN_WALL, EAST_ROW, Vector3(h + LOW_T / 2.0, 0.0, east_from), PI / 2.0, Part.ALWAYS, true)
+	else:
+		_lay_row(LOW_PIECES, SOUTH_ROW, Vector3(south_from, -LOW_SINK, h + LOW_T / 2.0), 0.0, Part.ALWAYS)
+		_lay_row(LOW_PIECES, EAST_ROW, Vector3(h + LOW_T / 2.0, -LOW_SINK, east_from), PI / 2.0, Part.CUTAWAY)
+		_block(1, WALL_H, 2 * h, h + 0.5, WALL_H / 2, 0, null, false, true, Part.OLD_CAMERA)
+		_block(1.3, 0.25, 2 * h, h + 0.5, WALL_H + 0.125, 0, _cap_mat, false, true, Part.OLD_CAMERA)
 
 
 ## A Meshy wall module (its foot's middle at `at`, turned `yaw` about the vertical), lit as the room is.
@@ -318,19 +382,31 @@ func _place(scene: PackedScene, at: Vector3, yaw: float, part: Part = Part.ALWAY
 	node.rotation.y = yaw
 	for n in node.find_children("*", "MeshInstance3D", true, false):
 		WandererSkinned.setup_mesh(n as MeshInstance3D)
+		_wall_meshes.append(n as MeshInstance3D)
 	add_child(node)
 	_register(node, part)
 
 
 ## One piece (the mesh named `piece`) of a file of Meshy pieces, its foot's middle at `at`, turned `yaw` about the
 ## vertical.
-func _place_piece(scene: PackedScene, piece: String, at: Vector3, yaw: float = 0.0, part: Part = Part.ALWAYS) -> Node3D:
+## With `fading`, it fades where it hides the player (see NEAR_TALL).
+func _place_piece(scene: PackedScene, piece: String, at: Vector3, yaw: float = 0.0, part: Part = Part.ALWAYS,
+		fading: bool = false) -> Node3D:
 	var node := scene.instantiate() as Node3D
 	for n in node.find_children("*", "MeshInstance3D", true, false):
 		if n.name != piece:
 			n.free()
-		else:
-			WandererSkinned.setup_mesh(n as MeshInstance3D)
+			continue
+		var mi := n as MeshInstance3D
+		WandererSkinned.setup_mesh(mi)
+		if scene == PLAIN_WALL:
+			_wall_meshes.append(mi)
+		if fading:
+			for k in mi.get_surface_override_material_count():
+				(mi.get_surface_override_material(k) as ShaderMaterial).shader = Mats.LIT_WALL_FADE
+			_fading.append(mi)
+			_fade.append(0.0)
+			_fade_lead.append(_fading.size() - 1)
 	node.position = at
 	node.rotation.y = yaw
 	add_child(node)
@@ -339,8 +415,9 @@ func _place_piece(scene: PackedScene, piece: String, at: Vector3, yaw: float = 0
 
 
 ## A row of wall pieces (`names`, in order along the pieces' own east), the first one's west end at `start`, turned
-## `yaw` about the vertical. Where a cut end meets an end pillar it goes CUT_IN into it; two pillars just touch.
-func _lay_row(scene: PackedScene, names: Array[String], start: Vector3, yaw: float, part: Part) -> void:
+## `yaw` about the vertical. Where a cut end meets an end pillar it goes CUT_IN into it; two pillars just touch. With
+## `fading`, they fade where they hide the player.
+func _lay_row(scene: PackedScene, names: Array[String], start: Vector3, yaw: float, part: Part, fading: bool = false) -> void:
 	var east := Vector3(cos(yaw), 0.0, -sin(yaw))
 	var along := 0.0
 	for i in names.size():
@@ -349,8 +426,281 @@ func _lay_row(scene: PackedScene, names: Array[String], start: Vector3, yaw: flo
 			assert(not (CUT_WEST[piece] and not CUT_WEST[names[i - 1]]), "two cut ends meet in a row of wall pieces")
 			if CUT_WEST[piece] or not CUT_WEST[names[i - 1]]:
 				along -= CUT_IN
-		_place_piece(scene, piece, start + east * (along + PIECE_W[piece] / 2.0), yaw, part)
+		_place_piece(scene, piece, start + east * (along + PIECE_W[piece] / 2.0), yaw, part, fading)
 		along += PIECE_W[piece]
+
+
+## Hangs the ivy on the four walls (see IVY).
+func _add_ivy() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2718
+	var mats: Array[ShaderMaterial] = []
+	for tex in IVY:
+		mats.append(Mats.lambert(Mats.IVY, GRASS_HEX, tex))
+	var sides := _wall_sides()
+	for s in sides.size():
+		var side := sides[s]
+		var a: Vector3 = side[0]
+		var n: Vector3 = side[1]
+		var mid: Vector3 = side[2]
+		var fades: bool = side[3]
+		var profile := _wall_profile(a, n, mid)
+		if profile.is_empty():
+			continue
+		var n_out := 0.0
+		for mass in _ivy_masses(s, profile, rng):
+			# its curtains, from one edge to the other, each overlapping the one before; how long each hangs follows
+			# its place in the mass (longest in the middle) and the mass's weight
+			var t := mass.x - mass.y / 2.0
+			var last := false
+			while not last:
+				var sc := rng.randf_range(IVY_SCALE.x, IVY_SCALE.y)
+				var guess := IVY_SIZE[1].x * IVY_PX * sc
+				var place := absf(t + guess / 2.0 - mass.x) / (mass.y / 2.0)
+				var reach := mass.z * (1.0 - 0.6 * minf(place, 1.0)) + rng.randf_range(-0.12, 0.12)
+				var kinds := IVY_LONG if reach > 0.68 else (IVY_MEDIUM if reach > 0.4 else IVY_SHORT)
+				var k := kinds[rng.randi_range(0, kinds.size() - 1)]
+				var w := IVY_SIZE[k].x * IVY_PX * sc
+				if t + w >= mass.x + mass.y / 2.0:  # (the last: it ends at the mass's edge)
+					t = maxf(mass.x + mass.y / 2.0 - w, mass.x - mass.y / 2.0)
+					last = true
+				_hang_ivy(k, sc, t, t + w, a, n, profile, mats[k], fades, n_out)
+				n_out = fmod(n_out + 0.005, 0.015)  # (overlapping ones a hair apart: they do not flicker)
+				t += w * (1.0 - rng.randf_range(IVY_OVERLAP.x, IVY_OVERLAP.y))
+
+
+## Where the ivy grows on wall `s` (_wall_sides: 0 north, 1 west, 2 south, 3 east; its profile: _wall_profile): masses, as Vector3(middle, width, weight: 0..1, how long its middle curtains hang). One in each
+## corner (hugging it: the wall's ends), one either side of the arch and one over it (north), one either side of the
+## west gate (west), then the stretches between them filled with more, bare stone between each (IVY_BARE).
+func _ivy_masses(s: int, profile: Dictionary, rng: RandomNumberGenerator) -> Array[Vector3]:
+	var tops: PackedFloat32Array = profile["top"]
+	var from: float = profile["from"]
+	var lo := INF
+	var hi := -INF
+	for i in tops.size():
+		if tops[i] > 0.0:
+			lo = minf(lo, from + i * 0.1)
+			hi = maxf(hi, from + (i + 1) * 0.1)
+	var masses: Array[Vector3] = []
+	for end: float in [lo, hi]:
+		var w := rng.randf_range(IVY_CORNER.x, IVY_CORNER.y)
+		var inward := 1.0 if end == lo else -1.0
+		masses.append(Vector3(end + inward * (w / 2.0 + 0.05), w, rng.randf_range(0.85, 1.0)))
+	if s == 0:  # the arch
+		var t := ARCH_X  # (along the north wall, a: +x)
+		for way: float in [-1.0, 1.0]:
+			var w := rng.randf_range(IVY_FRAME.x, IVY_FRAME.y)
+			masses.append(Vector3(t + way * (CELL_GATE.x / 2.0 + 0.35 + w / 2.0), w, rng.randf_range(0.7, 0.9)))
+		masses.append(Vector3(t, CELL_GATE.x + 0.4, 0.3))
+	if s == 1:  # the west gate (along the west wall, a: -z)
+		for way: float in [-1.0, 1.0]:
+			var edge := -WEST_GATE_Z + way * (WEST_GATE.x / 2.0 + POST_W)
+			var w := rng.randf_range(IVY_FRAME.x, IVY_FRAME.y)
+			masses.append(Vector3(edge + way * (w / 2.0 + 0.1), w, rng.randf_range(0.65, 0.9)))
+	masses.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.x < q.x)
+	var fill: Array[Vector3] = []
+	for i in masses.size() - 1:
+		var gap_to := masses[i + 1].x - masses[i + 1].y / 2.0
+		var t := masses[i].x + masses[i].y / 2.0 + rng.randf_range(IVY_BARE.x, IVY_BARE.y)
+		while true:
+			var w := rng.randf_range(IVY_FILL.x, IVY_FILL.y)
+			if t + w + IVY_BARE.x > gap_to:
+				break
+			fill.append(Vector3(t + w / 2.0, w, rng.randf_range(0.45, 0.9)))
+			t += w + rng.randf_range(IVY_BARE.x, IVY_BARE.y)
+	masses.append_array(fill)
+	return masses
+
+
+## The four walls: for each, the way along it (a), the way the camera sees it from (n: its ivy faces that way), its
+## middle line, whether it fades, the share of it its ivy covers.
+func _wall_sides() -> Array[Array]:
+	var h := HALF
+	return [
+		[Vector3.RIGHT, Vector3.BACK, Vector3(0.0, 0.0, -h - ARCH_WALL_D / 2.0), false, 0.85],  # north, inner face
+		[Vector3.FORWARD, Vector3.RIGHT, Vector3(-h - PLAIN_T / 2.0, 0.0, 0.0), false, 0.85],  # west, inner face
+		[Vector3.RIGHT, Vector3.BACK, Vector3(0.0, 0.0, h + LOW_T / 2.0), NEAR_TALL, 0.65],  # south, outer face
+		[Vector3.FORWARD, Vector3.RIGHT, Vector3(h + LOW_T / 2.0, 0.0, 0.0), NEAR_TALL, 0.65],  # east, outer face
+	]
+
+
+## A piece that fades with the near wall piece it is on (ivy; found on the first tick).
+func _add_follower(mi: MeshInstance3D) -> void:
+	_fading.append(mi)
+	_fade.append(0.0)
+	_fade_lead.append(-1)
+
+
+## One ivy curtain (sprite k, scaled by sc) along a wall from t0 to t1 (along `a`; its profile: _wall_profile), `out`
+## m further off the wall than IVY_OUT, unless it would hang over the west gate; over the arch's doorway it is cut
+## short. It drapes: every IVY_COLUMN m along it, it hangs from the wall's top there (so it covers the stone: none
+## pokes through), and goes on over the top and across it, past its back edge (see IVY_TOP).
+func _hang_ivy(k: int, sc: float, t0: float, t1: float, a: Vector3, n: Vector3, profile: Dictionary, mat: ShaderMaterial,
+		fading: bool, out: float) -> void:
+	var tops: PackedFloat32Array = profile["fine_top"]
+	var fronts: PackedFloat32Array = profile["front"]
+	var backs: PackedFloat32Array = profile["back"]
+	var from: float = profile["from"]
+	var front := -INF
+	var back := INF
+	var lowest := INF
+	for i in range(int((t0 - from) / 0.1), int((t1 - from) / 0.1) + 1):
+		if i < 0 or i >= tops.size() or tops[i] <= 0.0:
+			return  # (off the wall's end, or a gap in it: the west gate)
+		front = maxf(front, fronts[i])
+		back = minf(back, backs[i])
+		lowest = minf(lowest, tops[i])
+	if front == -INF or back == INF:
+		return
+	var full := IVY_SIZE[k].y * IVY_PX * sc  # (the sprite's height at this scale: the same size of leaf everywhere)
+	var hgt := full
+	# over the arch's doorway: the strands end above it
+	var mid_t := (t0 + t1) / 2.0
+	if n == Vector3.BACK and front < 0.0 and absf((a * mid_t).x - ARCH_X) < (t1 - t0) / 2.0 + CELL_GATE.x / 2.0 + 0.2:
+		var room := lowest + IVY_OVER - (ARCH_TOP + 0.15)
+		if room < 0.6:
+			return
+		hgt = minf(hgt, room)
+	hgt = minf(hgt, lowest + IVY_OVER - 0.05)
+	var w := (t1 - t0) * hgt / full
+	var pad := IVY_PAD[k] * hgt
+	var depth := front - back + IVY_OUT + IVY_BACK_OVER
+	var band := minf(depth / full, IVY_TOP_BAND)
+	var cols := maxi(int(ceilf(w / IVY_COLUMN)), 1)
+	var face := Geo.Data.new()
+	var over := Geo.Data.new()
+	for c in cols + 1:
+		var x := -w / 2.0 + w * c / cols
+		var b := clampi(int((mid_t + x - from) / 0.1), 0, tops.size() - 1)
+		var plant_top := tops[b] + IVY_OVER
+		var u := float(c) / cols
+		face.add(Vector3(x, plant_top + pad, 0.0), Vector3.BACK, Vector2(u, 1.0))
+		face.add(Vector3(x, plant_top + pad - hgt, 0.0), Vector3.BACK, Vector2(u, 0.0))
+		var y := plant_top - 0.03 + out
+		over.add(Vector3(x, y, 0.0), Vector3.UP, Vector2(u, 1.0 - band))
+		over.add(Vector3(x, y, -depth), Vector3.UP, Vector2(u, 1.0))
+		if c > 0:
+			var q := 2 * c
+			# (the face: as Geo.plane winds it; the top: counter-clockwise from above, so its lit front faces up)
+			face.tri(q - 2, q - 1, q)
+			face.tri(q - 1, q + 1, q)
+			over.tri(q - 2, q, q - 1)
+			over.tri(q - 1, q, q + 1)
+	var turn := Basis(a, Vector3.UP, n)
+	var at := a * mid_t + n * (front + IVY_OUT + out)
+	for g: Geo.Data in [face, over]:
+		var mi := Mats.mesh(g, mat, true)
+		mi.transform = Transform3D(turn, at)
+		add_child(mi)
+		if fading:
+			_add_follower(mi)
+
+
+## A wall's top and face, every 0.1 m along it (along `a`, from its start `from`): "top" (the highest point of its
+## pieces within 0.3 m, 0 where none stands), "fine_top" (within 0.2 m), "front" and "back" (how far its faces stand
+## out there, along `n`, 0.8 m up and more), from the vertices of the wall pieces whose middle is on the wall's line (through `mid`).
+func _wall_profile(a: Vector3, n: Vector3, mid: Vector3) -> Dictionary:
+	var from := -HALF - 2.0
+	var count := int((2.0 * HALF + 4.0) / 0.1) + 1
+	var tops := PackedFloat32Array()
+	var fronts := PackedFloat32Array()
+	var backs := PackedFloat32Array()
+	tops.resize(count)
+	fronts.resize(count)
+	backs.resize(count)
+	fronts.fill(-INF)
+	backs.fill(INF)
+	var found := false
+	for mi in _wall_meshes:
+		var xf := mi.global_transform
+		if absf((xf.origin - mid).dot(n)) > 0.6:
+			continue
+		found = true
+		var verts: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for v in verts:
+			var p := xf * v
+			var b := int((p.dot(a) - from) / 0.1)
+			if b < 0 or b >= count:
+				continue
+			tops[b] = maxf(tops[b], p.y)
+			if p.y > 0.8:
+				fronts[b] = maxf(fronts[b], p.dot(n))
+				backs[b] = minf(backs[b], p.dot(n))
+	if not found:
+		return {}
+	# (each 0.1 m holds only some of the vertices: the highest within 0.3 m, and within 0.2 m; the furthest out and
+	# back within 0.3 m)
+	var near_tops := PackedFloat32Array()
+	var fine_tops := PackedFloat32Array()
+	var near_fronts := PackedFloat32Array()
+	var near_backs := PackedFloat32Array()
+	near_tops.resize(count)
+	fine_tops.resize(count)
+	near_fronts.resize(count)
+	near_backs.resize(count)
+	for i in count:
+		var top := 0.0
+		var fine := 0.0
+		var front := -INF
+		var back := INF
+		for j in range(maxi(i - 3, 0), mini(i + 4, count)):
+			top = maxf(top, tops[j])
+			front = maxf(front, fronts[j])
+			back = minf(back, backs[j])
+			if absi(j - i) <= 2:
+				fine = maxf(fine, tops[j])
+		near_tops[i] = top
+		fine_tops[i] = fine
+		near_fronts[i] = front
+		near_backs[i] = back
+	return {"top": near_tops, "fine_top": fine_tops, "front": near_fronts, "back": near_backs, "from": from}
+
+
+## Fades the near walls' pieces that hide the player from the camera (see NEAR_TALL), and brings back the rest.
+func _tick_fade(dt: float) -> void:
+	if _fading.is_empty() or focus == null:
+		return
+	if _fade_box.is_empty():
+		for mi in _fading:
+			_fade_box.append((mi.global_transform * mi.get_aabb()).grow(FADE_MARGIN))
+		_link_fades()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for i in _fading.size():
+		if _fade_lead[i] != i:
+			continue  # (it fades with its wall piece, below)
+		var hides := false
+		for hgt in FADE_AT:
+			var p := focus.global_position + Vector3.UP * hgt
+			var to_cam := cam.global_basis.z if cam.projection == Camera3D.PROJECTION_ORTHOGONAL \
+				else (cam.global_position - p).normalized()
+			if _fade_box[i].intersects_ray(p, to_cam) != null:
+				hides = true
+				break
+		_fade[i] = move_toward(_fade[i], FADE_MAX if hides else 0.0, dt * FADE_MAX / FADE_TIME)
+		_fading[i].set_instance_shader_parameter(&"fade", _fade[i])
+	for i in _fading.size():
+		if _fade_lead[i] != i:
+			_fade[i] = _fade[_fade_lead[i]]
+			_fading[i].set_instance_shader_parameter(&"fade", _fade[i])
+
+
+## Finds the wall piece each follower (ivy) is on: the one under its middle (seen from above, within
+## 0.25 m); one on none fades on its own.
+func _link_fades() -> void:
+	for i in _fading.size():
+		if _fade_lead[i] >= 0:
+			continue
+		_fade_lead[i] = i
+		var p := _fading[i].global_position
+		for j in _fading.size():
+			if _fade_lead[j] != j or _fading[j].get_parent() == self:
+				continue  # (only the wall pieces, which sit in their model's node)
+			var box := _fade_box[j].grow(0.25 - FADE_MARGIN)
+			if p.x >= box.position.x and p.x <= box.end.x and p.z >= box.position.z and p.z <= box.end.z:
+				_fade_lead[i] = j
+				break
 
 
 ## How long a row of wall pieces is, laid by _lay_row.
@@ -518,7 +868,113 @@ func _add_forest() -> void:
 			continue
 		forest.add_tree(Vector3(at.x, -0.05, at.y), size, turn)
 		_trunks.append(Vector3(at.x, at.y, 0.9 * size))
+	_add_undergrowth(forest)
 	forest.build()
+
+
+## The undergrowth outside the near walls (see UNDER_BASE): its core, a height field on a grid, and its cards, on a
+## jittered grid over it, each lit by the core's normal there.
+func _add_undergrowth(forest: Forest) -> void:
+	var reach := FOREST_REACH
+	var n := int(2.0 * reach / UNDER_CELL) + 1
+	var heights := PackedFloat32Array()
+	heights.resize(n * n)
+	for i in n:
+		for j in n:
+			heights[i * n + j] = _under_height(-reach + i * UNDER_CELL, -reach + j * UNDER_CELL)
+	var core := Geo.Data.new()
+	for i in n - 1:
+		for j in n - 1:
+			var hs: Array[float] = [heights[i * n + j], heights[(i + 1) * n + j], heights[i * n + j + 1], heights[(i + 1) * n + j + 1]]
+			if hs.min() < 0.0:
+				continue
+			var x0 := -reach + i * UNDER_CELL
+			var z0 := -reach + j * UNDER_CELL
+			var b := core.pos.size()
+			for k in 4:
+				var px := x0 + (k % 2) * UNDER_CELL
+				var pz := z0 + (k >> 1) * UNDER_CELL
+				core.add(Vector3(px, hs[k], pz), _under_normal(px, pz), Vector2(px, pz))
+			core.tri(b, b + 2, b + 1)
+			core.tri(b + 1, b + 2, b + 3)
+	forest.add_core(core)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150
+	var x := -reach
+	while x <= reach:
+		var z := -reach
+		while z <= reach:
+			var px := x + rng.randf_range(-0.35, 0.35) * UNDER_GAP
+			var pz := z + rng.randf_range(-0.35, 0.35) * UNDER_GAP
+			var hgt := _under_height(px, pz)
+			if hgt >= 0.0:
+				# smaller near the walls; each card's top edge (half its size up the screen, turned) kept under the
+				# height that still shows the walls' tops; the hollows between the lumps in shade
+				var outer := HALF + LOW_T
+				var out := Vector2(maxf(px - outer, 0.0), maxf(pz - outer, 0.0)).length()
+				var size := rng.randf_range(Forest.CARD_SIZE.x, Forest.CARD_SIZE.y) * lerpf(0.55, 1.0, smoothstep(0.0, 3.0, out))
+				var nrm := _under_normal(px, pz)
+				var y := minf(hgt + 0.15, _under_cap(px, pz) - 0.75 * size)
+				var shade := lerpf(0.45, 0.95, _under_lump(px, pz)) * rng.randf_range(0.85, 1.05)
+				forest.add_card(Vector3(px, y, pz), nrm, size, shade)
+			z += UNDER_GAP
+		x += UNDER_GAP
+
+
+## The undergrowth's height at (x, z) (see UNDER_BASE); -1 where there is none: inside the near walls' outer faces,
+## or off every screen the Hades camera can show (with a margin, so its edges never show).
+func _under_height(x: float, z: float) -> float:
+	var outer := HALF + LOW_T
+	if x <= outer and z <= outer:
+		return -1.0
+	if not (_seen(Vector3(x, 0.0, z), 3.0) or _seen(Vector3(x, UNDER_MAX, z), 3.0)):
+		return -1.0
+	var out := Vector2(maxf(x - outer, 0.0), maxf(z - outer, 0.0)).length()
+	var hgt := UNDER_BASE + UNDER_RISE * out + UNDER_LUMP * _under_lump(x, z) * smoothstep(0.0, 2.5, out)
+	return minf(minf(hgt, _under_cap(x, z)), UNDER_MAX)
+
+
+## The undergrowth's lumps at (x, z): 0 in a hollow to 1 on a top.
+func _under_lump(x: float, z: float) -> float:
+	return _noise.get_noise_2d(x * 1.7, z * 1.7) * 0.5 + 0.5
+
+
+## The highest anything outside the near walls may be at (x, z) and still, seen from the Hades camera, leave the
+## low walls' tops in sight (INF where it never covers them): a point h up covers the ground h / tan(pitch) further
+## along the view (toward the north-west), and the view from here enters the walls' outer square after `t` metres.
+func _under_cap(x: float, z: float) -> float:
+	var outer := HALF + LOW_T
+	var t := sqrt(2.0) * maxf(x - outer, z - outer)
+	var at := Vector2(x, z) - Vector2.ONE * t / sqrt(2.0)
+	if t < 0.0 or at.x < -outer or at.y < -outer:
+		return INF
+	return LOW_TOP - 0.06 + tan(CameraRig.ISO_PITCH) * t
+
+
+## The undergrowth's normal at (x, z), from its heights round it.
+func _under_normal(x: float, z: float) -> Vector3:
+	var e := UNDER_CELL
+	var h0 := _under_height(x, z)
+	var hx := _under_height(x + e, z)
+	var hz := _under_height(x, z + e)
+	if hx < 0.0:
+		hx = h0 - (_under_height(x - e, z) - h0)
+	if hz < 0.0:
+		hz = h0 - (_under_height(x, z - e) - h0)
+	return Vector3(h0 - hx, e, h0 - hz).normalized()
+
+
+## True when a point is on screen with the Hades camera somewhere it can go, or within `margin` metres of it (see
+## _tree_seen).
+func _seen(p: Vector3, margin: float) -> bool:
+	var back := Vector3(sin(CameraRig.ISO_YAW), 0.0, cos(CameraRig.ISO_YAW))
+	var fwd := -(back * cos(CameraRig.ISO_PITCH) + Vector3.UP * sin(CameraRig.ISO_PITCH))
+	var right := Vector3(back.z, 0.0, -back.x)
+	var up := right.cross(fwd)
+	var half := Vector2(CameraRig.ISO_SIZE * VIEW_ASPECT / 2.0 + CameraRig.ISO_REACH_RIGHT,
+		CameraRig.ISO_SIZE / 2.0 + CameraRig.ISO_REACH_UP * absf(back.dot(up))) + Vector2.ONE * VIEW_MARGIN
+	var sweep := Rect2(Vector2(-half.x, Vector3(0.0, 0.6, 0.0).dot(up) - half.y), half * 2.0)
+	return _rect_distance(sweep, Vector2(p.dot(right), p.dot(up))) < margin
 
 
 ## True when some of a tree of `size`, its trunk at `at`, is on screen with the Hades camera somewhere it can go:
@@ -696,6 +1152,8 @@ func _grass_at(p: Vector3) -> Vector2:
 	var outside := p.z > h + 1.25 or p.x > h + 1.25 or (p.x < -h - 1.25 and absf(p.z - WEST_GATE_Z) < 5.0)
 	if not outside:
 		return Vector2.ZERO  # behind the tall walls: out of sight
+	if _under_height(p.x, p.z) >= 0.0:
+		return Vector2.ZERO  # under the undergrowth
 	for t in _trunks:
 		if Vector2(p.x - t.x, p.z - t.y).length() < t.z:
 			return Vector2.ZERO

@@ -10,7 +10,10 @@ extends Node3D
 ## crown still reads as round: sunny on one side, shadowed under. The crown itself stays inside, darkened into the
 ## cards' shadowy core, so the gaps between cards never show the sky. The cards sway in the wind.
 ##
-## Use: add_tree() for each tree, then build().
+## Loose leaf cards can be added too (add_card): the undergrowth outside the near walls (room.gd), over a dark core
+## of its own (add_core).
+##
+## Use: add_tree() for each tree, add_card() and add_core() for the undergrowth, then build().
 
 const OAK := preload("res://assets/props/forest/oak.glb")
 const LEAVES: Array[Texture2D] = [
@@ -20,6 +23,8 @@ const LEAVES: Array[Texture2D] = [
 const LEAF_ASPECT: Array[float] = [1.163, 1.088, 1.143, 1.087, 1.074, 1.111]  # width over height (cut_sprites.py)
 
 const CORE_HEX := 0x80885c   # the crown's colour, multiplied: its core, in shade
+const UNDER_HEX := 0x7a8058  # the undergrowth's core: a leaf sprite, tiled every UNDER_TILE m, darkened
+const UNDER_TILE := 1.3
 # the leaf cards' colour, multiplied: as the grass's (their sprites are recoloured to the grass sprites' palette by
 # cut_sprites.py --match)
 const LEAF_HEX := Room.GRASS_HEX
@@ -40,6 +45,9 @@ class Cards:
 
 
 var _trees: Array[Transform3D] = []
+var _loose: Array[Vector4] = []   # loose cards: where (xyz) and their size in metres (w) ...
+var _loose_n: Array[Vector3] = []  # ... the normal they are lit by ...
+var _loose_shade: Array[float] = []  # ... and their shade
 static var _spots: Array[Vector3] = []   # card spots on the crown (the oak's own space) ...
 static var _normals: Array[Vector3] = []  # ... and the crown's smooth normal at each
 
@@ -62,7 +70,20 @@ func add_tree(at: Vector3, size: float, turn: float) -> void:
 	_trees.append(tree.transform)
 
 
-## Lays every tree's leaf cards: one MultiMesh per leaf sprite, for the whole forest.
+## A loose leaf card at `at` (its middle), `size` m high, lit as a surface facing `normal`, its colour times `shade`.
+func add_card(at: Vector3, normal: Vector3, size: float, shade: float) -> void:
+	_loose.append(Vector4(at.x, at.y, at.z, size))
+	_loose_n.append(normal)
+	_loose_shade.append(shade)
+
+
+## The undergrowth's core, under its cards (its UVs in metres; leafy and dark: the gaps between them read as shade).
+func add_core(core: Geo.Data) -> void:
+	var mi := Mats.mesh(core, Mats.lambert(Mats.LIT_ROOM_SMOOTH, UNDER_HEX, LEAVES[0], Vector2.ONE / UNDER_TILE), true)
+	add_child(mi)
+
+
+## Lays every tree's leaf cards, and the loose ones: one MultiMesh per leaf sprite, for the whole forest.
 func build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 777
@@ -82,11 +103,17 @@ func build() -> void:
 			var s := rng.randf_range(CARD_SIZE.x, CARD_SIZE.y) * size
 			var turn := Basis(right, up, face) * Basis(Vector3.BACK, roll)
 			var at := tree * (_spots[i] + _normals[i] * CARD_OUT)
-			var k := rng.randi_range(0, LEAVES.size() - 1)
-			kinds[k].xf.append(Transform3D(turn.scaled_local(Vector3.ONE * s), at))
-			var shade := rng.randf_range(0.85, 1.1)
-			kinds[k].tint.append(Color(shade, shade, shade))
-			kinds[k].norm.append(Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
+			_lay(kinds[rng.randi_range(0, LEAVES.size() - 1)], Transform3D(turn.scaled_local(Vector3.ONE * s), at), n,
+				rng.randf_range(0.85, 1.1))
+	for i in _loose.size():
+		var n := _loose_n[i]
+		var face := (to_cam + n * CARD_LEAN).normalized()
+		var right := Vector3.UP.cross(face).normalized()
+		var up := face.cross(right)
+		var turn := Basis(right, up, face) * Basis(Vector3.BACK, rng.randf_range(-CARD_ROLL, CARD_ROLL))
+		var at := Vector3(_loose[i].x, _loose[i].y, _loose[i].z)
+		_lay(kinds[rng.randi_range(0, LEAVES.size() - 1)], Transform3D(turn.scaled_local(Vector3.ONE * _loose[i].w), at),
+			n, _loose_shade[i])
 	for k in LEAVES.size():
 		var mat := Mats.lambert(Mats.LEAVES, LEAF_HEX, LEAVES[k])
 		var mm := MultiMesh.new()
@@ -104,6 +131,12 @@ func build() -> void:
 		mmi.material_override = mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+
+
+static func _lay(cards: Cards, xf: Transform3D, n: Vector3, shade: float) -> void:
+	cards.xf.append(xf)
+	cards.tint.append(Color(shade, shade, shade))
+	cards.norm.append(Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
 
 
 ## How many leaf cards each tree has.
