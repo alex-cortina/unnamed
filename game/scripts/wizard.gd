@@ -99,6 +99,7 @@ var _dash_t := 0.0
 var _dash_cooldown := 0.0
 var _dash_dir := Vector3.ZERO
 var _dash_locked := false  # this dodge's dash attack has aimed itself already (DASH_LOCK_*)
+var _dash_target: Zombie  # ... at this enemy (its chest is the stab's aim), or null
 var _dash_from := Vector3.ZERO  # where this dodge started (the auto-lock's cone starts there)
 var _dash_dir0 := Vector3.ZERO  # ... and the way it went then
 var _dash_carry := Vector3.ZERO  # the dodge's last velocity, under a dash attack (eased off: DASH_CARRY_OUT)
@@ -215,14 +216,16 @@ func _enemy_ahead(ahead: Vector3) -> bool:
 ## call): when the click comes in the dodge, the dodge turns straight at the enemy the
 ## sword can hit that lies closest to the way he dodged, within DASH_LOCK_CONE of it (seen
 ## from where the dodge started: the dodge is fast, and by the click he has already moved
-## on) and within DASH_LOCK_RANGE metres of him.
+## on) and within DASH_LOCK_RANGE metres of him. Locked, the stab goes into its chest
+## (WandererSkinned.dash_aim), for as long as the dash attack plays.
 const DASH_LOCK_RANGE := 3.0
-const DASH_LOCK_CONE := deg_to_rad(45.0)
+const DASH_LOCK_CONE := deg_to_rad(60.0)
 
 
 func _lock_dash() -> void:
 	var best := DASH_LOCK_CONE
 	var aim := Vector3.ZERO
+	var best_enemy: Zombie = null
 	for n in get_tree().get_nodes_in_group(&"enemies"):
 		if not (n is Zombie and (n as Zombie).blocks_lunge()):
 			continue
@@ -236,8 +239,10 @@ func _lock_dash() -> void:
 		if off <= best:
 			best = off
 			aim = to.normalized()
+			best_enemy = n as Zombie
 	if aim != Vector3.ZERO:
 		_dash_dir = aim
+		_dash_target = best_enemy
 
 
 ## Hitstop per sword attack, in frames (the whole game freezes this long when it hits):
@@ -339,6 +344,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	if _dash_requested and _dash_cooldown <= 0.0:
 		_dash_dir = move if has_input else Vector3(sin(yaw), 0.0, cos(yaw))
 		_dash_locked = false
+		_dash_target = null
 		_dash_from = position
 		_dash_dir0 = _dash_dir
 		_dash_t = DASH_TIME
@@ -409,6 +415,9 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 
 	_tick_fire_arm(dt, time)
 	if _skinned != null:
+		_skinned.dash_aim_on = _dash_target != null and is_instance_valid(_dash_target) and _skinned.dash_swing()
+		if _skinned.dash_aim_on:
+			_skinned.dash_aim = _dash_target.chest_point()
 		_skinned.animate(dt, self)
 		if _skinned.has_sword():
 			_tick_blade_trail(dt)

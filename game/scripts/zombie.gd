@@ -68,6 +68,7 @@ var target: Node3D
 var _skeleton: Skeleton3D
 var _hips_bone := -1
 var _head_bone := -1
+var _chest_bone := -1
 var _blade_last := PackedVector3Array()  # the blade last frame, while it cuts
 var _cut_hit := false  # this cut has hit him already (one hit per cut)
 var _stun_left := 0.0  # seconds of hitstun left (Wizard.sword_hitstun), while in HIT
@@ -97,6 +98,7 @@ func _init() -> void:
 	_skeleton = body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	_hips_bone = _find_bone("Hips")
 	_head_bone = _find_bone("Head")
+	_chest_bone = _find_bone("Spine2")
 	_anim.get_animation("crawl").loop_mode = Animation.LOOP_LINEAR
 	_anim.get_animation("run").loop_mode = Animation.LOOP_LINEAR
 	for clip: String in ["stand_up"]:
@@ -205,6 +207,13 @@ func _follow_root(time: float) -> void:
 		return
 	var root := _root_clip.position_track_interpolate(_root_track, time)
 	position = _root_from + _root_basis * Vector3(root.x, 0.0, root.z)
+
+
+## The middle of his chest in world space, this frame (the dash attack stabs here).
+func chest_point() -> Vector3:
+	if _chest_bone < 0:
+		return global_position + Vector3(0.0, 1.2, 0.0)
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_chest_bone).origin
 
 
 ## True when he stops the player's swing lunge (Wizard._enemy_ahead): once he stands, as

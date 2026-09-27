@@ -935,8 +935,14 @@ func _carry_arm() -> bool:
 	return true
 
 
+## Where the dash attack stabs, in world space, while dash_aim_on (wizard.gd sets it when the
+## dash attack has locked onto an enemy: its chest). Off: the thrust goes level along the lunge.
+var dash_aim := Vector3.ZERO
+var dash_aim_on := false
+
+
 ## The dash attack's arm (see WINDUP_UPPER, THRUST_UPPER): coiled back, then thrust straight out at the target, the
-## blade level along the lunge. True if it moved.
+## blade level along the lunge, or, locked on (dash_aim_on), the arm and blade aimed into dash_aim. True if it moved.
 func _dash_windup() -> bool:
 	if not (_heavy_on and _dash_i >= 0 and _slash_i == _dash_i):
 		return false
@@ -950,9 +956,15 @@ func _dash_windup() -> bool:
 		return false
 	var share := thrust / maxf(coil + thrust, 1e-6)  # (how much of the pose is the thrust's, against the coil's)
 	var fwd := _fwd  # (the stab's way: the body faces it; the fighting stance turns his chest aside)
-	var out := fwd.cross(_up).normalized()
 	var arm := _right[1]
 	var fore := _right[2]
+	var aim_l := Vector3.ZERO
+	if dash_aim_on:  # locked on: the stab's way is from the shoulder into the target (tipped up or down to it)
+		aim_l = _skeleton.global_transform.affine_inverse() * dash_aim
+		var to := aim_l - _global[arm].origin
+		if to.length() > 0.05:
+			fwd = to.normalized()
+	var out := fwd.cross(_up).normalized()
 	var up_t := (out * WINDUP_UPPER.x - _up * WINDUP_UPPER.y - fwd * WINDUP_UPPER.z).normalized().slerp(
 		(out * THRUST_UPPER.x - _up * THRUST_UPPER.y - fwd * THRUST_UPPER.z).normalized(), share)
 	var fore_t := (out * WINDUP_FORE.x - _up * WINDUP_FORE.y - fwd * WINDUP_FORE.z).normalized().slerp(
@@ -970,7 +982,12 @@ func _dash_windup() -> bool:
 	# the blade level at the target
 	var hand_g := _global[_hand_bone].basis.orthonormalized()
 	var blade := (hand_g * _sword.transform.basis.orthonormalized() * Vector3.DOWN).normalized()
-	var qb := Quaternion(blade, fwd)
+	var blade_to := fwd
+	if dash_aim_on:  # the blade from the hand into the target
+		var to_h := aim_l - _global[_hand_bone].origin
+		if to_h.length() > 0.05:
+			blade_to = to_h.normalized()
+	var qb := Quaternion(blade, blade_to)
 	if qb.get_angle() > WINDUP_WRIST_MAX:
 		qb = Quaternion(qb.get_axis().normalized(), WINDUP_WRIST_MAX)
 	var wb := smoothstep(0.0, 0.05, tau) * release  # (at the target at once)
