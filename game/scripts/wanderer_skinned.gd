@@ -380,6 +380,9 @@ var _heavy_chained := false  # it went on from the heavy swing before: blending 
 var _heavy_goes_on := false  # the pending swing goes on with the combo (else it starts it over)
 ## Set by wizard.gd while he dodges (the combo's windows wait).
 var dodging := false
+## True from a dodge's start until DASH_ATTACK_GRACE after it (wizard.gd): a click then
+## gives the dash attack, not the combo (a click at the very end of a dodge still counts).
+var dash_window := false
 var _kept := -1          # the combo's swing a dodge cut short (the next one may still follow), or -1
 var _kept_since := 0.0   # s since that dodge ended
 var _heavy_out_pos: Array[Vector3] = []  # the heavy swing's pose this frame (what the next one blends in from)
@@ -576,7 +579,7 @@ func animate(dt: float, w: Wizard) -> void:
 		_compute_globals()
 	if _carry_wrist():
 		_compute_globals()
-	if _dash_windup():  # (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
+	if _dash_windup(dt):  # (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
 		_compute_globals()
 	for i in _n:
 		_skeleton.set_bone_pose_position(i, _pos[i])
@@ -935,6 +938,30 @@ func _carry_arm() -> bool:
 	return true
 
 
+## When the dash attack ends (say, into the combo's swing 1), its arm pose (laid over the
+## clip) fades out over DASH_ARM_OUT s instead of dropping in one frame: the arm eases into
+## what comes next. The arms' last dash pose, and how much of it still shows.
+const DASH_ARM_OUT := 0.14
+var _dash_arm_rot: Array[Quaternion] = []  # (in _dash_arm_bones' order)
+var _dash_arm_w := 0.0
+
+
+func _dash_arm_bones() -> Array[int]:
+	return [_right[1], _right[2], _hand_bone, _left[1], _left[2], _left[3]]
+
+
+## After the dash attack: its last arm pose, fading out (DASH_ARM_OUT). True if it moved.
+func _dash_arm_fade(dt: float) -> bool:
+	if _dash_arm_w <= 0.0:
+		return false
+	_dash_arm_w = maxf(0.0, _dash_arm_w - dt / DASH_ARM_OUT)
+	var w := smoothstep(0.0, 1.0, _dash_arm_w)
+	var bones := _dash_arm_bones()
+	for k in mini(bones.size(), _dash_arm_rot.size()):
+		_rot[bones[k]] = _rot[bones[k]].slerp(_dash_arm_rot[k], w).normalized()
+	return true
+
+
 ## Where the dash attack stabs, in world space, while dash_aim_on (wizard.gd sets it when the
 ## dash attack has locked onto an enemy: its chest). Off: the thrust goes level along the lunge.
 var dash_aim := Vector3.ZERO
@@ -943,9 +970,9 @@ var dash_aim_on := false
 
 ## The dash attack's arm (see WINDUP_UPPER, THRUST_UPPER): coiled back, then thrust straight out at the target, the
 ## blade level along the lunge, or, locked on (dash_aim_on), the arm and blade aimed into dash_aim. True if it moved.
-func _dash_windup() -> bool:
+func _dash_windup(dt: float) -> bool:
 	if not (_heavy_on and _dash_i >= 0 and _slash_i == _dash_i):
-		return false
+		return _dash_arm_fade(dt)
 	var tau := _heavy_in
 	var clip_t := _heavy_t / heavy_key_rate
 	var release := 1.0 - smoothstep(THRUST_OUT.x, THRUST_OUT.y, clip_t)
@@ -1007,6 +1034,10 @@ func _dash_windup() -> bool:
 		var q := Quaternion.IDENTITY.slerp(Quaternion(cur, back), wl)
 		var parent_g := _global[_skeleton.get_bone_parent(la)].basis.orthonormalized()
 		_rot[la] = (parent_g.inverse() * (Basis(q) * _global[la].basis.orthonormalized())).get_rotation_quaternion().normalized()
+	_dash_arm_rot.clear()
+	for b in _dash_arm_bones():
+		_dash_arm_rot.append(_rot[b])
+	_dash_arm_w = 1.0
 	return true
 
 
@@ -1229,7 +1260,7 @@ func add_dash_swing(free: float, strike: Vector2, peak: float, startup: float, l
 	var swing := HeavySwing.new()
 	swing.clip = _dash_clip
 	swing.free = free
-	swing.chain = _dash_clip.length / heavy_key_rate  # (nothing goes on from it)
+	swing.chain = peak  # once the stab is in (full reach), a click goes on into the combo's swing 1 (the user's call)
 	swing.strike = strike
 	swing.peak = peak
 	swing.startup = startup
@@ -1294,8 +1325,8 @@ func request_slash() -> void:
 	if _sword_state == 0 or _sword_state == 3:
 		_sword_state = 1  # draw it: it appears with this click's swing
 		_sword_t = 0.0
-	if _dash_i >= 0 and dodging and not (_slash_on and _slash_i == _dash_i):
-		_slash_i = _dash_i  # (dodging: the dash attack, not the combo)
+	if _dash_i >= 0 and (dodging or dash_window) and not (_slash_on and _slash_i == _dash_i):
+		_slash_i = _dash_i  # (dodging, or just after: the dash attack, not the combo)
 		_slash_t = 0.0
 		_slash_on = true
 		_slash_queued = false
@@ -1313,13 +1344,13 @@ func request_slash() -> void:
 	# pose it was cut to go on from); cut short by moving, or played out, it starts over
 	var go_on := _slash_i >= 0 and _slash_since <= SLASH_GRACE
 	if _heavy_first:
-		go_on = _slash_i >= 0 and _heavy_on and heavy_freeze > 0.0 and _heavy_t <= heavy_freeze * heavy_key_rate
+		go_on = _slash_i >= 0 and _slash_i != _dash_i and _heavy_on and heavy_freeze > 0.0 and _heavy_t <= heavy_freeze * heavy_key_rate
 		if _kept >= 0:  # a dodge cut the combo short: it goes on from there
 			go_on = true
 			_slash_i = _kept
 		_kept = -1
 	_heavy_goes_on = go_on
-	_slash_i = (_slash_i + 1) % _slashes.size() if go_on else 0
+	_slash_i = (0 if _slash_i == _dash_i else (_slash_i + 1) % _slashes.size()) if go_on else 0  # (after the dash attack: swing 1)
 	_slash_t = 0.0
 	_slash_on = true
 	_slash_queued = false
@@ -1668,11 +1699,14 @@ func _tick_slash(dt: float) -> void:
 		if not _heavy_pending and (not _heavy_on or _heavy_t >= heavy_chain * heavy_key_rate):
 			if _slash_queued:
 				_slash_queued = false
-				_slash_i = 0 if _slash_i == _dash_i else (_slash_i + 1) % _slashes.size()
+				var from_dash := _slash_i == _dash_i
+				_slash_i = 0 if from_dash else (_slash_i + 1) % _slashes.size()
 				_slash_t = 0.0
 				if _slash_heavy():
 					_heavy_pending = true
-					_heavy_goes_on = true
+					# (the combo's swings chain pose to pose; after the dash attack, swing 1 does
+					# not start from its pose: it blends in from wherever the body is)
+					_heavy_goes_on = not from_dash
 			else:
 				_slash_on = false
 				_slash_since = 0.0

@@ -15,7 +15,11 @@ const CHARGE_MOVE_MUL := 0.32  # walk slowly while charging
 const MOVE_RESPONSE := 12.0    # accel / decel smoothing rate
 const DASH_TIME := 0.2
 const DASH_SPEED := 19.0
-const DASH_COOLDOWN := 0.65
+## A new dodge can start DASH_COOLDOWN s after the last one started (the user's call). A
+## press is remembered DASH_BUFFER s (an input buffer), so one made a little early starts
+## the next dodge the moment it can.
+const DASH_COOLDOWN := 0.5
+const DASH_BUFFER := 0.3
 const DASH_CARRY_OUT := 0.1  # s: after a dash attack's dodge, its speed eases into the stab's own steps
 const SWING_TIME := 0.42
 const GHOST_LIFE := 0.32
@@ -94,9 +98,9 @@ var _swing_active := false
 var _swing_t := 0.0
 var _swing_queued := false
 var _pose := REST_R
-var _dash_requested := false
+var _dash_buffer := 0.0  # s a dodge press is still remembered (DASH_BUFFER)
 var _dash_t := 0.0
-var _dash_cooldown := 0.0
+var _dash_since := 99.0  # s since the last dodge started
 var _dash_dir := Vector3.ZERO
 var _dash_locked := false  # this dodge's dash attack has aimed itself already (DASH_LOCK_*)
 var _dash_target: Zombie  # ... at this enemy (its chest is the stab's aim), or null
@@ -176,11 +180,21 @@ func debug_state() -> String:
 		line += " DODGE %.2f" % _dash_t
 	if _skinned != null:
 		line += " | " + _skinned.debug_state()
+		# the dash attack's lock, and each enemy as the lock sees it (why it could or could not lock)
+		line += " | dash: window %s attack %s locked %s target %s" % [_skinned.dash_window,
+			_skinned.dash_attack_active(), _dash_locked, String(_dash_target.name) if _dash_target != null and is_instance_valid(_dash_target) else "-"]
+		for n in get_tree().get_nodes_in_group(&"enemies"):
+			if n is Zombie:
+				var z := n as Zombie
+				var from_start := Vector3(z.position.x - _dash_from.x, 0.0, z.position.z - _dash_from.z)
+				line += " | %s %s %.2f m (from dodge start %.2f m, %.0f deg off the dodge)" % [String(z.name), z.state_name(),
+					Vector2(z.position.x - position.x, z.position.z - position.z).length(), from_start.length(),
+					rad_to_deg(_dash_dir0.angle_to(from_start)) if from_start.length() > 0.001 and _dash_dir0 != Vector3.ZERO else 0.0]
 	return line
 
 
 func request_dash() -> void:
-	_dash_requested = true
+	_dash_buffer = DASH_BUFFER
 
 
 ## The sword's blade in world space, [base, tip], while it cuts (its trail glows); empty
@@ -212,14 +226,76 @@ func _enemy_ahead(ahead: Vector3) -> bool:
 	return false
 
 
-## The dash attack's auto-lock (a gentle aim assist, the dash attack only: the user's
-## call): when the click comes in the dodge, the dodge turns straight at the enemy the
-## sword can hit that lies closest to the way he dodged, within DASH_LOCK_CONE of it (seen
-## from where the dodge started: the dodge is fast, and by the click he has already moved
-## on) and within DASH_LOCK_RANGE metres of him. Locked, the stab goes into its chest
-## (WandererSkinned.dash_aim), for as long as the dash attack plays.
-const DASH_LOCK_RANGE := 3.0
-const DASH_LOCK_CONE := deg_to_rad(60.0)
+## Locked on, the dash attack slides him to where its blade's tip, at full reach
+## (DASH_TIP_REACH in front of him, flat), meets the front of the enemy's chest (CHEST_FRONT
+## before its middle): the sword always ends in the middle of the enemy, without sinking in
+## (the user's call). In from further, back from closer.
+const DASH_TIP_REACH := 1.55
+const CHEST_FRONT := 0.12
+## ... closing the gap to that spot at this rate (1/s), at most DASH_HOME_MAX m/s, and
+## turning to face the enemy at DASH_STEER rad/s (smooth: about 0.2 s for 120 degrees).
+const DASH_HOME_RATE := 14.0
+const DASH_HOME_MAX := 9.0
+const DASH_STEER := 10.0
+
+
+## True while the dash attack plays locked on a target that can still be hit.
+func _dash_homing() -> bool:
+	return _dash_target != null and is_instance_valid(_dash_target) and _dash_target.blocks_lunge() 		and _skinned != null and _skinned.dash_attack_active()
+
+
+## Locked on: turns the dash (and his facing, through heavy_yaw) toward the target, and
+## returns his velocity: toward the spot where the blade's tip meets its chest.
+func _home_dash(dt: float) -> Vector3:
+	var c := _dash_target.chest_point()
+	var to := Vector3(c.x - position.x, 0.0, c.z - position.z)
+	if to.length() < 0.001:
+		return Vector3.ZERO
+	var want := to.normalized()
+	var turn := wrapf(atan2(want.x, want.z) - atan2(_dash_dir.x, _dash_dir.z), -PI, PI)
+	var step := clampf(turn, -DASH_STEER * dt, DASH_STEER * dt)
+	_dash_dir = _dash_dir.rotated(Vector3.UP, step).normalized()
+	_skinned.heavy_yaw = atan2(_dash_dir.x, _dash_dir.z)
+	var gap := to.length() - (DASH_TIP_REACH + CHEST_FRONT)  # + too far, - too close
+	return (want * gap * DASH_HOME_RATE).limit_length(DASH_HOME_MAX)
+
+
+## True when the dash attack must stop here: locked on, at its target's chest's reach
+## (DASH_TIP_REACH, CHEST_FRONT); not locked on, an enemy ahead as for the combo.
+func _dash_blocked(ahead: Vector3) -> bool:
+	if _dash_target == null or not is_instance_valid(_dash_target) or not _dash_target.blocks_lunge():
+		return _enemy_ahead(ahead)
+	var c := _dash_target.chest_point()
+	return Vector2(c.x - position.x, c.z - position.z).length() <= DASH_TIP_REACH + CHEST_FRONT
+
+
+## A click up to this long after a dodge ends still gives the dash attack (forgiving: a
+## click at the very end of the dash).
+const DASH_ATTACK_GRACE := 0.2
+
+
+## The way a swing starting now lunges: a dash attack along its dodge (turned to its target
+## when locked on: _lock_dash, _home_dash), never toward the mouse; other swings the aim.
+func _dash_lunge_yaw(aim_yaw: float) -> float:
+	if _skinned == null or not _skinned.dash_attack_active():
+		return aim_yaw
+	if not _dash_locked:
+		_dash_locked = true
+		_lock_dash()
+	return atan2(_dash_dir.x, _dash_dir.z)
+
+
+## The dash attack's auto-lock (aim assist, the dash attack only, very forgiving: the
+## user's calls): when the click comes in the dodge (or just after), it locks onto the
+## enemy the sword can hit that lies closest to the way he dodged, within DASH_LOCK_CONE of
+## it (seen from where the dodge started: the dodge is fast, and by the click he has already
+## moved on) and DASH_LOCK_RANGE metres (from there or from him); failing that, the nearest within
+## DASH_LOCK_NEAR metres of him, in any direction. Locked, he slides and turns to it
+## (_home_dash), and the stab aims at its chest (WandererSkinned.dash_aim).
+## (the dodge carries him about 2.4 m and the stab reaches 1.67 m more: 4 m is in reach)
+const DASH_LOCK_RANGE := 4.5
+const DASH_LOCK_NEAR := 2.0
+const DASH_LOCK_CONE := deg_to_rad(120.0)
 
 
 func _lock_dash() -> void:
@@ -233,16 +309,28 @@ func _lock_dash() -> void:
 		to.y = 0.0
 		var from_start := (n as Zombie).position - _dash_from
 		from_start.y = 0.0
-		if to.length() > DASH_LOCK_RANGE or to.length() < 0.001 or from_start.length() < 0.001:
+		# in range from where the dodge started, or from where he is now (an enemy running at him
+		# closes in during the dodge)
+		if minf(from_start.length(), to.length()) > DASH_LOCK_RANGE or to.length() < 0.001 or from_start.length() < 0.001:
 			continue
 		var off := _dash_dir0.angle_to(from_start)
 		if off <= best:
 			best = off
 			aim = to.normalized()
 			best_enemy = n as Zombie
+	if aim == Vector3.ZERO:  # nothing in the cone: the nearest one close by, any way
+		var nearest := DASH_LOCK_NEAR
+		for n in get_tree().get_nodes_in_group(&"enemies"):
+			if not (n is Zombie and (n as Zombie).blocks_lunge()):
+				continue
+			var to := (n as Zombie).position - position
+			to.y = 0.0
+			if to.length() <= nearest and to.length() > 0.001:
+				nearest = to.length()
+				aim = to.normalized()
+				best_enemy = n as Zombie
 	if aim != Vector3.ZERO:
-		_dash_dir = aim
-		_dash_target = best_enemy
+		_dash_target = best_enemy  # (_home_dash then slides and turns him to it)
 
 
 ## Hitstop per sword attack, in frames (the whole game freezes this long when it hits):
@@ -254,9 +342,11 @@ const HITSTOP_DASH := 5
 ## Hitstun per sword attack, in seconds: how long a hit enemy stays in its reaction before
 ## it can act. Each combo swing's lasts until 0.05 s before the next swing's hit, at full
 ## combo speed (hits 0.45, 0.87 and 1.01 s apart, the third to the next combo's first), so
-## a combo keeps him flinching but a pause lets him act. Then the dash attack's.
+## a combo keeps him flinching but a pause lets him act. Then the dash attack's: its
+## double-over plays at its own speed for exactly this long (struck, doubled over, just
+## starting to rise), then he blends out (sped up to fit a stun, it looked uncanny).
 const HITSTUN_COMBO: Array[float] = [0.40, 0.82, 0.96]
-const HITSTUN_DASH := 0.40
+const HITSTUN_DASH := 0.55
 
 
 ## How long the playing sword attack's hit stuns an enemy (HITSTUN_*).
@@ -340,23 +430,27 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		yaw = U.angle_damp(yaw, aim_yaw, 22.0, dt)
 
 	# dodge
-	_dash_cooldown -= dt
-	if _dash_requested and _dash_cooldown <= 0.0:
+	_dash_since += dt
+	_dash_buffer -= dt
+	if _dash_buffer > 0.0 and _dash_t <= 0.0 and _dash_since >= DASH_COOLDOWN:
+		_dash_buffer = 0.0
+		_dash_since = 0.0
 		_dash_dir = move if has_input else Vector3(sin(yaw), 0.0, cos(yaw))
 		_dash_locked = false
 		_dash_target = null
 		_dash_from = position
 		_dash_dir0 = _dash_dir
 		_dash_t = DASH_TIME
-		_dash_cooldown = DASH_COOLDOWN
 		_ghost_timer = 0.0
 		_squash = 0.3
 		if _skinned != null:
 			_skinned.cancel_stop()
 			_skinned.dodge()  # (the combo starts over; a click during it gives the dash attack)
-	_dash_requested = false
 	if _skinned != null:
 		_skinned.dodging = _dash_t > 0.0
+		# the dodge and the grace after it, until this dodge's dash attack has started: a click
+		# after that goes on into the combo, not into a second stab
+		_skinned.dash_window = _dash_since < DASH_TIME + DASH_ATTACK_GRACE and not _dash_locked
 
 	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else 1.0)
 	if _dash_t > 0.0:
@@ -375,19 +469,25 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 			# a click in the dodge: the stab plays, along the dodge, while the dodge carries him the rest of its way
 			_skinned.heavy_tick(dt, atan2(_dash_dir.x, _dash_dir.z), vel, false)
 			vel += _skinned.heavy_lunge_velocity  # (its lunge, on top of the dodge)
-			if _enemy_ahead(_dash_dir):
+			if _dash_homing():
+				vel = _home_dash(dt)  # locked on: he slides and turns to where the stab meets its chest
+			elif _dash_blocked(_dash_dir):
 				vel = Vector3.ZERO  # an enemy in reach: the stab roots him and hits in place
 		if _dash_t <= 0.0:
 			if dash_attack:
 				_dash_carry = vel  # (eased off into the stab's own steps: DASH_CARRY_OUT)
 				_dash_carry_t = 0.0
-			vel = _dash_dir * max_speed
-	elif _skinned != null and _skinned.heavy_tick(dt, aim_yaw, vel, has_input):
+			if not _dash_homing():
+				vel = _dash_dir * max_speed
+	elif _skinned != null and _skinned.heavy_tick(dt, _dash_lunge_yaw(aim_yaw), vel, has_input):
 		vel = _skinned.heavy_velocity  # the heavy swing's lunge: its clip's own steps (move keys wait)
 		if _dash_carry_t < DASH_CARRY_OUT:  # (the dash attack's dodge easing off)
 			vel = _dash_carry.lerp(vel, smoothstep(0.0, DASH_CARRY_OUT, _dash_carry_t))
 			_dash_carry_t += dt
-		if _enemy_ahead(Vector3(sin(yaw), 0.0, cos(yaw))):
+		var ahead := Vector3(sin(yaw), 0.0, cos(yaw))
+		if _dash_homing():
+			vel = _home_dash(dt)  # locked on (also clicked just after the dodge): slide and turn to him
+		elif _dash_blocked(ahead) if _skinned.dash_swing() else _enemy_ahead(ahead):
 			vel = Vector3.ZERO  # an enemy in reach: the swing roots him and hits in place (as in Hades)
 	elif _skinned != null and _skinned.stop_tick(dt, self, has_input):
 		vel = _skinned.stop_velocity  # the run-to-stop clip's own steps set the pace

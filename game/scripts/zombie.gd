@@ -72,7 +72,6 @@ var _chest_bone := -1
 var _blade_last := PackedVector3Array()  # the blade last frame, while it cuts
 var _cut_hit := false  # this cut has hit him already (one hit per cut)
 var _stun_left := 0.0  # seconds of hitstun left (Wizard.sword_hitstun), while in HIT
-var _hits := 0  # sword hits by other attacks than the combo's swings: they take turns
 static var _stop_until := -1  # the process frame the hitstop ends on, or -1: none
 
 var _anim: AnimationPlayer
@@ -216,6 +215,11 @@ func chest_point() -> Vector3:
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_chest_bone).origin
 
 
+## His state's name, for the flight recorder.
+func state_name() -> String:
+	return ["CRAWL", "STAND", "RUN", "ATTACK", "HIT"][_state]
+
+
 ## True when he stops the player's swing lunge (Wizard._enemy_ahead): once he stands, as
 ## the sword can hit him then.
 func blocks_lunge() -> bool:
@@ -260,13 +264,13 @@ func _start_hit() -> void:
 	_hitstop((target as Wizard).sword_hitstop() if target is Wizard else 3)
 	_state = State.HIT
 	_anim.speed_scale = 1.0
-	# each combo swing has its reaction (the user's picks): 1 the head snap, 2 a muted head
-	# snap, 3 (the finisher) the double-over; other hits take turns between the two full ones
+	# each sword attack has its reaction (the user's picks): the combo's swing 1 the head
+	# snap, 2 a muted head snap, 3 (the finisher) the double-over; the dash attack (-1) the
+	# double-over too
 	_stun_left = (target as Wizard).sword_hitstun() if target is Wizard else 0.4
 	var swing := (target as Wizard).sword_swing() if target is Wizard else -1
 	if swing < 0:
-		_hits += 1
-		swing = 0 if _hits % 2 == 1 else 2
+		swing = 2
 	var clips: Array[String] = ["hit", "hit_light", "hit_2"]
 	var impacts: Array[float] = [HIT_IMPACT, HIT_LIGHT_IMPACT, HIT_2_IMPACT]
 	var i := clampi(swing, 0, 2)
@@ -274,7 +278,10 @@ func _start_hit() -> void:
 	# pose at the speed that ends it just as the hitstun ends
 	var ends: Array[float] = [HIT_END, _anim.get_animation(clips[1]).length, _anim.get_animation(clips[2]).length]
 	var rest := ends[i] - impacts[i]
-	_play(clips[i], rest / maxf(_stun_left, 0.05), 0.0)
+	var speed := rest / maxf(_stun_left, 0.05)
+	if (target as Wizard).sword_swing() < 0 if target is Wizard else false:
+		speed = 1.0  # the dash attack's: at its own speed, cut where the hitstun ends (the user's call)
+	_play(clips[i], speed, 0.0)
 	_anim.seek(impacts[i], true)  # the struck pose, shown at once
 
 
