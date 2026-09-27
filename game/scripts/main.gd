@@ -164,6 +164,7 @@ func _update_hint() -> void:
 func _spawn_zombie() -> void:
 	if _zombie == null:
 		_zombie = Zombie.new()
+		_zombie.target = _wizard
 		_world.add_child(_zombie)
 	_zombie.place(_wizard.position, _camera.aim_point)
 
