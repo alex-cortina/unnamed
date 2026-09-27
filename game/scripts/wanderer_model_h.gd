@@ -101,6 +101,23 @@ const HEAVY_3_HOLD := 0.0
 const HEAVY_3_STRIKE := Vector2(1.72, 1.92)
 const HEAVY_3_PEAK := 1.817
 const HEAVY_3_STARTUP := 0.4  # (its own is 0.18: slowed, the finisher's wind-up is heavy)
+## The dash attack (a click during a dodge): Mixamo's "Upward Thrust" on this character: a big step into a lunge,
+## thrusting up and forward (heavy.py "slash_dash", from its step to full reach, then a gather into the idle; its
+## raised guard hand calmed as swing 1's). It plays along the dodge, which carries him the rest of its way.
+## Seconds into its clip: move input cuts it short from DASH_FREE; the trail glows over DASH_STRIKE; full reach at
+## DASH_PEAK, at DASH_SPEED times its own pace: 0.3 s after the click (the wind-up, WandererSkinned.WINDUP_*, coils
+## first).
+const DASH_FREE := 0.6
+const DASH_STRIKE := Vector2(0.28, 0.44)  # (up to full reach: not over the hold)
+const DASH_PEAK := 0.45
+const DASH_STARTUP := 0.0
+const DASH_SPEED := 1.5
+## ... held at full reach DASH_HOLD s, then back to standing at DASH_RECOVER times its clip's pace (slower).
+const DASH_HOLD := 0.1
+const DASH_RECOVER := 0.55
+## ... and its lunge: DASH_LUNGE m further forward (on top of the dodge and its own step), eased over DASH_LUNGE_T.
+const DASH_LUNGE := 0.6
+const DASH_LUNGE_T := Vector2(0.05, 0.45)
 ## The sword's lean in the fist during it (see SWORD_LEAN, SWORD_OUT): turned toward the palm,
 ## so the blade sweeps level (not tipped down into the floor) through its horizontal strike.
 const HEAVY_GRIP_LEAN := 25.0
@@ -130,6 +147,7 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.add_heavy(sword_grip(HEAVY_GRIP_LEAN, HEAVY_GRIP_OUT))
 	body.add_heavy_swing(HEAVY_2_START, HEAVY_2_FREE, HEAVY_2_CHAIN, HEAVY_2_FREEZE, HEAVY_2_HOLD, HEAVY_2_STRIKE, HEAVY_2_PEAK, HEAVY_2_STARTUP)
 	body.add_heavy_swing(HEAVY_3_START, HEAVY_3_FREE, HEAVY_3_CHAIN, HEAVY_3_FREEZE, HEAVY_3_HOLD, HEAVY_3_STRIKE, HEAVY_3_PEAK, HEAVY_3_STARTUP)
+	body.add_dash_swing(DASH_FREE, DASH_STRIKE, DASH_PEAK, DASH_STARTUP, DASH_LUNGE, DASH_LUNGE_T, DASH_SPEED, DASH_HOLD, DASH_RECOVER)
 	facing.add_child(body)
 	var rig := WandererModel.Rig.new()
 	rig.skinned = body

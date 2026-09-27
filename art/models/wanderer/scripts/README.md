@@ -25,8 +25,14 @@ The sprint lands toe-out; the game turns the feet forward live while he runs (`T
     - `heavy.py -- ../wanderer-mixamo.blend --src sword-heavy-combo.glb --name slash_heavy_3 --to 62 --gather 62 --low-after 51 --low2 0.09 --export ../wanderer-mixamo.glb`
     The game's timings (`HEAVY_2_*`, `HEAVY_3_*` in `game/scripts/wanderer_model_h.gd`) follow these: swing 2 starts at key 17 (0.533 s, swing 1's gather), swing 3 at key 50 (1.633 s).
 
+    Swing 1 is built with `--gather 23` (its held stance, the game's `HEAVY_FREEZE`, is key 23: 0.733 s): `heavy.py -- ../wanderer-mixamo.blend --gather 23`.
+
+11. `heavy.py` again, for the dash attack (a click during a dodge): from `../mixamo/wanderer-upward-thrust.fbx` (Mixamo "Upward Thrust", on this character, 60 fps). A source ending in `.fbx` is read from `../mixamo/` (bones `mixamorig:Hips` etc., the armature turned and in centimetres: its rest is taken in world space; Mixamo's unevenly spaced keys are read as every whole frame). `--sub 1` (it is already 60 fps). The game straightens its thrust (the arm straight out, the blade level at the target), coils it first, holds it at full reach, and puts the left arm out behind him (`wanderer_skinned.gd` `_dash_windup`; timings `DASH_*` in `wanderer_model_h.gd`).
+    - `heavy.py -- ../wanderer-mixamo.blend --src wanderer-upward-thrust.fbx --name slash_dash --sub 1 --from 21 --to 56 --gather 52 --export ../wanderer-mixamo.glb`
+    `--travel` (scales the ground a clip covers) and `--low` (the ground test's height) are there for other clips.
+
 Copy the glb to `../wanderer-mixamo.glb` and to `game/assets/characters/wanderer_mixamo/wanderer_mixamo.glb`. Then import it in Godot.
 
-To remake only the clips from the current blend, run `sprint.py`, then `mstop.py`, then `slash.py`, then `heavy.py`, then the two `heavy.py` runs of step 10 (the last with `--export OUT.glb`). Skip `capearm.py`, because the blend already has those weights. The texture fix (`capecolor.py`) is saved in the blend, so it carries over.
+To remake only the clips from the current blend, run `sprint.py`, then `mstop.py`, then `slash.py`, then `heavy.py --gather 23`, then the two `heavy.py` runs of step 10, then the one of step 11 (the last with `--export OUT.glb`). Skip `capearm.py`, because the blend already has those weights. The texture fix (`capecolor.py`) is saved in the blend, so it carries over.
 
 `poke.py -- running` is a check. It counts, per frame, the arm vertices that show on top of the back cloth when seen from behind.

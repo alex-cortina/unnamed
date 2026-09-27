@@ -16,6 +16,7 @@ const MOVE_RESPONSE := 12.0    # accel / decel smoothing rate
 const DASH_TIME := 0.2
 const DASH_SPEED := 19.0
 const DASH_COOLDOWN := 0.65
+const DASH_CARRY_OUT := 0.1  # s: after a dash attack's dodge, its speed eases into the stab's own steps
 const SWING_TIME := 0.42
 const GHOST_LIFE := 0.32
 
@@ -97,6 +98,8 @@ var _dash_requested := false
 var _dash_t := 0.0
 var _dash_cooldown := 0.0
 var _dash_dir := Vector3.ZERO
+var _dash_carry := Vector3.ZERO  # the dodge's last velocity, under a dash attack (eased off: DASH_CARRY_OUT)
+var _dash_carry_t := 99.0
 var _ghost_timer := 0.0
 
 var _trail: MeshInstance3D
@@ -244,7 +247,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_squash = 0.3
 		if _skinned != null:
 			_skinned.cancel_stop()
-			_skinned.dodge()  # (the combo keeps its place: a click after it goes on with it)
+			_skinned.dodge()  # (the combo starts over; a click during it gives the dash attack)
 	_dash_requested = false
 	if _skinned != null:
 		_skinned.dodging = _dash_t > 0.0
@@ -258,10 +261,21 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		if _ghost_timer <= 0.0:
 			_spawn_ghost()
 			_ghost_timer = 0.035
+		var dash_attack := _skinned != null and _skinned.dash_attack_active()
+		if dash_attack:
+			# a click in the dodge: the stab plays, along the dodge, while the dodge carries him the rest of its way
+			_skinned.heavy_tick(dt, atan2(_dash_dir.x, _dash_dir.z), vel, false)
+			vel += _skinned.heavy_lunge_velocity  # (its lunge, on top of the dodge)
 		if _dash_t <= 0.0:
+			if dash_attack:
+				_dash_carry = vel  # (eased off into the stab's own steps: DASH_CARRY_OUT)
+				_dash_carry_t = 0.0
 			vel = _dash_dir * max_speed
 	elif _skinned != null and _skinned.heavy_tick(dt, aim_yaw, vel, has_input):
 		vel = _skinned.heavy_velocity  # the heavy swing's lunge: its clip's own steps (move keys wait)
+		if _dash_carry_t < DASH_CARRY_OUT:  # (the dash attack's dodge easing off)
+			vel = _dash_carry.lerp(vel, smoothstep(0.0, DASH_CARRY_OUT, _dash_carry_t))
+			_dash_carry_t += dt
 	elif _skinned != null and _skinned.stop_tick(dt, self, has_input):
 		vel = _skinned.stop_velocity  # the run-to-stop clip's own steps set the pace
 	else:

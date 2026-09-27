@@ -63,13 +63,14 @@ def opt(name, default):
 
 export = args[args.index('--export') + 1] if '--export' in args else None
 dry = '--dry' in args
-SRC_NAME = args[args.index('--src') + 1] if '--src' in args else "sword-heavy-a.glb"  # in ../actionforge
-GLB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "actionforge", SRC_NAME)
+SRC_NAME = args[args.index('--src') + 1] if '--src' in args else "sword-heavy-a.glb"  # in ../actionforge (an .fbx: ../mixamo)
+IS_FBX = SRC_NAME.lower().endswith('.fbx')  # (a Mixamo clip on this very character: bones "mixamorig:Hips" etc.)
+GLB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mixamo" if IS_FBX else "actionforge", SRC_NAME)
 NAME = args[args.index('--name') + 1] if '--name' in args else 'slash_heavy'
 FROM = int(opt('--from', 1)) - 1  # the source key (1-based) where the clip starts: past 1 it starts mid-source (a
 IDLE_START = FROM == 0            # swing of a combo, going on from the one before), in the source's pose, not the idle's
 P = 'mixamorig:'
-SP = 'mixamorig'
+SP = 'mixamorig:' if IS_FBX else 'mixamorig'
 FPS = 24
 
 sc = bpy.context.scene
@@ -97,22 +98,30 @@ arm.animation_data.action = None
 
 # ---- bring in the glb
 before = {k: set(getattr(bpy.data, k)) for k in ('objects', 'meshes', 'armatures', 'actions', 'materials', 'images', 'textures', 'collections')}
-bpy.ops.import_scene.gltf(filepath=GLB)
+fps_before = sc.render.fps
+if IS_FBX:
+    bpy.ops.import_scene.fbx(filepath=GLB)
+else:
+    bpy.ops.import_scene.gltf(filepath=GLB)
+SRC_SCENE_FPS = sc.render.fps  # (the FBX import sets the scene's rate to the clip's: its keys are frames at that rate)
+sc.render.fps = fps_before
 src = [o for o in bpy.data.objects if o.type == 'ARMATURE' and o not in before['objects']][0]
 sact = src.animation_data.action
 sb = src.data.bones
-SREST = {b.name: b.matrix_local.copy() for b in sb}
+SREST = {b.name: src.matrix_world @ b.matrix_local for b in sb}  # (world: a Mixamo FBX armature is turned and in cm)
 cb = anim_utils.action_get_channelbag_for_slot(sact, sact.slots[0])
 KEYS = sorted({round(k.co.x, 4) for fc in cb.fcurves for k in fc.keyframe_points})
-SRC_STEP = KEYS[1] - KEYS[0]  # frames at 24 fps between source keys
-SRC_FPS = FPS / SRC_STEP
+if IS_FBX:  # (Mixamo's keys can come unevenly spaced: take every whole frame of its rate instead)
+    KEYS = [float(f) for f in range(int(round(KEYS[0])), int(round(KEYS[-1])) + 1)]
+SRC_STEP = KEYS[1] - KEYS[0]  # frames (at the source's scene rate) between source keys
+SRC_FPS = SRC_SCENE_FPS / SRC_STEP
 SUB = int(opt('--sub', 2))  # samples per source key: the game interpolates linearly between keys, so the feet
 RATE = SRC_FPS * SUB        # are placed (IK, floor) on every 60 fps sample, not only on the source's 30 fps keys
 KEY_RATE = RATE / FPS
 TO = min(len(KEYS), int(opt('--to', len(KEYS)))) - 1  # ... and ends (the next swing's wind-up comes after it)
 FRAMES = [KEYS[FROM] + j * SRC_STEP / SUB for j in range((TO - FROM) * SUB + 1)]
 print("SOURCE %s: %d keys, %.1f fps, %.3f s; sampled at %d fps -> stored %.2fx slower (KEY_RATE)" % (
-    sact.name, len(KEYS), SRC_FPS, (KEYS[-1] - KEYS[0]) / FPS, RATE, KEY_RATE))
+    sact.name, len(KEYS), SRC_FPS, (KEYS[-1] - KEYS[0]) / SRC_SCENE_FPS, RATE, KEY_RATE))
 
 
 def sname(n):
@@ -145,7 +154,7 @@ for n in mapped:
     if c is None or P + c not in HB or SP + c not in sb:
         continue
     dh = (HB[P + c].head_local - HB[n].head_local).normalized()
-    ds = (sb[SP + c].head_local - sb[sname(n)].head_local).normalized()
+    ds = (SREST[SP + c].translation - SREST[sname(n)].translation).normalized()
     ALIGN[n] = dh.rotation_difference(ds).to_matrix()
 for n, like in SAME_AS.items():
     ALIGN[P + n] = ALIGN[P + like]
@@ -154,9 +163,9 @@ for n in mapped:
 worst = max(math.degrees(Matrix.to_quaternion(a).angle) for a in ALIGN.values() if a is not None)
 print("REST: the rest poses differ by up to %.1f deg (a bone's direction)" % worst)
 
-KH = HB[P + 'Hips'].head_local.z / sb[SP + 'Hips'].head_local.z
+KH = HB[P + 'Hips'].head_local.z / SREST[SP + 'Hips'].translation.z
 print("KH (hip height ratio) %.4f" % KH)
-ANKLE_UP = {s: HB[P + s + 'Foot'].head_local.z - sb[SP + s + 'Foot'].head_local.z * KH for s in ('Left', 'Right')}
+ANKLE_UP = {s: HB[P + s + 'Foot'].head_local.z - SREST[SP + s + 'Foot'].translation.z * KH for s in ('Left', 'Right')}
 
 
 # ---- sample the source: per key, each bone's armature-space turn from its rest, and the joints' places

@@ -116,6 +116,26 @@ const CARRY_ARM_KEEP := 0.3
 ## ... held straight (the elbow as at rest), reaching this far back from hanging, and this far out to his side.
 const CARRY_REACH_BACK := deg_to_rad(45.0)
 const CARRY_REACH_OUT := deg_to_rad(28.0)
+## The dash attack's wind-up (a coil before its thrust): the sword arm pulls back (the upper arm down, back and a
+## little out; the forearm forward, the hand by the ribs), the blade level at the target; over WINDUP_IN s from the
+## click, held, then let go over WINDUP_OUT (seconds after the click) as the thrust speeds up.
+const WINDUP_UPPER := Vector3(0.3, 0.7, 0.85)  # out, down, back
+const WINDUP_FORE := Vector3(0.05, -0.1, -0.95)  # out, down (up: negative), back (forward: negative)
+const WINDUP_IN := 0.06
+const WINDUP_OUT := Vector2(0.14, 0.22)
+const WINDUP_WRIST_MAX := deg_to_rad(90.0)
+## ... then its thrust, straight at the target: the arm reaching out ahead of him (a little down to the forearm,
+## level from there), the blade level along the lunge; from THRUST_IN.x to .y s after the click it takes the arm
+## over from the wind-up, holds (through the swing's held stance, heavy_freeze / heavy_hold), then lets go over
+## THRUST_OUT (seconds into its clip, after the hold) as the clip's recovery brings the arm back down.
+const THRUST_UPPER := Vector3(0.1, 0.2, -1.0)  # out, down, back (forward: negative)
+const THRUST_FORE := Vector3(0.0, 0.05, -1.0)
+const THRUST_IN := Vector2(0.1, 0.2)
+const THRUST_OUT := Vector2(0.46, 0.86)
+## ... the left arm with it: straight out behind him (a fencer's counterweight), out, down, back.
+const THRUST_LEFT := Vector3(0.3, 0.45, 0.85)
+const CARRY_MOVING := Vector2(0.15, 0.5)  # locomotion's move over which the carry pose comes in (none standing)
+const ARM_FREE := 0.3  # s: after the sword has vanished, the arm comes back from holding it (the fist opens)
 const GRIP_BLEND := 0.1  # s: the sword goes over between the swing's grip and the carry (either way) at least this long
 const BLADE_BASE := -0.19  # the sword's local y (WandererModel.build_sword) where the trail starts (below the guard) ...
 const BLADE_TIP := -0.97   # ... and ends
@@ -127,7 +147,8 @@ const HEAVY_IN_MOVING := 0.14   # ... or this long when he was moving (from the 
 const HEAVY_MOVING := 1.0       # m/s: faster than this at the click, he was moving
 const HEAVY_CHAIN_IN := 0.08    # s: a heavy swing going on from the one before blends in from that one's pose
 const HEAVY_NEXT := "slash_heavy_%d"  # the combo's next heavy swings: slash_heavy_2, slash_heavy_3, ...
-const COMBO_KEEP := 1.0         # s after a dodge ends (or moving cut a swing short): a click still goes on with the combo
+const DASH_CLIP := &"slash_dash"  # the dash attack (a click during a dodge or just after): see add_dash_swing
+const COMBO_KEEP := 1.0         # s after moving cut a swing short: a click still goes on with the combo
 const HEAVY_OUT := 0.12         # s of the clip's end: it eases into the idle clip there
 const HEAVY_CANCEL_RATE := 14.0 # cut short (move input after heavy_free, a dash): back to locomotion (about 0.15 s)
 const HEAVY_AIM_RATE := 30.0    # the facing settles onto the locked lunge direction
@@ -328,6 +349,10 @@ var heavy_chain := 0.0
 var heavy_strike := Vector2.ZERO
 ## Set by heavy_tick while the clip moves him: his velocity this frame.
 var heavy_velocity := Vector3.ZERO
+## ... of which its forward push (a swing's lunge, see add_dash_swing), alone: added on top of a dodge's own speed.
+var heavy_lunge_velocity := Vector3.ZERO
+var _heavy_lunge := 0.0
+var _heavy_lunge_t := Vector2.ZERO
 ## The world yaw he lunges and faces along (the aim at the click), while heavy_holds_aim().
 var heavy_yaw := 0.0
 ## One of the combo's heavy swings (whole body): its clip, and its timings (the heavy_* vars while it plays).
@@ -341,10 +366,16 @@ class HeavySwing:
 	var strike := Vector2.ZERO
 	var peak := 0.0
 	var startup := 0.0
+	var speed := 1.0              # how fast its clip plays (against its own pace) ...
+	var recover := 0.0            # ... and after its held stance (0: as fast)
+	var lunge := 0.0              # m it pushes him forward (on top of its clip's own steps) ...
+	var lunge_t := Vector2.ZERO   # ... eased over these seconds into its clip
 
 
 var _heavy_swings: Array[HeavySwing] = []  # add_heavy, then add_heavy_swing: the combo's first swings
 var _heavy_next: Array[Clip] = []  # the slash_heavy_2, ... clips, for add_heavy_swing
+var _dash_clip: Clip              # the dash attack's clip (DASH_CLIP), for add_dash_swing
+var _dash_i := -1                 # the dash attack's place in _heavy_swings (after the combo's), or -1: none
 var _heavy_chained := false  # it went on from the heavy swing before: blending in from that one's pose
 var _heavy_goes_on := false  # the pending swing goes on with the combo (else it starts it over)
 ## Set by wizard.gd while he dodges (the combo's windows wait).
@@ -379,6 +410,8 @@ var heavy_start := 0.0
 ## (from heavy_chain up to heavy_freeze: the same pose). Later (in its gather) the combo starts over. 0: no next.
 var heavy_freeze := 0.0
 var heavy_hold := 0.0
+## ... and how fast it plays after that (0: heavy_speed).
+var heavy_recover_speed := 0.0
 var _heavy_held := 0.0  # s it has held still
 ## Seconds into it (at its own pace) at which its front (left) foot lands, before the strike: clicked
 ## mid-sprint, the whole body goes over to it there (a model sets it; 0: always as from standing).
@@ -420,6 +453,8 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 		_slashes.append(Clip.new(player.get_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))), _skeleton))
 	if player.has_animation(HEAVY_CLIP):
 		_heavy = Clip.new(player.get_animation(HEAVY_CLIP), _skeleton)
+		if player.has_animation(DASH_CLIP):
+			_dash_clip = Clip.new(player.get_animation(DASH_CLIP), _skeleton)
 		while player.has_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))):
 			_heavy_next.append(Clip.new(player.get_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))), _skeleton))
 	player.queue_free()  # the clips are sampled by hand (see animate)
@@ -541,6 +576,8 @@ func animate(dt: float, w: Wizard) -> void:
 		_compute_globals()
 	if _carry_wrist():
 		_compute_globals()
+	if _dash_windup():  # (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
+		_compute_globals()
 	for i in _n:
 		_skeleton.set_bone_pose_position(i, _pos[i])
 		_skeleton.set_bone_pose_rotation(i, _rot[i])
@@ -638,7 +675,7 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	var held := false  # blending in from the held pose
 	var mix := 0.0     # ... by this much (else from locomotion's, by _heavy_w)
 	if _heavy_on:
-		var fade := clampf((_heavy.length - _heavy_t) / (HEAVY_OUT * heavy_key_rate * heavy_speed), 0.0, 1.0)
+		var fade := clampf((_heavy.length - _heavy_t) / (HEAVY_OUT * heavy_key_rate * _heavy_pace()), 0.0, 1.0)
 		var take := smoothstep(0.0, _heavy_in_len, _heavy_in)
 		held = not _heavy_run and take < 1.0
 		_heavy_u = 0.0
@@ -694,10 +731,9 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	for i in _n:
 		_pos[i] = _pos[i].lerp(_pos_c[i], mw)
 		_rot[i] = _rot[i].slerp(_rot_c[i], mw)
-	if _heavy_on:
-		for i in _n:
-			_heavy_out_pos[i] = _pos[i]
-			_heavy_out_rot[i] = _rot[i]
+	for i in _n:  # (the pose shown, the heavy swing in it: what the next one blends in from)
+		_heavy_out_pos[i] = _pos[i]
+		_heavy_out_rot[i] = _rot[i]
 	if _heavy_w < 0.999:
 		# half way between its low lunge and straighter legs, the blend can sink the feet into the
 		# floor: lift the hips so the lowest toe stays at its standing height. From the run, the hips drop
@@ -875,10 +911,15 @@ func _turn_spine(cp: PackedFloat32Array) -> void:
 
 
 ## The upper body's turn from its rest pose to now (clip, legs and twist included).
+## How much of the carry pose shows: all while he moves, none standing (the arm hangs at his side as the sword goes).
+func _carry_moving() -> float:
+	return smoothstep(CARRY_MOVING.x, CARRY_MOVING.y, _move)
+
+
 ## Carried (the sword out, no swing and no cast has the arm): the sword arm swings less (CARRY_ARM_KEEP of
 ## locomotion's), nearer the idle's hanging arm. True if it moved.
 func _carry_arm() -> bool:
-	var w := _armed * _carry_w * (1.0 - _arm_w) * (1.0 - CARRY_ARM_KEEP)
+	var w := _armed * _carry_w * (1.0 - _arm_w) * _carry_moving() * (1.0 - CARRY_ARM_KEEP)
 	if _sword == null or _idle == null or w <= 0.001:
 		return false
 	if _idle_arm.is_empty():
@@ -894,9 +935,67 @@ func _carry_arm() -> bool:
 	return true
 
 
+## The dash attack's arm (see WINDUP_UPPER, THRUST_UPPER): coiled back, then thrust straight out at the target, the
+## blade level along the lunge. True if it moved.
+func _dash_windup() -> bool:
+	if not (_heavy_on and _dash_i >= 0 and _slash_i == _dash_i):
+		return false
+	var tau := _heavy_in
+	var clip_t := _heavy_t / heavy_key_rate
+	var release := 1.0 - smoothstep(THRUST_OUT.x, THRUST_OUT.y, clip_t)
+	var coil := smoothstep(0.0, WINDUP_IN, tau) * (1.0 - smoothstep(WINDUP_OUT.x, WINDUP_OUT.y, tau))
+	var thrust := smoothstep(THRUST_IN.x, THRUST_IN.y, tau) * release
+	var w := maxf(coil, thrust)
+	if w <= 0.001:
+		return false
+	var share := thrust / maxf(coil + thrust, 1e-6)  # (how much of the pose is the thrust's, against the coil's)
+	var fwd := _fwd  # (the stab's way: the body faces it; the fighting stance turns his chest aside)
+	var out := fwd.cross(_up).normalized()
+	var arm := _right[1]
+	var fore := _right[2]
+	var up_t := (out * WINDUP_UPPER.x - _up * WINDUP_UPPER.y - fwd * WINDUP_UPPER.z).normalized().slerp(
+		(out * THRUST_UPPER.x - _up * THRUST_UPPER.y - fwd * THRUST_UPPER.z).normalized(), share)
+	var fore_t := (out * WINDUP_FORE.x - _up * WINDUP_FORE.y - fwd * WINDUP_FORE.z).normalized().slerp(
+		(out * THRUST_FORE.x - _up * THRUST_FORE.y - fwd * THRUST_FORE.z).normalized(), share)
+	var targets: Array[Vector3] = [up_t, fore_t]
+	var bones: Array[int] = [arm, fore]
+	var ends: Array[int] = [fore, _hand_bone]
+	for k in 2:
+		var b := bones[k]
+		var cur := (_global[ends[k]].origin - _global[b].origin).normalized()
+		var q := Quaternion.IDENTITY.slerp(Quaternion(cur, targets[k]), w)
+		var parent_g := _global[_skeleton.get_bone_parent(b)].basis.orthonormalized()
+		_rot[b] = (parent_g.inverse() * (Basis(q) * _global[b].basis.orthonormalized())).get_rotation_quaternion().normalized()
+		_compute_globals()
+	# the blade level at the target
+	var hand_g := _global[_hand_bone].basis.orthonormalized()
+	var blade := (hand_g * _sword.transform.basis.orthonormalized() * Vector3.DOWN).normalized()
+	var qb := Quaternion(blade, fwd)
+	if qb.get_angle() > WINDUP_WRIST_MAX:
+		qb = Quaternion(qb.get_axis().normalized(), WINDUP_WRIST_MAX)
+	var wb := smoothstep(0.0, 0.05, tau) * release  # (at the target at once)
+	qb = Quaternion.IDENTITY.slerp(qb, maxf(w, wb))
+	var hand_parent := _global[_skeleton.get_bone_parent(_hand_bone)].basis.orthonormalized()
+	_rot[_hand_bone] = (hand_parent.inverse() * (Basis(qb) * hand_g)).get_rotation_quaternion().normalized()
+	_compute_globals()
+	# the left arm straight out behind him (not over a fire cast, which has that arm)
+	var wl := thrust * (1.0 - _arm_w)
+	if wl > 0.001:
+		var back := (-out * THRUST_LEFT.x - _up * THRUST_LEFT.y - fwd * THRUST_LEFT.z).normalized()
+		_rot[_left[2]] = _rot[_left[2]].slerp(_rest_rot[_left[2]], wl).normalized()  # (the elbow straight ...
+		_rot[_left[3]] = _rot[_left[3]].slerp(_rest_rot[_left[3]], wl).normalized()  # ... and the wrist: the hand in line)
+		_compute_globals()
+		var la := _left[1]
+		var cur := (_global[_left[2]].origin - _global[la].origin).normalized()
+		var q := Quaternion.IDENTITY.slerp(Quaternion(cur, back), wl)
+		var parent_g := _global[_skeleton.get_bone_parent(la)].basis.orthonormalized()
+		_rot[la] = (parent_g.inverse() * (Basis(q) * _global[la].basis.orthonormalized())).get_rotation_quaternion().normalized()
+	return true
+
+
 ## Carried: the sword arm straight (the elbow as at rest) and reaching back from hanging (CARRY_REACH_BACK, _OUT).
 func _carry_reach() -> void:
-	var w := _armed * _carry_w * (1.0 - _arm_w)
+	var w := _armed * _carry_w * (1.0 - _arm_w) * _carry_moving()
 	if w <= 0.001:
 		return
 	var arm := _right[1]
@@ -916,7 +1015,7 @@ func _carry_reach() -> void:
 ## Carried: the blade hangs low and loose (see CARRY_STAND): the wrist bends toward it, then the sword pivots in
 ## the fist the rest of the way and turns its edge down and back. True if the hand bent.
 func _carry_wrist() -> bool:
-	var w := _armed * _carry_w * (1.0 - _arm_w)
+	var w := _armed * _carry_w * (1.0 - _arm_w) * _carry_moving()
 	if _sword == null or w <= 0.001:
 		return false
 	var hand_t := _global[_hand_bone]
@@ -1072,6 +1171,7 @@ func add_heavy(grip: Transform3D) -> void:
 	first.strike = heavy_strike
 	first.peak = heavy_peak
 	first.startup = heavy_startup
+	first.speed = heavy_speed
 	_heavy_swings = [first]
 
 
@@ -1094,7 +1194,42 @@ func add_heavy_swing(start: float, free: float, chain: float, freeze: float, hol
 	swing.strike = strike
 	swing.peak = peak
 	swing.startup = startup
+	swing.speed = _heavy_swings[0].speed
 	_heavy_swings.append(swing)
+
+
+## Adds the dash attack (the DASH_CLIP clip, on the whole body, like the heavy swings): a click during a dodge gives
+## it instead of the combo; it plays along the dodge, which carries him the rest of its way (wizard.gd,
+## dash_attack_active). After it the combo starts over. Timings as add_heavy_swing's, in seconds into
+## its clip; `startup` real seconds from the click to its hit (`peak`, or 0: at its pace); `speed` its pace against
+## its clip's own; `lunge` m it pushes him forward over `lunge_t` (seconds into its clip); held at full reach `hold`
+## s, then recovering at `recover` times its clip's pace. After the combo's swings.
+func add_dash_swing(free: float, strike: Vector2, peak: float, startup: float, lunge: float, lunge_t: Vector2, speed: float,
+		hold: float, recover: float) -> void:
+	if _dash_clip == null or not _heavy_first:
+		push_error("%s: no %s clip (or no add_heavy before)" % [_body.scene_file_path, DASH_CLIP])
+		return
+	var swing := HeavySwing.new()
+	swing.clip = _dash_clip
+	swing.free = free
+	swing.chain = _dash_clip.length / heavy_key_rate  # (nothing goes on from it)
+	swing.strike = strike
+	swing.peak = peak
+	swing.startup = startup
+	swing.lunge = lunge
+	swing.lunge_t = lunge_t
+	swing.speed = speed
+	if hold > 0.0:
+		swing.freeze = peak  # (held at full reach for `hold` s, then its recovery at `recover` times its clip's pace)
+	swing.hold = hold
+	swing.recover = recover
+	_dash_i = _heavy_swings.size()
+	_heavy_swings.append(swing)
+
+
+## True while a dash attack waits to start or plays (wizard.gd plays it along the dodge, which carries him on).
+func dash_attack_active() -> bool:
+	return _dash_i >= 0 and _slash_i == _dash_i and (_heavy_pending or _heavy_on)
 
 
 ## Makes swing `i` of the combo the playing heavy swing (its clip and timings in the heavy_* vars).
@@ -1109,6 +1244,10 @@ func _use_heavy(i: int) -> void:
 	heavy_strike = swing.strike
 	heavy_peak = swing.peak
 	heavy_startup = swing.startup
+	heavy_speed = swing.speed
+	heavy_recover_speed = swing.recover
+	_heavy_lunge = swing.lunge
+	_heavy_lunge_t = swing.lunge_t
 
 
 ## A click: starts a swing, or queues the next one. While a swing plays, a click from
@@ -1119,7 +1258,7 @@ func _use_heavy(i: int) -> void:
 ## With heavy swings (add_heavy, add_heavy_swing), each ends for the combo at its heavy_chain (its
 ## held stance and gather go on in the whole body, under the next swing if one comes). A click until its
 ## heavy_freeze and its hold (its stance held still) still goes on to the next swing; later, the combo starts
-## over. Cut short (a dodge, or moving), it keeps its place a while (_keep_combo).
+## over. Cut short by moving, it keeps its place a while (_keep_combo); by a dodge, it starts over.
 ## A queued next swing is not cut short by moving.
 func request_slash() -> void:
 	if _sword == null:
@@ -1127,6 +1266,15 @@ func request_slash() -> void:
 	if _sword_state == 0 or _sword_state == 3:
 		_sword_state = 1  # draw it: it appears with this click's swing
 		_sword_t = 0.0
+	if _dash_i >= 0 and dodging and not (_slash_on and _slash_i == _dash_i):
+		_slash_i = _dash_i  # (dodging: the dash attack, not the combo)
+		_slash_t = 0.0
+		_slash_on = true
+		_slash_queued = false
+		_heavy_pending = true
+		_heavy_goes_on = false
+		_kept = -1
+		return
 	if _slash_on:
 		var at := _heavy_t / heavy_key_rate - heavy_start if _slash_heavy() else _slash_t
 		var length := heavy_chain - heavy_start if _slash_heavy() else _slashes[_slash_i].length
@@ -1210,7 +1358,7 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		# going on from the heavy swing before (still playing): blend in from its pose, quickly. Starting the combo
 		# over while one still plays (in its gather): from its pose too, as from moving
 		_heavy_chained = _heavy_goes_on and _heavy_on and _heavy_w > 0.5
-		var over_heavy := _heavy_on and _heavy_w > 0.001
+		var over_heavy := _heavy_w > 0.001  # (playing, or still fading out after a cut)
 		if over_heavy:
 			for i in _n:
 				_from_pos[i] = _heavy_out_pos[i]
@@ -1243,6 +1391,8 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		cancel_stop()
 		if _idle != null:  # the clip ends in the idle's first frame: the idle clip gets there just then
 			var left := (_heavy.length / heavy_key_rate - heavy_start) / heavy_speed + heavy_hold
+			if heavy_recover_speed > 0.0 and heavy_freeze > 0.0:
+				left = (heavy_freeze - heavy_start) / heavy_speed + heavy_hold + (_heavy.length / heavy_key_rate - heavy_freeze) / heavy_recover_speed
 			if _heavy_warped():
 				left = heavy_startup + (_heavy.length / heavy_key_rate - heavy_peak) / heavy_speed + heavy_hold
 			if _heavy_run:
@@ -1252,10 +1402,10 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		return false
 	_had_input = has_input  # (keeps stop_tick's key release fresh)
 	if has_input and _heavy_t >= heavy_free * heavy_key_rate and not _slash_queued:  # (a queued next swing wins)
-		_keep_combo()  # (moving cuts it short, but the combo keeps its place, as for a dodge)
+		_keep_combo()  # (moving cuts it short, but the combo keeps its place)
 		cancel_heavy()
 		return false
-	var t := minf(_heavy_t + dt * heavy_key_rate * heavy_speed, _heavy.length)
+	var t := minf(_heavy_t + dt * heavy_key_rate * _heavy_pace(), _heavy.length)
 	if _heavy_warped():
 		t = minf(_warped_clip_time(_heavy_in + dt) * heavy_key_rate, _heavy.length)
 	if _heavy_run:
@@ -1267,6 +1417,8 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 			_heavy_held += dt
 		t = fz
 	var step := _heavy.travel(t) - _heavy.travel(_heavy_t)
+	var lunge_step := _heavy_lunge * (smoothstep(_heavy_lunge_t.x * heavy_key_rate, _heavy_lunge_t.y * heavy_key_rate, t)
+		- smoothstep(_heavy_lunge_t.x * heavy_key_rate, _heavy_lunge_t.y * heavy_key_rate, _heavy_t)) if _heavy_lunge > 0.0 else 0.0
 	_heavy_t = t
 	_heavy_in += dt
 	var clip_vel := Basis(Vector3.UP, heavy_yaw) * (step / dt) if dt > 0.0 else Vector3.ZERO
@@ -1274,9 +1426,18 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		heavy_velocity = _run_velocity(dt, clip_vel)
 	else:
 		heavy_velocity = _heavy_entry.lerp(clip_vel, smoothstep(0.0, _heavy_in_len, _heavy_in))
+	heavy_lunge_velocity = Basis(Vector3.UP, heavy_yaw) * Vector3(0.0, 0.0, lunge_step / dt) if dt > 0.0 else Vector3.ZERO
+	heavy_velocity += heavy_lunge_velocity
 	if _heavy_t >= _heavy.length:
 		_heavy_on = false
 	return true
+
+
+## How fast the heavy swing's clip plays now: heavy_speed, or after its held stance heavy_recover_speed (if set).
+func _heavy_pace() -> float:
+	if heavy_recover_speed > 0.0 and heavy_freeze > 0.0 and _heavy_t >= heavy_freeze * heavy_key_rate:
+		return heavy_recover_speed
+	return heavy_speed
 
 
 ## True while its wind-up is timed to heavy_startup (not the wind-up on the run, which keeps its own timing).
@@ -1368,18 +1529,30 @@ func debug_state() -> String:
 		_stop, _stop_w]
 
 
-## A dodge (wizard.gd): ends the heavy swing early, but the combo keeps its place (see _keep_combo; a
-## click during the dodge fires as it ends).
+## A dodge (wizard.gd): ends the heavy swing early; the combo starts over after it (a click during the dodge gives
+## the dash attack: add_dash_swing, and so does a swing clicked for but not started yet).
 func dodge() -> void:
-	var pending := _heavy_pending  # (a swing clicked for but not started yet: it fires as the dodge ends)
-	if not pending:
-		_keep_combo()
+	var pending := _heavy_pending
 	cancel_heavy()
+	if pending and _dash_i >= 0:
+		# a swing clicked for but not started yet (the same moment as the dodge): it becomes the dash attack
+		_slash_i = _dash_i
+		_slash_t = 0.0
+		_slash_on = true
+		_slash_queued = false
+		_heavy_pending = true
+		_heavy_goes_on = false
+		return
 	_heavy_pending = pending
+	if not pending:
+		_slash_i = -1  # (the combo starts over)
+		_slash_on = false
+		_slash_queued = false
+		_slash_since = 99.0
 
 
-## The swing about to be cut short (a dodge, or moving): if it was still playing (up to the end of its held
-## stance) and has a next one, a click up to COMBO_KEEP after (the time a dodge takes not counted) still goes
+## The swing about to be cut short by moving: if it was still playing (up to the end of its held
+## stance) and has a next one, a click up to COMBO_KEEP after still goes
 ## on to that next one, blending in from wherever the body is.
 func _keep_combo() -> void:
 	var playing := _heavy_on and (_slash_on or (heavy_freeze > 0.0 and _heavy_t <= heavy_freeze * heavy_key_rate))
@@ -1419,10 +1592,12 @@ func _tick_sword_state(dt: float) -> void:
 				_sword_t = 0.0
 		2:
 			_still_t = _still_t + dt if _move < SWORD_STILL else 0.0
-			if _slash_on or _heavy_on:
+			# the dash attack's thrust done (its arm coming back) and no move key held: it goes at once, standing
+			var dash_done := _heavy_on and _dash_i >= 0 and _slash_i == _dash_i and not _had_input 				and _heavy_t / heavy_key_rate >= THRUST_OUT.x
+			if (_slash_on or _heavy_on) and not dash_done:
 				_sword_t = 0.0  # the hold counts from the last swing's end
 				_still_t = 0.0
-			elif _sword_t >= SWORD_HOLD or _still_t >= SWORD_STILL_T:  # (standing still, it goes: he carries it only moving)
+			elif _sword_t >= SWORD_HOLD or _still_t >= SWORD_STILL_T or dash_done:  # (standing still, it goes: he carries it only moving)
 				_sword_state = 3
 				_sword_t = 0.0
 		3:
@@ -1432,7 +1607,10 @@ func _tick_sword_state(dt: float) -> void:
 			glow = SWORD_FADE_GLOW * (1.0 - k) * (1.0 - k)
 			if k >= 1.0:
 				_sword_state = 0
-	_armed = move_toward(_armed, 1.0 if _sword_state == 1 or _sword_state == 2 else 0.0, dt / 0.12)
+	# the fist and the carry pose hold while the sword is out and while it vanishes (its glowing afterimage still in
+	# the hand); once it is gone the arm comes back (ARM_FREE)
+	var holding := _sword_state == 1 or _sword_state == 2 or _sword_state == 3
+	_armed = move_toward(_armed, 1.0 if holding else 0.0, dt / (0.12 if holding else ARM_FREE))
 	_sword.scale = Vector3.ONE * grow
 	_sword_glow.transform = _sword.transform.scaled_local(Vector3.ONE * (grow * 1.04))  # a hair bigger: a halo
 	_sword_glow.visible = glow > 0.001
@@ -1462,7 +1640,7 @@ func _tick_slash(dt: float) -> void:
 		if not _heavy_pending and (not _heavy_on or _heavy_t >= heavy_chain * heavy_key_rate):
 			if _slash_queued:
 				_slash_queued = false
-				_slash_i = (_slash_i + 1) % _slashes.size()
+				_slash_i = 0 if _slash_i == _dash_i else (_slash_i + 1) % _slashes.size()
 				_slash_t = 0.0
 				if _slash_heavy():
 					_heavy_pending = true
