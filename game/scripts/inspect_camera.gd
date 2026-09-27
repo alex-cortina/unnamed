@@ -3,7 +3,7 @@ extends RefCounted
 ## Dev tool: a close orbit camera for judging the player model in the running game.
 ## Tab toggles it. Mouse wheel zooms, Q/E orbit, R/F tilt. The game keeps running,
 ## so he can still walk, swing and charge while you look. L swaps the stage between the
-## dungeon and a daylight desert (desert.gd) by reloading the scene; the view survives the swap.
+## prison yard (level 1) and a daylight desert (desert.gd) by reloading the scene; the view survives the swap.
 
 const ZOOM_MIN := 1.2
 const ZOOM_MAX := 12.0
@@ -76,4 +76,4 @@ static func use_desert() -> bool:
 
 
 static func label() -> String:
-	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L desert/dungeon"
+	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L desert/prison yard"

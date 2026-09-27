@@ -2,15 +2,23 @@
 
 Every image prompt has two parts:
 
-- **Style block.** The same words every time, for the whole project. Do not change it unless the whole game's look changes.
+- **Style block.** The same words every time, for the whole project. Do not change it unless the whole game's look changes. There are two: one for characters and props, one for places (environments).
 - **Subject block.** What this image is. It changes each time.
 
 Paste the style block first, then the subject block.
 
-## Style block
+## Style block (characters and props)
 
 ```
-STYLE: 3D low-poly dark fantasy game character, in a clean retro PS1-era style, but smoother than real PS1 hardware. Simple, chunky shapes with clear silhouettes. All detail is hand-painted into crisp, low-resolution pixel textures (like 64x64): stitching, straps, folds, highlights and dark creases are painted on, not modeled. Strong painted shading and strong contrast: pale trim, buckles and cuffs stand out against dark cloth. Muted, cool, desaturated colors, mostly blacks, greys, dark greens and browns, with only small color accents. Tall, slim, heroic proportions. Late-1990s dark fantasy game aesthetic. Smooth edges, no jagged pixels on the outline. No modern high-detail realism.
+STYLE: 3D low-poly dark fantasy game character, in an early-2000s console style. Simple, chunky shapes with clear silhouettes. All detail is hand-painted into smooth, detailed textures: stitching, straps, folds, highlights and dark creases are painted on, not modeled. Strong painted shading and strong contrast: pale trim, buckles and cuffs stand out against dark cloth. Muted, cool, desaturated colors, mostly blacks, greys, dark greens and browns, with only small color accents. Tall, slim, heroic proportions. Late-1990s dark fantasy game aesthetic. Smooth edges, no jagged pixels on the outline. No modern high-detail realism.
+```
+
+## Style block (places)
+
+For levels, their textures and their pieces (walls, ground, plants).
+
+```
+STYLE: 3D low-poly dark fantasy game environment in an early-2000s console style. Simple, clean shapes with clear silhouettes and slightly faceted surfaces, covered in smooth, detailed hand-painted textures: stone cracks, moss, grime, leaf veins and highlights are painted on, not modeled. Soft painted shading with readable contrast. Muted, earthy, slightly desaturated colors: olive and moss greens, tan and grey stone, dark browns, with only small color accents like wildflowers. Smooth edges, no jagged pixels. No modern high-detail realism.
 ```
 
 Never name existing games in a prompt. Describe the look in words instead. Naming games got a prompt blocked.
@@ -38,6 +46,7 @@ Lighting and background: even, neutral lighting with no strong colored light. Pl
 - **Never attach old versions of the design.** The AI copies too much from them and undoes later changes.
 - **Use Markup** to change one area. Scribble over the area, then describe the change. Add "Change nothing else, and remove the red marks."
 - **Know when to stop.** The concept is a guide, not final art. Small fixes can happen later on the 3D model.
+- **Make pieces that must match close together.** For a place, first make one target picture of the whole scene (like `art/concepts/prison-yard-target.png`). Fork each new kind of piece off the message that made the target. Pieces that must look alike (like the low wall and the tall wall with the arch) go one after another in the same fork. ChatGPT copies what it can see much better than it follows words. In a separate fork it cannot see the other piece, so the look drifts. And words overcorrect: asking for "clean, smooth" stones gave flat, plastic ones.
 
 ## Why some lines are there
 

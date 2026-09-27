@@ -14,7 +14,7 @@ var _world: Node3D
 var _camera: CameraRig
 var _fire: ParticlePool
 var _smoke: ParticlePool
-var _stage: Stage  # the dungeon Room, or the Desert (dev tool, key L / --desert)
+var _stage: Stage  # level 1's prison yard (Room), or the Desert (dev tool, key L / --desert)
 var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
@@ -43,7 +43,7 @@ func _ready() -> void:
 	if InspectCamera.use_desert():
 		_stage = Desert.new()
 	else:
-		_stage = Room.new(_fire)
+		_stage = Room.new()
 	_world.add_child(_stage)
 
 	_effects = Effects.new(_fire, _smoke)
@@ -56,6 +56,7 @@ func _ready() -> void:
 	_wizard.caster = _caster
 	_wizard.obstacles = _stage.obstacles
 	_world.add_child(_wizard)
+	_stage.focus = _wizard
 	_caster.wizard = _wizard
 	_caster.effects = _effects
 	_caster.fire = _fire

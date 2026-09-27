@@ -7,6 +7,12 @@ const LIT_ROOM := preload("res://shaders/lit_room.gdshader")
 const LIT_ACTOR := preload("res://shaders/lit_actor.gdshader")
 const LIT_CLOTH := preload("res://shaders/lit_cloth.gdshader")
 const LIT_CAPE := preload("res://shaders/lit_cape.gdshader")
+const LIT_ROOM_CUTOUT := preload("res://shaders/lit_room_cutout.gdshader")
+const LIT_ROOM_SMOOTH := preload("res://shaders/lit_room_smooth.gdshader")
+const PAVING := preload("res://shaders/paving.gdshader")
+const GRASS := preload("res://shaders/grass.gdshader")
+const LEAVES := preload("res://shaders/leaves.gdshader")
+const SHAFT := preload("res://shaders/shaft.gdshader")
 const MIST := preload("res://shaders/mist.gdshader")
 const FX_ADD := preload("res://shaders/fx_add.gdshader")
 const FX_CORE := preload("res://shaders/fx_core.gdshader")
@@ -29,6 +35,7 @@ const ORDER_MIST := 5
 const ORDER_SMOKE := 9
 const ORDER_FIRE := 10
 const ORDER_GLOW := 11
+const ORDER_SHAFT := 4
 const ORDER_TRAIL := 12
 
 

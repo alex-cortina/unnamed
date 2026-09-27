@@ -1,6 +1,6 @@
 class_name Stage
 extends Node3D
-## The place the player stands in: the dungeon room (room.gd) or the daylight desert
+## The place the player stands in: level 1, the prison yard (room.gd), or the daylight desert
 ## test scene (desert.gd). main.gd builds one of them and drives it through this API.
 
 ## Half the size of the walkable square; the player and thrown fireballs stay inside.
@@ -11,6 +11,8 @@ const ATMOSPHERE: Array[StringName] = [&"fog_srgb", &"fog_density", &"sky_srgb",
 
 ## xz boxes the player collides with, as Rect2(min_x, min_z, size_x, size_z).
 var obstacles: Array[Rect2] = []
+## The player (set by main.gd): what the stage reacts to (the prison yard's grass bends around him).
+var focus: Node3D
 
 
 ## Per-frame update (torches, mist drift, ...).

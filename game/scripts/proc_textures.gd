@@ -460,3 +460,254 @@ static func desert_rock() -> ImageTexture:
 	for _i in 60:
 		pm.mul_px(int(floorf(r.next() * s)), int(floorf(r.next() * s)), 0.62)
 	return pm.to_texture()
+
+
+
+# ----- the overgrown prison yard (room.gd): placeholders until the art pipeline's textures -----
+
+## Pale sandstone blocks (the prison's walls): warm beige courses with softer, lighter mortar
+## than the dungeon's, weathered by a faint grime. Tiles.
+static func prison_wall() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(61)
+	var grime := TileNoise.new(s, 4, r)
+	var row_h := 16
+	for row in 4:
+		var y0 := row * row_h
+		var x := (row % 2) * 13 + int(floorf(r.next() * 8.0))
+		var x_end := x + s
+		while x < x_end:
+			var w := 14 + int(floorf(r.next() * 14.0))
+			if x_end - (x + w) < 10:
+				w = x_end - x
+			var tone := 0.86 + r.next() * 0.22
+			var warm := r.next() * 0.08
+			var base := Vector3(182.0 * tone, 172.0 * tone * (1.0 - warm * 0.3), 148.0 * tone * (1.0 - warm))
+			for j in row_h:
+				for i in w:
+					var px := x + i
+					var py := y0 + j
+					if i == 0 or j == 0:
+						pm.set_px(px, py, 122, 110, 90)
+						continue
+					var k := 0.9 + r.next() * 0.14
+					if j == 1 or i == 1:
+						k *= 1.06
+					if j == row_h - 1 or i == w - 1:
+						k *= 0.84
+					var gr := grime.sample(px, py)
+					k *= 0.86 + gr * 0.16
+					var moss := clampf((gr - 0.55) * 3.0, 0.0, 0.6)  # green moss in the damp patches
+					pm.set_px(px, py, base.x * k * (1.0 - moss * 0.4), base.y * k * (1.0 - moss * 0.12), base.z * k * (1.0 - moss * 0.55))
+			x += w
+	for _c in 5:
+		var x := int(floorf(r.next() * s))
+		var y := int(floorf(r.next() * s))
+		for _step in 5 + int(floorf(r.next() * 6.0)):
+			pm.mul_px(x, y, 0.7)
+			if r.next() < 0.6:
+				y += 1
+			else:
+				x += 1 if r.next() < 0.5 else -1
+	return pm.to_texture()
+
+
+## The yard's ground: dirt and short grass in a few flat, chunky tones, with bright blades and dark specks.
+static func overgrown_ground() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(62)
+	var patch := TileNoise.new(s, 4, r)
+	var fine := TileNoise.new(s, 12, r)
+	var dirt := Vector3(104, 86, 60)
+	var grass := Vector3(82, 100, 48)
+	for y in s:
+		for x in s:
+			var g := clampf(patch.sample(x, y) * 1.5 - 0.25 + (fine.sample(x, y) - 0.5) * 0.6, 0.0, 1.0)
+			g = roundf(g * 3.0) / 3.0
+			var c := dirt.lerp(grass, g)
+			var k := 0.88 + r.next() * 0.2
+			pm.set_px(x, y, c.x * k, c.y * k, c.z * k)
+	for _i in 90:
+		var x := int(floorf(r.next() * s))
+		var y := int(floorf(r.next() * s))
+		if r.next() < 0.6:
+			pm.set_px(x, y, 124, 136, 64)  # a bright blade
+			pm.set_px(x, y - 1, 110, 124, 58)
+		else:
+			pm.mul_px(x, y, 0.62)
+	return pm.to_texture()
+
+
+## Old flagstones for the yard's paths: cool grey slabs, dark mossy gaps, and holes (alpha 0) where
+## the ground has swallowed them. Tiles.
+static func flagstones() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(63)
+	var buried := TileNoise.new(s, 3, r)
+	var rows: Array[int] = [15, 17, 16, 16]
+	var y0 := 0
+	for rh in rows:
+		var x := int(floorf(r.next() * s))
+		var x_end := x + s
+		while x < x_end:
+			var w := 12 + int(floorf(r.next() * 12.0))
+			if x_end - (x + w) < 10:
+				w = x_end - x
+			var tone := 0.82 + r.next() * 0.3
+			var base := Vector3(150.0 * tone, 144.0 * tone, 128.0 * tone)
+			for j in rh:
+				for i in w:
+					var px := x + i
+					var py := y0 + j
+					if i == 0 or j == 0:
+						pm.set_px(px, py, 56, 70, 40)
+						continue
+					var k := 0.88 + r.next() * 0.2
+					if i == w - 1 or j == rh - 1:
+						k *= 0.8
+					pm.set_px(px, py, base.x * k, base.y * k, base.z * k)
+			x += w
+		y0 += rh
+	for y in s:
+		for x in s:
+			var b := buried.sample(x, y) + r.next() * 0.12
+			if b > 0.74:
+				pm.set_alpha(x, y, 0.0)
+			elif b > 0.62:
+				pm.mul_px(x, y, 0.8, 0.92, 0.66)  # moss creeping over the edge
+	return pm.to_texture()
+
+
+## A clump of grass blades on a clear card (alpha 0 around them), 32 x 48: dark olive at the root,
+## lighter at the tip, some yellower; `flower_hex` (0: none) adds a few small flowers of that color.
+## The root is the bottom row.
+static func grass_blades(seed_value: int, flower_hex: int) -> ImageTexture:
+	var w := 32
+	var h := 48
+	var pm := Pixmap.new(w, h)
+	for y in h:
+		for x in w:
+			pm.set_px(x, y, 64, 96, 36, 0)
+	var r := SeededRng.new(seed_value)
+	var tips: Array[Vector2i] = []
+	for _b in 18:
+		var x := 2.0 + r.next() * (w - 5)
+		var top := int(floorf(h * (0.06 + r.next() * 0.42)))
+		var lean := (r.next() - 0.5) * 0.45
+		var curve := (r.next() - 0.5) * 0.02
+		var bright := 0.8 + r.next() * 0.4
+		var yellow := r.next() * r.next()
+		var y := h - 1
+		while y >= top:
+			var t := float(h - 1 - y) / float(maxi(h - 1 - top, 1))
+			var c := Vector3(38, 54, 24).lerp(Vector3(100.0 + 50.0 * yellow, 134.0, 56.0 - 14.0 * yellow), t) * bright
+			pm.set_px(int(floorf(x)), y, c.x, c.y, c.z, 255)
+			if t < 0.5:
+				pm.set_px(int(floorf(x)) + 1, y, c.x * 0.85, c.y * 0.85, c.z * 0.85, 255)
+			x += lean + curve * (h - y)
+			y -= 1
+		tips.append(Vector2i(int(floorf(x)), top))
+	if flower_hex != 0:
+		var fc := Mats.srgb(flower_hex)
+		for i in 5:
+			var tip := tips[i * 3 + 1]
+			# a small flower: a lit center and four petals
+			var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
+			for c in cells:
+				var k := 1.0 if c == Vector2i.ZERO else 0.82
+				pm.set_px(tip.x + c.x, tip.y + c.y, fc.r * 255.0 * k, fc.g * 255.0 * k, fc.b * 255.0 * k, 255)
+			pm.set_px(tip.x, tip.y, 236, 206, 96, 255)
+	return pm.to_texture()
+
+
+## Ivy hanging from the top edge on a clear card: vines wandering down with leaves along them, a thick
+## band of leaves along the top. Tiles side to side.
+static func ivy() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	for y in s:
+		for x in s:
+			pm.set_px(x, y, 46, 74, 30, 0)
+	var r := SeededRng.new(64)
+	for _v in 14:
+		var x := r.next() * s
+		var length := int(floorf(s * (0.35 + r.next() * 0.63)))
+		for y in length:
+			x += (r.next() - 0.5) * 1.3
+			pm.set_px(int(floorf(x)), y, 62, 56, 36)
+			for _k in 2:
+				if r.next() < 0.75 * (1.0 - float(y) / s) + 0.2:
+					_leaf(pm, r, x + (r.next() - 0.5) * 8.0, y + (r.next() - 0.5) * 3.0)
+	for _l in 170:
+		_leaf(pm, r, r.next() * s, r.next() * r.next() * 26.0)
+	return pm.to_texture()
+
+
+## Tree crowns: leafy greens in stepped tones, covered in small leaves. Tiles.
+static func foliage() -> ImageTexture:
+	var s := 64
+	var pm := Pixmap.new(s, s)
+	var r := SeededRng.new(65)
+	var n := TileNoise.new(s, 6, r)
+	for y in s:
+		for x in s:
+			var k := 0.62 + roundf(n.sample(x, y) * 3.0) / 3.0 * 0.4 + r.next() * 0.08
+			pm.set_px(x, y, 56.0 * k, 72.0 * k, 34.0 * k)
+	for _l in 160:
+		_leaf(pm, r, r.next() * s, r.next() * s)
+	return pm.to_texture()
+
+
+## Tree bark: brown vertical ridges with dark furrows. Tiles.
+static func bark() -> ImageTexture:
+	var w := 32
+	var h := 64
+	var pm := Pixmap.new(w, h)
+	var r := SeededRng.new(66)
+	var cols := PackedFloat32Array()
+	for x in w:
+		cols.append(0.7 + r.next() * 0.4)
+	for y in h:
+		for x in w:
+			var k := cols[x] * (0.9 + r.next() * 0.14)
+			pm.set_px(x, y, 92.0 * k, 72.0 * k, 52.0 * k)
+	for _f in 9:
+		var x := int(floorf(r.next() * w))
+		var y := int(floorf(r.next() * h))
+		for _s in 10 + int(floorf(r.next() * 20.0)):
+			pm.mul_px(x, y, 0.5)
+			y += 1
+			if r.next() < 0.2:
+				x += 1 if r.next() < 0.5 else -1
+	return pm.to_texture()
+
+
+## Damp moss creeping up the foot of a wall on a clear card: solid dark green at the bottom row,
+## ragged and thinning upward. Tiles side to side.
+static func moss_skirt() -> ImageTexture:
+	var w := 64
+	var h := 32
+	var pm := Pixmap.new(w, h)
+	var r := SeededRng.new(67)
+	var n := TileNoise.new(w, 8, r)
+	for y in h:
+		var t := float(y) / (h - 1)  # 0 at the top, 1 at the ground
+		for x in w:
+			var k := 0.75 + r.next() * 0.3
+			var a := 255.0 if n.sample(x, y * 2.0) * 0.8 + r.next() * 0.2 < t * 1.1 - 0.05 else 0.0
+			pm.set_px(x, y, 58.0 * k, 74.0 * k * (1.1 - t * 0.2), 34.0 * k, a)
+	return pm.to_texture()
+
+
+## A small leaf (a few pixels, a lit top edge) at (cx, cy).
+static func _leaf(pm: Pixmap, r: SeededRng, cx: float, cy: float) -> void:
+	var tone := 0.72 + r.next() * 0.48
+	var x := int(floorf(cx))
+	var y := maxi(int(floorf(cy)), 1)
+	var cells: Array[Vector2i] = [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, -1), Vector2i(0, -1)]
+	for c in cells:
+		pm.set_px(x + c.x, y + c.y, 64.0 * tone, 86.0 * tone, 40.0 * tone)
+	pm.set_px(x, y - 1, 116.0 * tone, 138.0 * tone, 68.0 * tone)

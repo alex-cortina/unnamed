@@ -1,0 +1,193 @@
+class_name Forest
+extends Node3D
+## The forest round level 1's yard: oaks (art/models/forest: a Meshy oak, made by tree.py into a "trunk" and a
+## "crown"), their crowns covered in painted leaf cards (art/models/forest: ChatGPT's leaf-sprites-chatgpt.png, cut by
+## cut_sprites.py), so they read as soft painted leaves, like the grass, not as the model's hard facets.
+##
+## Each crown's card spots are worked out once from the oak's crown (see _card_spots): spread over its outside,
+## each with the crown's smooth normal there. Every tree takes them, turned and scaled as it is. A card faces the
+## Hades camera, leaning out along its normal, and is lit by that normal (CARD_NORMAL in lit.gdshaderinc), so the
+## crown still reads as round: sunny on one side, shadowed under. The crown itself stays inside, darkened into the
+## cards' shadowy core, so the gaps between cards never show the sky. The cards sway in the wind.
+##
+## Use: add_tree() for each tree, then build().
+
+const OAK := preload("res://assets/props/forest/oak.glb")
+const LEAVES: Array[Texture2D] = [
+	preload("res://assets/props/forest/leaves_0.png"), preload("res://assets/props/forest/leaves_1.png"),
+	preload("res://assets/props/forest/leaves_2.png"), preload("res://assets/props/forest/leaves_3.png"),
+	preload("res://assets/props/forest/leaves_4.png"), preload("res://assets/props/forest/leaves_5.png")]
+const LEAF_ASPECT: Array[float] = [1.163, 1.088, 1.143, 1.087, 1.074, 1.111]  # width over height (cut_sprites.py)
+
+const CORE_HEX := 0x80885c   # the crown's colour, multiplied: its core, in shade
+# the leaf cards' colour, multiplied: as the grass's (their sprites are recoloured to the grass sprites' palette by
+# cut_sprites.py --match)
+const LEAF_HEX := Room.GRASS_HEX
+const CARD_SIZE := Vector2(1.5, 2.1)  # metres high, a range (at the tree's own scale)
+const CARD_GAP := 0.75       # metres between card spots on the crown, at least
+const CARD_OUT := 0.2        # metres out from the crown along its normal
+const CARD_LEAN := 0.55      # how far a card turns from the camera toward its normal
+const CARD_ROLL := 0.45      # radians a card turns about its face, at most either way
+
+const _CELL := 0.5           # the crown's occupancy grid (metres), for its outside and normals
+const _SAMPLES := 6000       # points tried on the crown for card spots
+
+## One leaf sprite's cards: their transforms, tints and crown normals (as 0..1).
+class Cards:
+	var xf: Array[Transform3D] = []
+	var tint: Array[Color] = []
+	var norm: Array[Color] = []
+
+
+var _trees: Array[Transform3D] = []
+static var _spots: Array[Vector3] = []   # card spots on the crown (the oak's own space) ...
+static var _normals: Array[Vector3] = []  # ... and the crown's smooth normal at each
+
+
+## A tree: its trunk at `at` (on the ground), scaled by `size`, turned `turn` about the vertical.
+func add_tree(at: Vector3, size: float, turn: float) -> void:
+	var tree := OAK.instantiate() as Node3D
+	tree.position = at
+	tree.rotation.y = turn
+	tree.scale = Vector3.ONE * size
+	for n in tree.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		WandererSkinned.setup_mesh(mi)
+		if mi.name == "crown":
+			var core := mi.get_surface_override_material(0) as ShaderMaterial
+			core.set_shader_parameter("albedo", Mats.srgb(CORE_HEX))
+			if _spots.is_empty():
+				_card_spots(mi.mesh)
+	add_child(tree)
+	_trees.append(tree.transform)
+
+
+## Lays every tree's leaf cards: one MultiMesh per leaf sprite, for the whole forest.
+func build() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var to_cam := Vector3(sin(CameraRig.ISO_YAW) * cos(CameraRig.ISO_PITCH), sin(CameraRig.ISO_PITCH),
+		cos(CameraRig.ISO_YAW) * cos(CameraRig.ISO_PITCH))
+	var kinds: Array[Cards] = []
+	for k in LEAVES.size():
+		kinds.append(Cards.new())
+	for tree in _trees:
+		var size := tree.basis.get_scale().x
+		for i in _spots.size():
+			var n := (tree.basis * _normals[i]).normalized()
+			var face := (to_cam + n * CARD_LEAN).normalized()
+			var right := Vector3.UP.cross(face).normalized()
+			var up := face.cross(right)
+			var roll := rng.randf_range(-CARD_ROLL, CARD_ROLL)
+			var s := rng.randf_range(CARD_SIZE.x, CARD_SIZE.y) * size
+			var turn := Basis(right, up, face) * Basis(Vector3.BACK, roll)
+			var at := tree * (_spots[i] + _normals[i] * CARD_OUT)
+			var k := rng.randi_range(0, LEAVES.size() - 1)
+			kinds[k].xf.append(Transform3D(turn.scaled_local(Vector3.ONE * s), at))
+			var shade := rng.randf_range(0.85, 1.1)
+			kinds[k].tint.append(Color(shade, shade, shade))
+			kinds[k].norm.append(Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
+	for k in LEAVES.size():
+		var mat := Mats.lambert(Mats.LEAVES, LEAF_HEX, LEAVES[k])
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = _card(LEAF_ASPECT[k]).to_mesh()
+		mm.instance_count = kinds[k].xf.size()
+		for i in kinds[k].xf.size():
+			mm.set_instance_transform(i, kinds[k].xf[i])
+			mm.set_instance_color(i, kinds[k].tint[i])
+			mm.set_instance_custom_data(i, kinds[k].norm[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
+
+## How many leaf cards each tree has.
+static func cards_per_tree() -> int:
+	return _spots.size()
+
+
+## One card: a square `aspect` m wide and 1 m high, facing +Z, centred (UV.y 0 at its bottom).
+static func _card(aspect: float) -> Geo.Data:
+	var g := Geo.Data.new()
+	var w := aspect / 2.0
+	g.add(Vector3(-w, -0.5, 0.0), Vector3.BACK, Vector2(0, 0))
+	g.add(Vector3(w, -0.5, 0.0), Vector3.BACK, Vector2(1, 0))
+	g.add(Vector3(-w, 0.5, 0.0), Vector3.BACK, Vector2(0, 1))
+	g.add(Vector3(w, 0.5, 0.0), Vector3.BACK, Vector2(1, 1))
+	g.tri(0, 1, 2)
+	g.tri(2, 1, 3)
+	return g
+
+
+## Works out the card spots on the crown: an occupancy grid of its triangles (_CELL m), and in each cell their
+## area-weighted normal; random points on the crown (by area) are kept where they are on its outside (the cell a
+## little way out along the smooth normal there is empty) and at least CARD_GAP from every spot kept before.
+static func _card_spots(mesh: Mesh) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var vnorm: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if index.is_empty():
+		index.resize(verts.size())
+		for i in verts.size():
+			index[i] = i
+	var cells: Dictionary[Vector3i, Vector3] = {}  # the area-weighted normal of each cell's triangles
+	var areas := PackedFloat32Array()
+	var total := 0.0
+	for t in range(0, index.size(), 3):
+		var a := verts[index[t]]
+		var b := verts[index[t + 1]]
+		var c := verts[index[t + 2]]
+		var area := (b - a).cross(c - a).length() / 2.0  # (the facing from its normals: the importer turns windings)
+		var facing := (vnorm[index[t]] + vnorm[index[t + 1]] + vnorm[index[t + 2]]).normalized()
+		total += area
+		areas.append(total)
+		var key := Vector3i(((a + b + c) / 3.0 / _CELL).floor())
+		cells[key] = (cells[key] if cells.has(key) else Vector3.ZERO) + facing * area
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var grid: Dictionary[Vector3i, PackedInt32Array] = {}  # spot indices, for the gap test (cells of CARD_GAP)
+	for s in _SAMPLES:
+		var t := areas.bsearch(rng.randf() * total) * 3
+		t = mini(t, index.size() - 3)
+		var r1 := sqrt(rng.randf())
+		var r2 := rng.randf()
+		var p := verts[index[t]] * (1.0 - r1) + verts[index[t + 1]] * (r1 * (1.0 - r2)) + verts[index[t + 2]] * (r1 * r2)
+		var n := _smooth_normal(cells, p)
+		if n == Vector3.ZERO or cells.has(Vector3i(((p + n * 0.8) / _CELL).floor())):
+			continue
+		var g := Vector3i((p / CARD_GAP).floor())
+		var near := false
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				for dz in range(-1, 2):
+					var cell := g + Vector3i(dx, dy, dz)
+					if grid.has(cell):
+						for j in grid[cell]:
+							if _spots[j].distance_to(p) < CARD_GAP:
+								near = true
+		if near:
+			continue
+		if not grid.has(g):
+			grid[g] = PackedInt32Array()
+		grid[g].append(_spots.size())
+		_spots.append(p)
+		_normals.append(n)
+
+
+## The crown's smooth normal at `p`: the area-weighted normal of its triangles in the cells round it.
+static func _smooth_normal(cells: Dictionary[Vector3i, Vector3], p: Vector3) -> Vector3:
+	var c := Vector3i((p / _CELL).floor())
+	var sum := Vector3.ZERO
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for dz in range(-2, 3):
+				var cell := c + Vector3i(dx, dy, dz)
+				if cells.has(cell):
+					sum += cells[cell]
+	return sum.normalized() if sum.length() > 1e-6 else Vector3.ZERO

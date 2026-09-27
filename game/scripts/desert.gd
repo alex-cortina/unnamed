@@ -1,7 +1,7 @@
 class_name Desert
 extends Stage
 ## Dev tool: a flat daylight desert for judging the player model in good light. Not a
-## level. Key L swaps it with the dungeon (see InspectCamera); the user arg --desert
+## level. Key L swaps it with the prison yard, level 1 (see InspectCamera); the user arg --desert
 ## starts here. Sand to the horizon, a few rocks for scale, a warm afternoon sun that
 ## casts his shadow, and a soft blue sky light so his shaded side stays readable.
 ## He walks the same invisible square as in the room (Stage.HALF).
