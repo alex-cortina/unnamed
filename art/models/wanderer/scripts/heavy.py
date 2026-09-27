@@ -43,7 +43,7 @@
 #    elbow --left-elbow (1: all of its bend; the source lifts the arm high in a guard, which read as holding a
 #    shield). It prints CALM: before and after.
 #  - Root motion: the armature object's location (x, y) follows the hips, so the planted feet stay put in the game
-#    (like mstop.py's run_stop). The hips' place over the root eases from the start's to the idle's by the end.
+#    (like mstop.py's run_stop). The hips' place over the root holds the start's, then eases to the idle's over the gather.
 #  - Keys: one per sample at the blend's 24 fps, so the clip is stored KEY_RATE (60 / 24 = 2.5) times slower than it
 #    plays (the game's HEAVY_KEY_RATE).
 # It prints the planted times (FEET), late landings (REACH), the steps (STEP), the gather, per leg the foot's largest
@@ -63,8 +63,11 @@ def opt(name, default):
 
 export = args[args.index('--export') + 1] if '--export' in args else None
 dry = '--dry' in args
-GLB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "actionforge", "sword-heavy-a.glb")
-NAME = 'slash_heavy'
+SRC_NAME = args[args.index('--src') + 1] if '--src' in args else "sword-heavy-a.glb"  # in ../actionforge
+GLB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "actionforge", SRC_NAME)
+NAME = args[args.index('--name') + 1] if '--name' in args else 'slash_heavy'
+FROM = int(opt('--from', 1)) - 1  # the source key (1-based) where the clip starts: past 1 it starts mid-source (a
+IDLE_START = FROM == 0            # swing of a combo, going on from the one before), in the source's pose, not the idle's
 P = 'mixamorig:'
 SP = 'mixamorig'
 FPS = 24
@@ -106,7 +109,8 @@ SRC_FPS = FPS / SRC_STEP
 SUB = int(opt('--sub', 2))  # samples per source key: the game interpolates linearly between keys, so the feet
 RATE = SRC_FPS * SUB        # are placed (IK, floor) on every 60 fps sample, not only on the source's 30 fps keys
 KEY_RATE = RATE / FPS
-FRAMES = [KEYS[0] + j * SRC_STEP / SUB for j in range((len(KEYS) - 1) * SUB + 1)]
+TO = min(len(KEYS), int(opt('--to', len(KEYS)))) - 1  # ... and ends (the next swing's wind-up comes after it)
+FRAMES = [KEYS[FROM] + j * SRC_STEP / SUB for j in range((TO - FROM) * SUB + 1)]
 print("SOURCE %s: %d keys, %.1f fps, %.3f s; sampled at %d fps -> stored %.2fx slower (KEY_RATE)" % (
     sact.name, len(KEYS), SRC_FPS, (KEYS[-1] - KEYS[0]) / FPS, RATE, KEY_RATE))
 
@@ -337,14 +341,16 @@ def ball_off(rot, s):
 
 
 N_SRC = len(SRC)
-G0 = (int(opt('--gather', 17)) - 1) * SUB    # the source key (1-based) where the gather starts
+G0 = (int(opt('--gather', 17)) - 1 - FROM) * SUB  # the source key (1-based) where the gather starts
 GTIME = opt('--gtime', 0.4)                  # s: the gather: it moves for G_MOVE of it, then holds the idle's first frame
 G_MOVE = 0.8
 GK = int(round(GTIME * RATE))
 LAST = G0 + GK                               # the last sample (0-based)
 PIVOT = opt('--pivot', 0.25)                 # s: at the start the planted foot turns from the idle's angle to the clip's
 V_PLANT = opt('--v-plant', 0.9)              # m/s: a foot on the ground slower than this is planted
-LOW = 0.04                                   # m: "on the ground": the ball or toe tip below this
+LOW = opt('--low', 0.04)                     # m: "on the ground": the ball or toe tip below this ...
+LOW_AFTER = (int(opt('--low-after', 1e6)) - 1 - FROM) * SUB  # ... or from this source key (1-based) on (a swing whose
+LOW2 = opt('--low2', LOW)                     # feet land a little high, heels up) below this
 LIFT = opt('--lift', 0.07)                   # m: the most a foot is lifted in a step it takes along the ground
 STEP_LIFT = opt('--step-lift', 0.06)         # m: the back foot's lift in the gather
 GLIDE_LIFT = opt('--glide-lift', 0.03)       # m: ... and in a step it takes where the source glides
@@ -379,7 +385,8 @@ for s in legs:
     n = N_SRC
     speed = [(A[min(k + 1, n - 1)] - A[max(k - 1, 0)]).xy.length / (dt * (min(k + 1, n - 1) - max(k - 1, 0))) for k in range(n)]
     # (the ankle too: the source's toes dip under the floor while a foot swings through)
-    low = [A[k].z + low_src[s][k] < LOW and A[k].z < HB[legs[s][2]].head_local.z + LOW for k in range(n)]
+    lo = [LOW2 if k >= LOW_AFTER else LOW for k in range(n)]
+    low = [A[k].z + low_src[s][k] < lo[k] and A[k].z < HB[legs[s][2]].head_local.z + lo[k] for k in range(n)]
     planted = [low[k] and speed[k] < V_PLANT for k in range(n)]
     planted[0] = planted[n - 1] = True
     for k in range(n - 1, 0, -1):  # a foot that lands still moving (a skid) is planted from its touchdown
@@ -408,14 +415,18 @@ anchor = max(legs, key=lambda s: runs[s][0][1])
 other = 'Left' if anchor == 'Right' else 'Right'
 idle_ank = {s: idle_m[P + s + 'Foot'].translation.copy() for s in legs}
 n_piv = max(1, int(round(PIVOT * RATE)))
-b0, c0 = runs[other][0][1], runs[other][1][0]
-for k in range(N_SRC):
-    turn_foot(rots[k], anchor, idle_rot[P + anchor + 'Foot'], 1.0 - smooth(0.0, n_piv, k))
-    turn_foot(rots[k], other, idle_rot[P + other + 'Foot'], 1.0 - smooth(b0, c0, k))
+if IDLE_START:
+    b0, c0 = runs[other][0][1], runs[other][1][0]
+    for k in range(N_SRC):
+        turn_foot(rots[k], anchor, idle_rot[P + anchor + 'Foot'], 1.0 - smooth(0.0, n_piv, k))
+        turn_foot(rots[k], other, idle_rot[P + other + 'Foot'], 1.0 - smooth(b0, c0, k))
 balls = {s: [ball_off(r, s).xy for r in rots] for s in legs}
 lock = {s: [(ank[s][b].xy + balls[s][b]) for a, b in runs[s]] for s in legs}
-root0 = lock[anchor][0] - balls[anchor][0] - idle_ank[anchor].xy  # the ground place where he stands at the start
-lock[other][0] = root0 + idle_ank[other].xy + balls[other][0]
+if IDLE_START:
+    root0 = lock[anchor][0] - balls[anchor][0] - idle_ank[anchor].xy  # the ground place where he stands at the start
+    lock[other][0] = root0 + idle_ank[other].xy + balls[other][0]
+else:  # mid-source: the hips stand over the root as in the idle (as the swing before ends: it starts in the idle's)
+    root0 = hips[0].xy - idle_m[P + 'Hips'].translation.xy
 
 
 def heading(rot, s):
@@ -765,7 +776,8 @@ h_idle = idle_m[P + 'Hips'].translation.xy.copy()
 h0 = baked[0][1][P + 'Hips'].translation.xy - root0
 roots = []
 for k, (rot, m) in enumerate(baked):
-    o = h0.lerp(h_idle, smooth(0.0, n_keys - 1, k))
+    o = h0.lerp(h_idle, smooth(G0, n_keys - 1, k))  # (held until the gather: a swing cut from the same source
+    # after this one, starting where its gather starts, has the same)
     hxy = m[P + 'Hips'].translation.xy
     roots.append(Vector((hxy.x - o.x, hxy.y - o.y, 0.0)))
 print("TRAVEL %.3f m forward, %.3f m sideways (root, over the clip); %.3f m forward by the gather's start" % (

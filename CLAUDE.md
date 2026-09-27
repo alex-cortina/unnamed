@@ -20,6 +20,7 @@ This is an **exploratory process**. We find the game slowly, together.
 - **Play, feel, fix.** The user does not touch code or files. The user plays the game and says how it feels. Claude turns that into changes, then asks the user to play again. Keep each loop small, so the user can play a new version often.
 - **Feelings first, words later.** The user may describe a problem only as a feeling, like "it feels mushy". Claude asks short questions to find the cause. Then Claude names the game-design term and explains it in one simple line, so the user learns the word.
 - **Talk simply.** Plain words. Short sentences. At most 2 options per decision.
+- **Test the edges before handing over.** After a change to controls, combat, or animation, Claude tests many input patterns (early, late, mashing, standing, moving) and reports the results before the user plays.
 
 ## What the user has said about the game
 
@@ -30,6 +31,8 @@ This is an **exploratory process**. We find the game slowly, together.
 - Feel reference: **Dark Souls 1 pyromancy.** Being in 3D, being really committed to the cast. "Just really powerful shit."
 - **The picture in the user's head.** Old look, modern feel. Top-down. A hooded fire wizard in a ragged robe, holding a flame in his open hand, like the Dark Souls 1 pyromancer. Dark, misty places, like a forest at night or old stone streets. The look is close to "Bloodborne PSX": clearly PS1 style with low-poly shapes. But smoother and cleaner than a real PS1 game: anti-aliasing (smooth edges), really good modern lighting, and smooth, modern animation. Character reference: the Dark Souls Remastered pyromancer in the Darkroot forest.
 - Feel reference: **Hades II, playing as Melinoë.** Top-down, but spells still feel committed, and they grow stronger through the run.
+- **Same input, same result.** A button press always gives the same action with the same timing. Hidden things (foot position, speed, a timer the player can't see) never change it. The timing is fixed; the animation bends to fit it, never the other way.
+- **Every move has one clean start.** An animation chains directly only from the pose it was made to follow. From anything else (running, a dodge), it blends in from wherever the body is, over a short fixed time (0.14 s), never a snap. Its timing stays the same either way.
 
 ## Still exploring (NOT decided)
 

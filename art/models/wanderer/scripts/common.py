@@ -2,33 +2,7 @@ import bpy, math, os
 import numpy as np
 from mathutils import Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "..", "meshy-rigged")
 SCR = HERE  # base.blend (from convert.py) and debug output go here
-
-def import_glb(name):
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, name))
-    return [o for o in bpy.data.objects if o not in before]
-
-def load_base(name="wanderer-walking.glb"):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    objs = import_glb(name)
-    for o in list(objs):
-        if o.name.startswith("Icosphere"):
-            me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
-    arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
-    mesh = [o for o in bpy.data.objects if o.type == 'MESH'][0]
-    ad = arm.animation_data
-    main = None
-    for t in list(ad.nla_tracks):
-        ad.nla_tracks.remove(t)
-    for a in list(bpy.data.actions):
-        if a.frame_range[1] - a.frame_range[0] <= 2.0:
-            bpy.data.actions.remove(a)
-        else:
-            main = a
-    ad.action = main
-    return arm, mesh
 
 def setup_render(res=1024, engine='BLENDER_WORKBENCH'):
     sc = bpy.context.scene

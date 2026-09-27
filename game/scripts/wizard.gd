@@ -2,11 +2,12 @@ class_name Wizard
 extends Node3D
 ## The player: a hooded wanderer with fire in his hand. Locomotion, dash (afterimages +
 ## squash), sword swing with its trail, the body/arm animation for charging and throwing,
-## the walk cycle and the cape's sway. The body itself is built by wanderer_model.gd.
-## A skinned model (variants G and H, wanderer_skinned.gd) animates its own legs and cloth: it
-## takes the same cast pose and poses its skeleton from it. G has no sword (a click does
-## nothing); H swings its sword in a combo from its own clips (WandererSkinned.request_slash),
-## and the trail follows its blade.
+## the walk cycle and the cape's sway. The body is model H (wanderer_model_h.gd), a skinned
+## model (wanderer_skinned.gd) that animates its own legs and cloth: it takes the cast pose
+## and poses its skeleton from it. It swings its sword in a combo from its own clips
+## (WandererSkinned.request_slash), and the trail follows its blade.
+
+const ModelH := preload("res://scripts/wanderer_model_h.gd")
 
 const RADIUS := 0.45
 const MOVE_SPEED := 5.2
@@ -76,7 +77,7 @@ var right_shoulder: Node3D
 var sword: Node3D
 
 var _rig: WandererModel.Rig
-var _skinned: WandererSkinned  # set for a skinned model (variants G, H) instead of the joints
+var _skinned: WandererSkinned  # set for a skinned model (model H) instead of the joints
 var _walk_phase := 0.0
 var _walk_amount := 0.0
 var _walk_dir := Vector3.BACK
@@ -151,30 +152,25 @@ func _build_body() -> void:
 	_apply_right_pose(_pose)
 
 
-## Model variants under comparison, picked with the user arg `--variant=a|b|c|d|e|f|g|h`
-## (e.g. `godot --path game -- --variant=b`). Without it, the current model is used.
-## Variants A-F build the same joints as WandererModel, so all animation still fits;
-## G and H are skinned models (Rig.skinned) that pose themselves from the same cast pose.
+## The player's model: H (wanderer_model_h.gd), the Mixamo-rigged wanderer.
 static func _build_model(parent: Node3D) -> WandererModel.Rig:
-	var variant := InspectCamera.variant  # picked in game with keys 0-8 (dev tool)
-	if not InspectCamera.variant_chosen:
-		for arg: String in OS.get_cmdline_user_args():
-			if arg.begins_with("--variant="):
-				variant = arg.trim_prefix("--variant=")
-	InspectCamera.variant = variant
-	var script_path := "res://scripts/wanderer_model_%s.gd" % variant
-	if variant != "" and ResourceLoader.exists(script_path):
-		var variant_script := load(script_path) as GDScript
-		var built: Object = variant_script.call("build", parent)
-		if built is WandererModel.Rig:
-			return built as WandererModel.Rig
-		push_error("%s: build() must return a WandererModel.Rig" % script_path)
-	return WandererModel.build(parent)
+	return ModelH.build(parent)
 
 
 # =====================================================================
 # Actions
 # =====================================================================
+
+## One line of his state, for the flight recorder (FlightRecorder): place, speed, facing, the dodge, the model's.
+func debug_state() -> String:
+	var line := "pos (%.2f, %.2f) vel (%.2f, %.2f) %.1f m/s yaw %.0f" % [position.x, position.z, vel.x, vel.z,
+		Vector2(vel.x, vel.z).length(), rad_to_deg(yaw)]
+	if _dash_t > 0.0:
+		line += " DODGE %.2f" % _dash_t
+	if _skinned != null:
+		line += " | " + _skinned.debug_state()
+	return line
+
 
 func request_dash() -> void:
 	_dash_requested = true
@@ -248,8 +244,10 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_squash = 0.3
 		if _skinned != null:
 			_skinned.cancel_stop()
-			_skinned.cancel_heavy()
+			_skinned.dodge()  # (the combo keeps its place: a click after it goes on with it)
 	_dash_requested = false
+	if _skinned != null:
+		_skinned.dodging = _dash_t > 0.0
 
 	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else 1.0)
 	if _dash_t > 0.0:

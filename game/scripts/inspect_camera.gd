@@ -2,11 +2,9 @@ class_name InspectCamera
 extends RefCounted
 ## Dev tool: a close orbit camera for judging the player model in the running game.
 ## Tab toggles it. Mouse wheel zooms, Q/E orbit, R/F tilt. The game keeps running,
-## so he can still walk, swing and charge while you look. Keys 0-8 swap the model
-## variant (0 = current, 1-8 = A-H) by reloading the scene; the view survives the swap.
-## L swaps the stage between the dungeon and a daylight desert (desert.gd) the same way.
+## so he can still walk, swing and charge while you look. L swaps the stage between the
+## dungeon and a daylight desert (desert.gd) by reloading the scene; the view survives the swap.
 
-const VARIANT_KEYS: Dictionary[int, String] = {KEY_0: "", KEY_1: "a", KEY_2: "b", KEY_3: "c", KEY_4: "d", KEY_5: "e", KEY_6: "f", KEY_7: "g", KEY_8: "h"}
 const ZOOM_MIN := 1.2
 const ZOOM_MAX := 12.0
 const ORBIT_SPEED := 1.6  # radians per second
@@ -16,10 +14,8 @@ const TILT_MAX := 1.3
 const LOOK_Y := 0.95
 const FOV := 40.0
 
-# static, so the view and the chosen model survive the scene reload on a model swap
+# static, so the view survives the scene reload on a stage swap
 static var active := false
-static var variant := ""
-static var variant_chosen := false  # a key press beats the --variant launch arg
 static var desert := false
 static var desert_chosen := false  # a key press beats the --desert launch arg
 static var yaw := 0.0
@@ -39,11 +35,6 @@ static func handle_input(event: InputEvent, tree: SceneTree) -> bool:
 		if key.keycode == KEY_L:
 			desert = not use_desert()
 			desert_chosen = true
-			tree.reload_current_scene()
-			return true
-		if VARIANT_KEYS.has(key.keycode):
-			variant = VARIANT_KEYS[key.keycode]
-			variant_chosen = true
 			tree.reload_current_scene()
 			return true
 	elif event is InputEventMouseButton and active:
@@ -85,5 +76,4 @@ static func use_desert() -> bool:
 
 
 static func label() -> String:
-	var model := "current" if variant == "" else variant.to_upper()
-	return "Model: %s  ·  Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  1-8 models A-H, 0 current  ·  L desert/dungeon" % model
+	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L desert/dungeon"

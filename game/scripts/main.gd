@@ -19,16 +19,14 @@ var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
 var _viewer: ModelViewer  # debug only (--model-view)
+var _zombie: Zombie  # dev tool: key 1 stands him in front of the player
+var _recorder: FlightRecorder  # dev tool: the last seconds of play, saved with F8
 var _hint: Label
 var _mouse := Vector2.ZERO
 var _time := 0.0
 
 
 func _ready() -> void:
-	if "--export-model" in OS.get_cmdline_user_args():
-		set_process(false)
-		_export_model()
-		return
 	Lights.all.clear()  # drop the lights of the scene before a reload (model swap, stage swap)
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
 	_world = _create_view()
@@ -68,6 +66,11 @@ func _ready() -> void:
 	_add_hint()
 	_mouse = get_viewport().get_visible_rect().size / 2.0
 
+	_recorder = FlightRecorder.new()
+	_recorder.probes.append(func() -> String: return "aim (%.2f, %.2f)" % [_camera.aim_point.x, _camera.aim_point.z])
+	_recorder.probes.append(_wizard.debug_state)
+	add_child(_recorder)
+
 	var args := OS.get_cmdline_user_args()
 	if "--demo" in args:
 		add_child(DemoDriver.new())
@@ -76,22 +79,6 @@ func _ready() -> void:
 		demo_input_only = true
 		_viewer = ModelViewer.new(_camera, _wizard, _caster)
 		add_child(_viewer)
-
-
-## Dev tool, user arg `--export-model` (with `--variant=e`, the only model it knows):
-## writes model E for Blender (see wanderer_glb.gd) and quits.
-func _export_model() -> void:
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--variant=") and arg != "--variant=e":
-			push_error("--export-model exports model E only (--variant=e)")
-			get_tree().quit(1)
-			return
-	var err := WandererGlb.export_model()
-	if err == OK:
-		print("Exported model E to ", WandererGlb.path())
-	else:
-		push_error("Export of model E failed: %s" % error_string(err))
-	get_tree().quit(0 if err == OK else 1)
 
 
 ## The 3D view renders into a full-window SubViewport whose buffer holds finished
@@ -170,7 +157,15 @@ func _add_hint() -> void:
 
 func _update_hint() -> void:
 	var cam := "old" if CameraRig.old_camera else "Hades"
-	_hint.text = HINT + "\n" + InspectCamera.label() + "  ·  C camera (%s)" % cam
+	_hint.text = HINT + "\n1 zombie  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam
+
+
+## Key 1: stands the zombie in front of the player (moves him there if he is already out).
+func _spawn_zombie() -> void:
+	if _zombie == null:
+		_zombie = Zombie.new()
+		_world.add_child(_zombie)
+	_zombie.place(_wizard.position, _camera.aim_point)
 
 
 ## Key C: swaps the Hades camera and the old perspective one (see CameraRig).
@@ -189,6 +184,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.keycode == KEY_C:
 			_toggle_camera()
+			return
+		if key.pressed and not key.echo and key.keycode == KEY_1:
+			_spawn_zombie()
 			return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion

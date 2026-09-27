@@ -1,5 +1,5 @@
 extends RefCounted
-## Wanderer, variant H: the same mesh as G, rigged by Mixamo's auto-rigger, with fixed
+## Wanderer, model H (the player's model): the Meshy mesh, rigged by Mixamo's auto-rigger, with fixed
 ## cloth, hood and torso weights (assets/characters/wanderer_mixamo/wanderer_mixamo.glb,
 ## a copy of art/models/wanderer/wanderer-mixamo.glb). He stands in Mixamo's idle clip, walks
 ## with G's walk (copied onto this skeleton in Blender) and runs with Mixamo's "Run Forward",
@@ -8,8 +8,7 @@ extends RefCounted
 ## He holds the placeholder sword in his right hand and swings it in a three-swing combo: first
 ## ActionForge's "Sword Heavy A" on the whole body (a spinning horizontal slash with a lunge,
 ## moved by its own root motion; the clip "slash_heavy"), then the second and third swings of
-## Mixamo's "Sword And Shield Slash" on the upper body. See wanderer_skinned.gd. Picked with the
-## user arg --variant=h or key 8.
+## Mixamo's "Sword And Shield Slash" on the upper body. See wanderer_skinned.gd.
 
 const SCENE := preload("res://assets/characters/wanderer_mixamo/wanderer_mixamo.glb")
 const IDLE_CLIP := &"idle"
@@ -57,9 +56,15 @@ const HEAVY_SPEED := 1.0
 const HEAVY_KEY_RATE := 60.0 / 24.0
 ## Seconds into it (at its own pace; the strike peaks at 0.4, the lunge lands at 0.5, he recovers
 ## from 0.53 and stands in the idle at 0.85): from HEAVY_FREE new move input cuts it short, from
-## HEAVY_CHAIN a queued second swing starts (over the recovery, which goes on in the legs).
+## HEAVY_CHAIN a queued second swing starts, as the strike settles (swing 2's clip holds the same combo there, so
+## it starts in the same pose).
 const HEAVY_FREE := 0.55
-const HEAVY_CHAIN := 0.6
+const HEAVY_CHAIN := 0.533
+## ... and its gather's start (heavy.py --gather 23), where it holds still HEAVY_HOLD seconds: up to the end of
+## that, a click still goes on to swing 2 (which starts at the same moment of its own clip: the same pose). Then he
+## gathers into the idle, and the combo starts over.
+const HEAVY_FREEZE := 0.733
+const HEAVY_HOLD := 0.3
 ## ... and the strike, between which its trail glows (the sweep across his front and round to his left).
 const HEAVY_STRIKE := Vector2(0.3, 0.56)
 ## ... and its strike's peak (heavy.py's STRIKE), which comes HEAVY_STARTUP after the click, standing or
@@ -72,6 +77,30 @@ const HEAVY_STARTUP := 0.3
 const HEAVY_PLANT := 0.33
 ## ... and its back (right) foot just lifted off to come through (from a sprint, that leg is there from the start).
 const HEAVY_BACK_LIFT := 0.367
+## Swings 2 and 3 of the combo: ActionForge's "Sword Heavy Combo", its second and third swings, on the whole
+## body. Each clip (heavy.py "slash_heavy_2", "slash_heavy_3") holds the combo from its start, so its feet and
+## hips are solved as the swings' before it are, and ends in its own gather into the idle; it starts playing
+## where the swing before chains (HEAVY_n_START: seconds into its clip at its own pace, as all these). Per swing:
+## free (move input cuts it short), chain (a queued next swing starts: its gather's start; the last: its end, and
+## swing 1 starts from the idle), freeze and hold (its gather's start, where it holds still that many real seconds:
+## up to then a click still goes on to the next swing), strike (the trail), peak (the hand's fastest); and the real seconds from its
+## start to its peak (0: its own pace). Swing 2's own 0.63 holds swing 1's lunge first: it plays faster, 0.4.
+const HEAVY_2_START := 0.533
+const HEAVY_2_FREE := 1.333
+const HEAVY_2_CHAIN := 1.633
+const HEAVY_2_FREEZE := 1.633
+const HEAVY_2_HOLD := 0.3
+const HEAVY_2_STRIKE := Vector2(1.1, 1.25)
+const HEAVY_2_PEAK := 1.167
+const HEAVY_2_STARTUP := 0.4
+const HEAVY_3_START := 1.633
+const HEAVY_3_FREE := 1.983
+const HEAVY_3_CHAIN := 2.433
+const HEAVY_3_FREEZE := 0.0  # (the last: no next swing goes on from it)
+const HEAVY_3_HOLD := 0.0
+const HEAVY_3_STRIKE := Vector2(1.72, 1.92)
+const HEAVY_3_PEAK := 1.817
+const HEAVY_3_STARTUP := 0.4  # (its own is 0.18: slowed, the finisher's wind-up is heavy)
 ## The sword's lean in the fist during it (see SWORD_LEAN, SWORD_OUT): turned toward the palm,
 ## so the blade sweeps level (not tipped down into the floor) through its horizontal strike.
 const HEAVY_GRIP_LEAN := 25.0
@@ -93,10 +122,14 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.heavy_key_rate = HEAVY_KEY_RATE
 	body.heavy_free = HEAVY_FREE
 	body.heavy_chain = HEAVY_CHAIN
+	body.heavy_freeze = HEAVY_FREEZE
+	body.heavy_hold = HEAVY_HOLD
 	body.heavy_strike = HEAVY_STRIKE
 	body.heavy_peak = HEAVY_PEAK
 	body.heavy_startup = HEAVY_STARTUP
 	body.add_heavy(sword_grip(HEAVY_GRIP_LEAN, HEAVY_GRIP_OUT))
+	body.add_heavy_swing(HEAVY_2_START, HEAVY_2_FREE, HEAVY_2_CHAIN, HEAVY_2_FREEZE, HEAVY_2_HOLD, HEAVY_2_STRIKE, HEAVY_2_PEAK, HEAVY_2_STARTUP)
+	body.add_heavy_swing(HEAVY_3_START, HEAVY_3_FREE, HEAVY_3_CHAIN, HEAVY_3_FREEZE, HEAVY_3_HOLD, HEAVY_3_STRIKE, HEAVY_3_PEAK, HEAVY_3_STARTUP)
 	facing.add_child(body)
 	var rig := WandererModel.Rig.new()
 	rig.skinned = body
