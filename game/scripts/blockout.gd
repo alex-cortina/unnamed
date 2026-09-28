@@ -30,6 +30,17 @@ const RUINS := preload("res://assets/props/prison/ruins_blockout.glb")
 ## art/models/prison/cell-wall-v2-concept.png, fitted by fit_piece.py: 10.96 m wide, 3.66 m tall, its front at 0).
 ## Its doorways go right through it: a dark space (CELLS_DEPTH deep) stands behind them, the cells.
 const CELL_WALL := preload("res://assets/props/prison/cell_wall_v2.glb")
+const GATE_WALL := preload("res://assets/props/prison/gate_wall_astra.glb")
+const FRONT_SOUTH := preload("res://assets/props/prison/front_wall_south_reused.glb")
+const FRONT_EAST := preload("res://assets/props/prison/front_wall_east_reused.glb")
+const FRONT_POST_W := 1.1 / Stage.WORLD_SCALE
+const IVY_WIDE := preload("res://assets/textures/prison/ivy_curtain_wide.png")
+const IVY_NARROW := preload("res://assets/textures/prison/ivy_curtain_narrow.png")
+const IVY_TINT := Color(1.1, 1.3, 1.02)
+## Final world size from the asset bible; this stage applies WORLD_SCALE to its children.
+const GATE_WALL_SIZE := Vector3(17.7, 5.5, 1.1) / Stage.WORLD_SCALE
+## Measured opening centre in the fitted model, before its width is matched to the bible.
+const GATE_MODEL_OPENING_X := -0.285
 const CELL_WALL_DEPTH := 0.8
 const CELLS_DEPTH := 1.0  # (low and shallow enough to stay hidden behind the wall from the camera, but in its doorways)
 const CELLS_H := 2.2
@@ -39,15 +50,16 @@ const BACK_TOP := 3.27  # ... and their main top line (the real cell wall's: 3.1
 const FRONT_H := 0.4 * WALL_H  # the front walls (the picture's are 40% of its back walls) ...
 const FRONT_POST_H := 0.5 * WALL_H  # ... and the posts at their open ends (the picture's are about half)
 const T := 0.6         # walls' thickness
-const GATE_Z := -0.25  # the west wall's gate: its middle, its opening's width, the height its sides rise to before
+const GATE_Z := -0.4 / Stage.WORLD_SCALE  # the west wall's gate: its middle, its opening's width, the height its sides rise to before
 const GATE_W := 1.9    # its round arch starts (the arch's top GATE_SPRING + GATE_W / 2 = 2.6), its ring's width
 const GATE_SPRING := 1.65
 const GATE_RING := 0.35
-const WEST_RAISED: Array[float] = [4.0, 2.0, -0.3, -1.5, -3.2]  # raised blocks on the west wall's top
 const TOWER := Rect2(-H - 0.8, -H - 0.7, 1.2, 1.2)  # the corner tower's footprint (x, z), TOWER_H tall
-const TOWER_H := 3.95  # (the ruins' is 1.2 times their walls)
-const CELL_X: Array[float] = [-3.1, -0.4, 2.8]  # the real cell wall's doorways' middles (it stays 10.98 m wide, in
-const CELL_WALL_W := 10.98                       # the north wall's middle; plain wall either side)
+const TOWER_H := 3.6   # (the picture's corner stands only a block or so over the walls)
+const SLAB := 0.42     # the paving's slabs, a side
+const CELL_WALL_W := 10.98  # the real cell wall's length; it lies CELL_SHIFT east of the north wall's middle, so its own
+const CELL_SHIFT := H + T - CELL_WALL_W / 2.0  # end post stands in the north-east corner (plain wall at its west end)
+const CELL_X: Array[float] = [-3.1 + CELL_SHIFT, -0.4 + CELL_SHIFT, 2.8 + CELL_SHIFT]  # its doorways' middles
 const SOUTH_END := 0.31 * H  # the south wall runs from the west corner to here; the east wall from the north ...
 const EAST_END := 0.34 * H   # ... corner to here: the south-east corner between is open (as the picture seems)
 const COLUMN_AT := Vector2(0.05, -1.4)  # the broken column's middle; its radius and height
@@ -61,12 +73,11 @@ const NS_PATH := Rect2(NS_X - 0.8, -H, 1.6, 2 * H)
 const EW_PATH := Rect2(NS_X, -0.1, H - NS_X, 1.4)  # ... from it east to the east wall ...
 const GATE_PATH := Rect2(-H, GATE_Z - 0.85, H + NS_X, 1.7)  # ... from the gate east to it ...
 const PLAZA := Rect2(COLUMN_AT.x - 1.05, COLUMN_AT.y - 1.4, 2.6, 2.7)  # ... and round the broken column
-const FADE_SHADER := preload("res://shaders/lit_room_fade.gdshader")
-const FADE_SEGMENT := 1.2  # the front walls come in pieces this long, each fading on its own
 
 const STONE := 0xb3a78e
 const STONE_DARK := 0x8f8470
 const PAVE := 0xa89a82
+const PAVE_DARK := 0x938670
 const DIRT := 0x6e5638
 const GROUND := 0x5a6636
 const FOREST_FLOOR := 0x3c4726
@@ -86,7 +97,7 @@ var _boxes: Node3D
 var _green: Node3D  # (the boxes' ivy, bushes and flowers: key V hides them)
 var _ruins: Node3D
 var _rng := RandomNumberGenerator.new()
-var _fading: Array[MeshInstance3D] = []  # the front walls' pieces ...
+var _fading: Array[GeometryInstance3D] = []  # the front walls' pieces ...
 var _fade_box: Array[AABB] = []          # ... their boxes (the blockout's own metres) ...
 var _fade: Array[float] = []             # ... and how far each has faded
 
@@ -123,11 +134,13 @@ func _ready() -> void:
 		WandererSkinned.setup_mesh(n as MeshInstance3D)  # (its glTF material as the lit shader's, as the room's walls)
 		Mats.use_shader(n as MeshInstance3D, Mats.LIT_PROP)
 		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	wall.position = Vector3(0, 0, -H)
+	wall.position = Vector3(CELL_SHIFT, 0, -H)
 	_boxes.add_child(wall)
+	_add_gate_wall()
 	_front = Node3D.new()
 	add_child(_front)
 	_front_walls()
+	_ivy_cards()
 	_add_sun()
 	obstacles.append(Rect2(COLUMN_AT.x - 0.5, COLUMN_AT.y - 0.5, 1.0, 1.0))
 	obstacles.append(Rect2(FALLEN_AT.x - FALLEN_R, FALLEN_AT.y - FALLEN_L / 2 - 0.2, 2 * FALLEN_R, FALLEN_L + 0.2))
@@ -170,41 +183,46 @@ func _ground() -> void:
 	_flat_box(Vector3(0, -0.05, 0), Vector3(90, 0.1, 90), FOREST_FLOOR)
 
 
+func _add_gate_wall() -> void:
+	var wall: Node3D = GATE_WALL.instantiate()
+	wall.name = "GateWall"
+	_boxes.add_child(wall)
+	var bounds := AABB()
+	var first := true
+	for child in wall.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		var local_bounds := (wall.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+		bounds = local_bounds if first else bounds.merge(local_bounds)
+		first = false
+		WandererSkinned.setup_mesh(mi)
+		Mats.use_shader(mi, Mats.LIT_PROP)
+	wall.scale = GATE_WALL_SIZE / bounds.size
+	wall.rotation.y = PI / 2.0  # the stone face looks east, into the yard
+	var anchor := Vector3(GATE_MODEL_OPENING_X, bounds.position.y, bounds.end.z)
+	wall.position = Vector3(-H, 0, GATE_Z) - wall.basis * anchor
+
+
 func _back_walls() -> void:
-	var h := BACK_TOP - 0.1  # (its broken top blocks, _tops, bring it up to the real wall's line)
-	var x := -H - T / 2.0
 	var e := H + T  # (the walls run on over the corners, to the outer faces of the ones across them)
-	# the west wall, the gate in it: the wall either side, the wall over the gate (stepped round the arch), the
-	# arch's ring of stones, its bars
-	var g0 := GATE_Z - GATE_W / 2
-	var g1 := GATE_Z + GATE_W / 2
-	_box(Vector3(x, h / 2, (-e + g0) / 2), Vector3(T, h, g0 + e), STONE)
-	_box(Vector3(x, h / 2, (g1 + e) / 2), Vector3(T, h, e - g1), STONE)
-	var steps := 8
-	for i in steps:  # (the opening's round top: columns of wall down to the arch's curve)
-		var u0 := -1.0 + 2.0 * i / steps
-		var u1 := -1.0 + 2.0 * (i + 1) / steps
-		var arch_y := GATE_SPRING + GATE_W / 2 * sqrt(maxf(0.0, 1.0 - pow(maxf(absf(u0), absf(u1)), 2)))
-		var z0 := GATE_Z + u0 * GATE_W / 2
-		var z1 := GATE_Z + u1 * GATE_W / 2
-		_box(Vector3(x, (arch_y + h) / 2, (z0 + z1) / 2), Vector3(T, h - arch_y, z1 - z0), STONE)
-	for i in 9:  # (the ring of stones round the arch, standing out a little)
-		var a := PI * (i + 0.5) / 9
-		var r := GATE_W / 2 + GATE_RING / 2
-		_box(Vector3(x + T / 2 + 0.04, GATE_SPRING + sin(a) * r, GATE_Z - cos(a) * r), Vector3(0.1, GATE_RING, 0.34),
-			STONE_DARK, 0.0, 0.0, a - PI / 2)
-	for zz: float in [g0 - GATE_RING / 2, g1 + GATE_RING / 2]:
-		_box(Vector3(x + T / 2 + 0.04, GATE_SPRING / 2, zz), Vector3(0.1, GATE_SPRING, GATE_RING), STONE_DARK)
-	_bars(Vector3(x, 0, GATE_Z), GATE_W, GATE_SPRING + GATE_W / 2, true)
-	for zz in WEST_RAISED:  # (its raised top blocks)
-		_box(Vector3(x, (h + WALL_H) / 2, zz), Vector3(T + 0.1, WALL_H - h, 0.65), STONE)
-	_tops(Vector3(x, h, -e), Vector3(0, 0, 1), 2 * e, true)
+	# Preserve the old top stones' random draws, so this replacement does not reshuffle the yard's plants/props.
+	var saved_parts := _parts
+	_parts = {}
+	_tops(Vector3(-H - T / 2.0, BACK_TOP - 0.1, -e), Vector3(0, 0, 1), 2 * e, true)
+	_parts = saved_parts
+	# The real gate wall is added in _ready; keep the separate iron bars in its opening.
+	_bars(Vector3(-H - GATE_WALL_SIZE.z / 2.0, 0, GATE_Z), GATE_W, GATE_SPRING + GATE_W / 2, true)
 	# the north wall: the real one (added in _ready), the dark cells behind its doorways
-	_box(Vector3(-0.3, CELLS_H / 2, -H - CELL_WALL_DEPTH - CELLS_DEPTH / 2), Vector3(CELL_WALL_W - 1.4, CELLS_H, CELLS_DEPTH), HOLE)
-	var fill := e - CELL_WALL_W / 2 + 0.1  # (plain wall either side of it, to the corners)
+	_box(Vector3(-0.3 + CELL_SHIFT, CELLS_H / 2, -H - CELL_WALL_DEPTH - CELLS_DEPTH / 2), Vector3(CELL_WALL_W - 1.4, CELLS_H, CELLS_DEPTH), HOLE)
+	# plain wall from the north-west corner to the cell wall's west end (behind the tower, mostly); none at its east
+	# end, where its own end post stands in the corner
+	var fill := e - CELL_WALL_W / 2 + 0.1 + CELL_SHIFT
+	var saved := _parts
 	for sx: float in [-1.0, 1.0]:
+		if sx > 0.0:
+			_parts = {}   # (the east one drawn and thrown away: the same random numbers used, the plants unmoved)
 		_box(Vector3(sx * (e - fill / 2), BACK_TOP / 2 - 0.05, -H - T / 2.0), Vector3(fill, BACK_TOP - 0.1, T), STONE)
 		_tops(Vector3(sx * (e - fill / 2) - fill / 2, BACK_TOP - 0.1, -H - T / 2.0), Vector3(1, 0, 0), fill, true)
+	_parts = saved
 	# the squat tower in the corner between them, a pilaster down its front
 	var tc := TOWER.get_center()
 	_box(Vector3(tc.x, TOWER_H / 2, tc.y), Vector3(TOWER.size.x, TOWER_H, TOWER.size.y), STONE_DARK)
@@ -215,59 +233,60 @@ func _back_walls() -> void:
 	_box(Vector3(-H + 1.05, 0.2, -H + 1.0), Vector3(0.55, 0.4, 0.5), STONE, 0.4)
 
 
-## The south and east walls, FRONT_H tall, in FADE_SEGMENT pieces, each its own mesh with the chunky blocks on its top,
-## fading on its own (see tick); taller posts at their open ends, fading too.
+## Two different low walls assembled from the approved cell wall's masonry and textures. The models are authored
+## at this stage's pre-WORLD_SCALE size, with their foot at zero, depth centred, and open-end post at positive X.
+## The south faces the camera; the east shows the source's opposite face. Their separate meshes fade independently.
 func _front_walls() -> void:
-	var z := H + T / 2.0
-	var x := H + T / 2.0
-	var e := H + T
-	var wall := ShaderMaterial.new()
-	wall.shader = FADE_SHADER
-	wall.set_shader_parameter("albedo", Mats.srgb(STONE))
-	var runs: Array[Array] = [[Vector3(-e, 0, z), Vector3(1, 0, 0), SOUTH_END + e], [Vector3(x, 0, -e), Vector3(0, 0, 1), EAST_END + e]]
-	for run in runs:
-		var start: Vector3 = run[0]
-		var dir: Vector3 = run[1]
-		var length: float = run[2]
-		var n := ceili(length / FADE_SEGMENT)
-		for k in n:
-			var a := length * k / n
-			var b := length * (k + 1) / n
-			var size := Vector3(b - a, FRONT_H, T) if dir.x != 0.0 else Vector3(T, FRONT_H, b - a)
-			var g := Geo.box(size.x, size.y, size.z)
-			var along := 0.0  # (chunky blocks along its top, some missing, some higher, as the picture's)
-			while along < b - a - 0.2:
-				var w := minf(_rng.randf_range(0.4, 0.6), b - a - along)
-				if _rng.randf() < 0.8:
-					var hh := _rng.randf_range(0.2, 0.4)
-					var bs := Vector3(w - 0.04, hh, T + 0.08) if dir.x != 0.0 else Vector3(T + 0.08, hh, w - 0.04)
-					var off := dir * (along + w / 2 - (b - a) / 2) + Vector3(0, FRONT_H / 2 + hh / 2, 0)
-					g.merge(Geo.box(bs.x, bs.y, bs.z).transformed(Transform3D(Basis(Vector3.UP, _rng.randf_range(-0.06, 0.06)), off)))
-				along += w
-			_add_fading(g, start + dir * ((a + b) / 2) + Vector3(0, FRONT_H / 2, 0), size + Vector3(0, 0.8, 0), wall)
-	var post := ShaderMaterial.new()
-	post.shader = FADE_SHADER
-	post.set_shader_parameter("albedo", Mats.srgb(STONE_DARK))
-	for at: Vector3 in [Vector3(SOUTH_END, 0, z), Vector3(x, 0, EAST_END)]:
-		var size := Vector3(0.75, FRONT_POST_H, 0.75)
-		_add_fading(Geo.box(size.x, size.y, size.z), at + Vector3(0, size.y / 2, 0), size, post)
+	var corner := -H - T
+	var south_tip := SOUTH_END + FRONT_POST_W / 2.0
+	var east_tip := EAST_END + FRONT_POST_W / 2.0
+	_add_front_wall(FRONT_SOUTH, &"SouthWall", Vector3((corner + south_tip) / 2.0, 0.0, H + T / 2.0), 0.0)
+	_add_front_wall(FRONT_EAST, &"EastWall", Vector3(H + T / 2.0, 0.0, (corner + east_tip) / 2.0), -PI / 2.0)
 
 
-## One fading piece of the front walls: `g` at `at`, `size` its box (for the fade's rays).
-func _add_fading(g: Geo.Data, at: Vector3, size: Vector3, mat: Material) -> void:
-	var mi := Mats.mesh(g, mat, true)
-	mi.position = at
-	_front.add_child(mi)
-	_fading.append(mi)
-	_fade_box.append(AABB(at - size / 2, size))
-	_fade.append(0.0)
+func _add_front_wall(scene: PackedScene, wall_name: StringName, at: Vector3, yaw: float) -> void:
+	var wall := scene.instantiate() as Node3D
+	wall.name = wall_name
+	_front.add_child(wall)
+	wall.position = at
+	wall.rotation.y = yaw
+	for child in wall.find_children("*", "MeshInstance3D", true, false):
+		var mi := child as MeshInstance3D
+		WandererSkinned.setup_mesh(mi)
+		Mats.use_shader(mi, Mats.LIT_WALL_FADE)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_fading.append(mi)
+		# Include every parent transform: imported glTF mesh nodes may be nested below an extra root.
+		_fade_box.append((global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb())
+		_fade.append(0.0)
 
 
+## The paving as the picture has it: separate slabs, not a sheet. Along each path the slabs lie whole in the middle,
+## thinning out toward its edges and ends (some missing, some lone ones out in the grass), each a little shifted,
+## turned and of its own shade; grass between them. The path from the cells fades out before the front wall, as in
+## the picture (the grass and dirt there are bare). Its own random numbers: the plants and props stay where they are.
 func _paths() -> void:
-	for r: Rect2 in [NS_PATH, EW_PATH, GATE_PATH, PLAZA]:
-		_pave(r.position.x, r.position.y, r.end.x, r.end.y)
+	var rects: Array[Rect2] = [Rect2(NS_PATH.position, Vector2(NS_PATH.size.x, 2 * H - 2.4)), EW_PATH, GATE_PATH, PLAZA]
 	for cx in CELL_X:  # (a step of paving before each cell door)
-		_pave(cx - 0.7, -H, cx + 0.7, -H + 0.8)
+		rects.append(Rect2(cx - 0.7, -H, 1.4, 0.8))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var x := -H
+	while x < H:
+		var z := -H
+		while z < H:
+			var c := Vector2(x + SLAB / 2, z + SLAB / 2)
+			var inside := -INF   # how far inside the paving this slab lies (negative: outside it)
+			for r in rects:
+				inside = maxf(inside, minf(minf(c.x - r.position.x, r.end.x - c.x), minf(c.y - r.position.y, r.end.y - c.y)))
+			var keep := clampf(0.55 + inside / 0.7, 0.0, 0.93)
+			if rng.randf() < keep:
+				var s := SLAB * rng.randf_range(0.82, 0.94)
+				var at := Vector3(c.x + rng.randf_range(-0.03, 0.03), 0.008 + rng.randf_range(0.0, 0.012), c.y + rng.randf_range(-0.03, 0.03))
+				_add(Geo.box(s, 0.016, s * rng.randf_range(0.85, 1.0)), Transform3D(Basis(Vector3.UP, rng.randf_range(-0.07, 0.07)), at),
+					PAVE if rng.randf() < 0.65 else PAVE_DARK, false)
+			z += SLAB
+		x += SLAB
 	# bare dirt: at the bottom middle, by the east cell, by the south-west, by the fallen column's foot
 	for d: Vector4 in [Vector4(0.5, 4.0, 2.0, 1.4), Vector4(3.8, -4.2, 1.4, 1.2), Vector4(-4.4, 2.3, 1.6, 1.2),
 			Vector4(1.8, 2.5, 1.2, 1.0), Vector4(4.4, -1.0, 1.0, 1.4)]:
@@ -323,20 +342,52 @@ func _plants() -> void:
 			for k in 3:
 				var q := p + Vector3(_rng.randf_range(-0.35, 0.35), b.z * 0.7, _rng.randf_range(-0.35, 0.35))
 				_add(Geo.sphere(0.06, 6, 4), Transform3D(Basis.IDENTITY, q), WHITE_FLOWER if _rng.randf() < 0.5 else PURPLE_FLOWER)
-	# ivy curtains hanging from the back walls' tops where the ruins have them (along, width, length)
-	for v: Vector3 in [Vector3(3.2, 0.7, 3.0), Vector3(2.2, 0.8, 2.6), Vector3(1.4, 0.6, 3.1), Vector3(-1.5, 0.6, 1.0),
-			Vector3(-2.3, 0.7, 2.8), Vector3(-3.6, 0.6, 2.9), Vector3(-4.4, 0.7, 3.2), Vector3(-5.2, 0.5, 3.1)]:
-		var l := v.z
-		if absf(v.x - GATE_Z) < GATE_W / 2 + GATE_RING + v.y / 2:
-			l = minf(l, BACK_TOP - GATE_SPRING - GATE_W / 2 - GATE_RING)
-		_box(Vector3(-H + 0.04, BACK_TOP - l / 2, v.x), Vector3(0.08, l, v.y), IVY)
-	for v: Vector3 in [Vector3(-4.3, 0.9, 3.0), Vector3(-2.1, 0.5, 1.4), Vector3(-1.1, 0.7, 2.4), Vector3(1.3, 0.8, 2.6),
-			Vector3(3.6, 0.6, 2.8), Vector3(4.3, 0.6, 3.0)]:
-		var l := v.z
-		for cx in CELL_X:
-			if absf(v.x - cx) < 0.9 + v.y / 2:
-				l = minf(l, 1.2)
-		_box(Vector3(v.x, BACK_TOP - l / 2, -H + 0.05), Vector3(v.y, l, 0.08), IVY)
+	# (the ivy: painted curtains, _ivy_cards)
+
+
+## The ivy: painted curtains (ChatGPT, one step from the target picture: art/textures/prison/ivy-curtain-*.png, cut
+## out by cut_ivy.py), each a flat card hung against a back wall from its top, where the picture has its curtains.
+## Two curtains, a wide and a narrow, each hung sized, flipped and turned a little differently: no two alike.
+## (along the wall, which curtain: 0 wide 1 narrow, height of the wall's top line it hangs, flipped)
+func _ivy_cards() -> void:
+	var tex: Array[Texture2D] = [IVY_WIDE, IVY_NARROW]
+	var mats: Array[ShaderMaterial] = []
+	for t in tex:
+		var m := Mats.lambert(Mats.IVY, 0xffffff, t)
+		m.set_shader_parameter("albedo", IVY_TINT)   # (a test: brighter and greener, as the picture's ivy)
+		mats.append(m)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	# the west wall (the gate's): its face at x = -H, looking east
+	for c: Vector4 in [Vector4(-4.9, 1, 0.75, 0), Vector4(-4.2, 0, 0.6, 1), Vector4(-3.1, 1, 0.5, 0), Vector4(-2.3, 0, 0.85, 0),
+			Vector4(-1.6, 1, 0.7, 1), Vector4(0.95, 1, 0.3, 0), Vector4(1.55, 0, 0.95, 1), Vector4(2.3, 1, 0.9, 0),
+			Vector4(3.2, 0, 0.7, 1), Vector4(3.8, 1, 0.8, 0), Vector4(4.8, 0, 0.65, 1)]:
+		_ivy_card(mats[int(c.y)], tex[int(c.y)], Vector3(-H + 0.1, 0, c.x), Vector3(0, 0, -1), Vector3(1, 0, 0), c.z, c.w > 0.5, rng)
+	# the north wall (the cells'): its face at z = -H, looking south
+	for c: Vector4 in [Vector4(-5.0, 0, 0.95, 1), Vector4(-4.3, 1, 0.85, 0), Vector4(-1.5, 0, 0.8, 1), Vector4(-0.8, 1, 0.65, 0),
+			Vector4(1.1, 1, 0.85, 1), Vector4(1.7, 0, 0.75, 0), Vector4(4.75, 0, 0.9, 0), Vector4(5.3, 1, 0.8, 1),
+			Vector4(-3.3, 1, 0.25, 0), Vector4(3.0, 0, 0.2, 1)]:
+		_ivy_card(mats[int(c.y)], tex[int(c.y)], Vector3(c.x, 0, -H + 0.1), Vector3(1, 0, 0), Vector3(0, 0, 1), c.z, c.w > 0.5, rng)
+
+
+## One curtain card: its top middle at `at` (along the wall; at the top line), `right` along the wall, `out` its face;
+## `frac` of the wall's height long.
+func _ivy_card(mat: ShaderMaterial, tex: Texture2D, at: Vector3, right: Vector3, out: Vector3, frac: float, flip: bool,
+		rng: RandomNumberGenerator) -> void:
+	var h := BACK_TOP * frac * rng.randf_range(0.92, 1.08)
+	var w := maxf(h, 1.2) * tex.get_width() / tex.get_height() * rng.randf_range(1.15, 1.4)   # (short ones as wide as long ones)
+	var g := Geo.Data.new()   # (its v up: the texture's top at the card's top)
+	g.add(Vector3(-0.5, -1, 0), Vector3.BACK, Vector2(0, 0))
+	g.add(Vector3(0.5, -1, 0), Vector3.BACK, Vector2(1, 0))
+	g.add(Vector3(0.5, 0, 0), Vector3.BACK, Vector2(1, 1))
+	g.add(Vector3(-0.5, 0, 0), Vector3.BACK, Vector2(0, 1))
+	g.tri(0, 1, 2)
+	g.tri(0, 2, 3)
+	var r := right * (w * (-1.0 if flip else 1.0))
+	var top := Vector3(at.x, BACK_TOP + 0.12, at.z)
+	var mi := Mats.mesh(g, mat, true)
+	mi.transform = Transform3D(Basis(r, Vector3.UP * h, out).rotated(out, rng.randf_range(-0.04, 0.04)), top)
+	_boxes.add_child(mi)
 
 
 func _trees() -> void:

@@ -1,0 +1,6 @@
+{
+  "ai_model": "meshy-7.1",
+  "geometry_resolution": "4k",
+  "should_remesh": false,
+  "multi_view_thumbnails": true
+}

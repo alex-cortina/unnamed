@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "projects": [
+    {
+      "folder": "20260928_020811_front-wall-astra_01a0e745",
+      "prompt": "front-wall-astra",
+      "task_type": "image-to-3d",
+      "root_task_id": "01a0e745-53f5-7463-9cfe-5184d19483c0",
+      "created_at": "2026-09-28T09:08:11.137Z",
+      "updated_at": "2026-09-28T09:15:38.154Z",
+      "task_count": 6
+    }
+  ]
+}

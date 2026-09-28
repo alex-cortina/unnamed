@@ -16,6 +16,7 @@ This is an **exploratory process**. We find the game slowly, together.
 - **Target before building.** No art gets built without a clear target picture first.
 - **Scene first, then pieces.** Every level starts from one target picture of the whole scene. Then a blockout: simple boxes laid out like the picture, checked from the game camera. Only then do the real assets get made, one by one, each checked against the picture.
 - **Asset bible.** `art/asset-bible.md` is the source of truth for every piece: its size (in metres and in players), its place, and how it is made. Before a new piece, Claude adds its row there. Every piece is fitted to its row and checked in the game, next to the player, before it is done.
+- **Who does what.** GPT-6 Astra builds and edits the 3D models (Blender work: cutting, patching, fixing Meshy output). Claude fits finished models into the game, keeps the asset bible and blockout, and does lighting, shaders and game code. Why: Astra made the gate wall from the cell wall "pretty goddamn good" and consistent; Claude's Blender patching was slow and seamy.
 - **Stop rule.** If two tries in a row do not get clearly closer, stop and rethink the approach with the user instead of trying again.
 - **Ask before you build.** Ask before any code, any new feature, or any new file beyond notes.
 - **Fill the gaps.** If the user's request misses something that matters, ask about it before acting.

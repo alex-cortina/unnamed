@@ -33,10 +33,16 @@ the north wall the back right. The blockout (`game/scripts/blockout.gd`) lays ev
 | Piece | Size (m) | In players | Where | Notes |
 |---|---|---|---|---|
 | **Cell wall** (done) | 16.5 wide, 5.5 tall (top line 4.9), 1.2 deep | 3 tall | north wall, its front at z = -8.25 | 3 arched doorways at x = -4.65, -0.6, 4.2, each about 1.5 m wide and 3 m tall (1.6 players). They go through: dark cells stand behind. |
-| Gate wall | 17.7 long, 5.5 tall (top line 4.9), about 1.1 deep | 3 tall | west wall, x = -8.25 to -9.6 | One round-arched gate in the middle (z = -0.4): opening 2.85 wide, 3.9 tall at the arch top (2.1 players), straight sides to 2.5, a ring of arch stones 0.5 wide. Raised top blocks at z = 6, 3, -0.45, -2.25, -4.8. Iron bars built by Claude, not in the model. |
+| Gate wall | 17.7 long, 5.5 tall (top line 4.9), about 1.1 deep | 3 tall | west wall, x = -8.25 to -9.6 | One round-arched gate in the middle (z = -0.4): opening 2.85 wide, 3.9 tall at the arch top (2.1 players), straight sides to 2.5, a ring of arch stones 0.5 wide. Raised top blocks at z = 6, 3, -0.45, -2.25, -4.8. Iron bars built by Claude, not in the model. Installed for play review 2026-09-28: `game/assets/props/prison/gate_wall_astra.glb`, from `art/models/prison/gate-wall-astra-texture-02.glb`; original 4K colour texture kept. |
 | Corner tower | 1.8 x 1.8, 5.9 tall | 3.2 tall | north-west corner | A flat pillar (pilaster) down its yard face. |
-| Front walls | 2.2 tall, 0.9 thick, chunky blocks on top (0.3 to 0.6) | 1.2 tall | south wall from the west corner to x = 2.55; east wall from the north corner to z = 2.8; the south-east corner open | 40% of the back walls. Bigger blocks than the back walls'. Fade where they hide the player. |
+| Front walls | Main top about 2.2 tall (40% of 5.5); surviving top stones and end posts up to 2.75. Body about 0.9 thick, end posts about 1.1 | Main wall 1.2 tall; raised stones up to 1.5 | South wall from the west corner to end-post centre x = 2.55; east wall from the north corner to end-post centre z = 2.8; the south-east corner open. Total lengths including posts: about 12.25 south and 12.51 east | User direction 2026-09-28: match the existing stone size and texture, using the approved three-arch cell wall as the primary source. Two distinct Blender assemblies installed for play review: `front_wall_south_reused.glb` and `front_wall_east_reused.glb`. Original 4K maps retained; eight fading sections per side. South joining end extends inward to meet the gate wall. See `models/prison/reused-front-walls-review.md`. |
 | Front wall end post | 1.1 x 1.1, 2.75 tall | 1.5 tall | the two open ends, by the south-east opening | Fades too. |
+
+2026-09-28 local exception: at the user's request, the east front wall's dark olive mark at its northern top step
+was lightened to match adjacent stone. Its separate 4K colour map is `models/prison/front-wall-east-stone-touchup.png`.
+The original source maps, wall geometry and other materials are preserved; details are in the front-wall review.
+The user then requested smoothing the small rocky lumps at this join; the east wall now has a local Blender
+geometry touch-up there, with its size, UVs and textures retained. See `models/prison/smooth_east_wall.py`.
 
 ### Props
 
@@ -68,8 +74,7 @@ the north wall the back right. The blockout (`game/scripts/blockout.gd`) lays ev
 1. **Its size first.** The piece has its row in the tables above, in metres and in players, before its prompt.
 2. **ChatGPT concept.** Fork from the approved piece of its family (the cell wall, for walls), as a sibling: never
    chained off the last new piece. Use the style block and the piece's proportions from its row. One piece per
-   image. A long piece (more than about 3 times as long as it is tall) is split into kit sections (a gate section and
-   plain sections), so each block gets enough pixels in Meshy. Check with 1 image, then make 3.
+   image. Check with 1 image, then make 3.
 3. **Pick.** The user squints; Claude compares with the approved pieces and the target: block size, moss, color,
    and the proportions measured against the row. The whole family's set is checked together before any Meshy.
 4. **Meshy shape.** High Detail, Meshy 7.1, Ultra, Texture off, Image Enhancement off, the highest triangle count
@@ -79,4 +84,17 @@ the north wall the back right. The blockout (`game/scripts/blockout.gd`) lays ev
 6. **Fit.** Claude runs `art/models/prison/fit_piece.py` with the piece's height from its row, down to about 150k
    triangles, the texture kept. It keeps the original in `art/models/...`.
 7. **Check in the game,** next to the player and the pieces beside it, from the game camera, and against the target
-   picture. It is done only then.
+   picture, and for twins (below). It is done only then.
+
+## No twins
+
+Visible repetition is the surest sign of cheap or AI-made art: the eye catches the same stone or bush twice at once.
+(The user: "it comes from people copy-pasting shit. I can tell the most.")
+
+- **Big pieces the eye rests on are made once per scene:** each wall, the gate, the tower, each column. Never the
+  same model twice in one scene, not even flipped. Both front walls, say, are separate pieces (or cut from different
+  stretches of one), in the same stone.
+- **Small things may repeat, never as identical twins:** rubble, grass, flowers, ivy. Every copy is flipped, turned,
+  resized, tilted or partly buried, so no two read the same.
+- **Checked every time:** before a piece is done, Claude looks at a game screenshot for any repeat the eye could
+  catch, and fixes it before calling it done.

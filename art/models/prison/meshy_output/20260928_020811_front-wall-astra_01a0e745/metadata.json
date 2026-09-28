@@ -1,0 +1,102 @@
+{
+  "schema_version": 2,
+  "project_name": "front-wall-astra",
+  "folder": "20260928_020811_front-wall-astra_01a0e745",
+  "root_task_id": "01a0e745-53f5-7463-9cfe-5184d19483c0",
+  "created_at": "2026-09-28T09:08:11.137Z",
+  "updated_at": "2026-09-28T09:15:38.154Z",
+  "tasks": [
+    {
+      "task_id": "01a0e745-53f5-7463-9cfe-5184d19483c0",
+      "task_type": "image-to-3d",
+      "resource": "image-to-3d",
+      "endpoint": "/openapi/v1/image-to-3d",
+      "stage": "shape-01",
+      "parent_task_id": null,
+      "status": "SUCCEEDED",
+      "files": [],
+      "task_json": "task_01a0e745-53f5-7463-9cfe-5184d19483c0.json",
+      "operation_id": null,
+      "created_at": "2026-09-28T09:08:56.095Z",
+      "updated_at": "2026-09-28T09:08:56.095Z"
+    },
+    {
+      "task_id": "01a0e745-53f5-7463-9cfe-5184d19483c0",
+      "task_type": "image-to-3d",
+      "resource": "image-to-3d",
+      "endpoint": "/openapi/v1/image-to-3d",
+      "stage": "shape-01-download",
+      "parent_task_id": null,
+      "status": "SUCCEEDED",
+      "files": [],
+      "task_json": null,
+      "operation_id": null,
+      "created_at": "2026-09-28T09:09:44.744Z",
+      "updated_at": "2026-09-28T09:09:44.744Z"
+    },
+    {
+      "task_id": "01a0e745-53f5-7463-9cfe-5184d19483c0",
+      "task_type": "image-to-3d",
+      "resource": "image-to-3d",
+      "endpoint": "/openapi/v1/image-to-3d",
+      "stage": "shape-01-previews",
+      "parent_task_id": null,
+      "status": "SUCCEEDED",
+      "files": [
+        "previews/thumbnail.png",
+        "previews/thumbnail_back.png",
+        "previews/thumbnail_front.png",
+        "previews/thumbnail_left.png",
+        "previews/thumbnail_right.png"
+      ],
+      "task_json": null,
+      "operation_id": null,
+      "created_at": "2026-09-28T09:10:06.167Z",
+      "updated_at": "2026-09-28T09:10:06.167Z"
+    },
+    {
+      "task_id": "01a0e74a-27b7-7710-9103-a832f2dd3c25",
+      "task_type": "retexture",
+      "resource": "retexture",
+      "endpoint": "/openapi/v1/retexture",
+      "stage": "texture-01",
+      "parent_task_id": "01a0e745-53f5-7463-9cfe-5184d19483c0",
+      "status": "SUCCEEDED",
+      "files": [],
+      "task_json": "task_01a0e74a-27b7-7710-9103-a832f2dd3c25.json",
+      "operation_id": "front-wall-astra-texture-01-20260928",
+      "created_at": "2026-09-28T09:13:12.377Z",
+      "updated_at": "2026-09-28T09:14:50.293Z"
+    },
+    {
+      "task_id": "01a0e74a-27b7-7710-9103-a832f2dd3c25",
+      "task_type": "retexture",
+      "resource": "retexture",
+      "endpoint": "/openapi/v1/retexture",
+      "stage": "texture-01-download",
+      "parent_task_id": null,
+      "status": "SUCCEEDED",
+      "files": [],
+      "task_json": null,
+      "operation_id": null,
+      "created_at": "2026-09-28T09:15:16.377Z",
+      "updated_at": "2026-09-28T09:15:16.377Z"
+    },
+    {
+      "task_id": "01a0e74a-27b7-7710-9103-a832f2dd3c25",
+      "task_type": "retexture",
+      "resource": "retexture",
+      "endpoint": "/openapi/v1/retexture",
+      "stage": "texture-01-preview",
+      "parent_task_id": null,
+      "status": "SUCCEEDED",
+      "files": [
+        "texture-01-previews/thumbnail.png"
+      ],
+      "task_json": null,
+      "operation_id": null,
+      "created_at": "2026-09-28T09:15:38.154Z",
+      "updated_at": "2026-09-28T09:15:38.154Z"
+    }
+  ]
+}
