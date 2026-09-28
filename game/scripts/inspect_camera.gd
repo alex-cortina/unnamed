@@ -18,6 +18,7 @@ const FOV := 40.0
 static var active := false
 static var desert := false
 static var desert_chosen := false  # a key press beats the --desert launch arg
+static var blockout := true  # level 1 as its blockout (Blockout), not the real art: key B
 static var yaw := 0.0
 static var tilt := 0.25
 static var dist := 3.0
@@ -31,6 +32,10 @@ static func handle_input(event: InputEvent, tree: SceneTree) -> bool:
 			return false
 		if key.keycode == KEY_TAB:
 			active = not active
+			return true
+		if key.keycode == KEY_B:
+			blockout = not blockout
+			tree.reload_current_scene()
 			return true
 		if key.keycode == KEY_L:
 			desert = not use_desert()
@@ -76,4 +81,4 @@ static func use_desert() -> bool:
 
 
 static func label() -> String:
-	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L desert/prison yard"
+	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L desert/prison yard  ·  B blockout/art  ·  T (blockout) tall/low front walls"

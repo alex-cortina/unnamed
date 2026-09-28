@@ -131,3 +131,7 @@ fog_depth_remap={
 "type": "vec2",
 "value": Vector2(1, 0)
 }
+grade_amount={
+"type": "float",
+"value": 0.0
+}

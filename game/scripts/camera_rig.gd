@@ -11,11 +11,15 @@ extends Camera3D
 # the Hades camera
 const ISO_PITCH := deg_to_rad(38.0)
 const ISO_YAW := deg_to_rad(45.0)  # 0 = from the south; positive = from the south-east
-const ISO_SIZE := 14.5             # metres of view top to bottom on landscape screens
+const ISO_SIZE := 13.3             # metres of view top to bottom on landscape screens: the player (1.85 m) is 11% of
+                                   # it, and the prison yard (Stage.WORLD_SCALE) fills a 16:9 screen side to side
 const ISO_DIST := 20.0             # only clipping and fog care how far back it sits
-## Screen-aligned follow limits (metres along the screen's right and up directions).
-const ISO_REACH_RIGHT := 1.5
-const ISO_REACH_UP := 4.5
+## Screen-aligned follow limits (metres along the screen's right and up directions), about ISO_CENTER_UP: the whole
+## yard is in view, framed as in its target picture (its back walls' tops at the top, the front walls at the bottom),
+## so the camera only drifts a little after the player.
+const ISO_REACH_RIGHT := 0.6
+const ISO_REACH_UP := 3.15  # (the yard fills the screen's width; up and down it scrolls after the player)
+const ISO_CENTER_UP := 2.4  # (the yard's middle this far below the view's: the back walls stand up, the front is low)
 ## Orthographic view depth grows faster across the screen than the old camera's did,
 ## so fog is measured on a gentler slope, pinned to the old camera's value (DIST) at the
 ## focus point: the player sits in the same fog as before, and the screen's top and
@@ -101,7 +105,7 @@ func tick(dt: float, time: float, player_pos: Vector3) -> void:
 		# clamp along the screen's axes
 		var right := Vector3(back.z, 0.0, -back.x)
 		var r := clampf(want.dot(right), -ISO_REACH_RIGHT, ISO_REACH_RIGHT)
-		var u := clampf(-want.dot(back), -ISO_REACH_UP, ISO_REACH_UP)
+		var u := clampf(-want.dot(back), ISO_CENTER_UP - ISO_REACH_UP, ISO_CENTER_UP + ISO_REACH_UP)
 		want = right * r - back * u
 	_target.x = U.damp(_target.x, want.x, 5.0, dt)
 	_target.z = U.damp(_target.z, want.z, 5.0, dt)

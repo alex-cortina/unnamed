@@ -4,10 +4,14 @@ extends Node3D
 ## test scene (desert.gd). main.gd builds one of them and drives it through this API.
 
 ## Half the size of the walkable square; the player and thrown fireballs stay inside.
-const HALF := 9.0
+## The world's scale: level 1 is built at its target picture's measured size (the yard 11 m across) times this, so
+## it fills a 16:9 screen with the player at 11% of its height; everything but the player and the creatures is this
+## much bigger ("everything is just really giant", the user's call). See art/asset-bible.md.
+const WORLD_SCALE := 1.5
+const HALF := 5.5 * WORLD_SCALE  # (level 1's prison yard: 16.5 x 16.5 m)
 
 ## The global uniforms every lit shader reads (see shaders/common.gdshaderinc).
-const ATMOSPHERE: Array[StringName] = [&"fog_srgb", &"fog_density", &"sky_srgb", &"hemi_sky", &"hemi_ground"]
+const ATMOSPHERE: Array[StringName] = [&"fog_srgb", &"fog_density", &"sky_srgb", &"hemi_sky", &"hemi_ground", &"grade_amount"]
 
 ## xz boxes the player collides with, as Rect2(min_x, min_z, size_x, size_z).
 var obstacles: Array[Rect2] = []

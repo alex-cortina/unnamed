@@ -13,7 +13,12 @@ extends Node3D
 ## Loose leaf cards can be added too (add_card): the undergrowth outside the near walls (room.gd), over a dark core
 ## of its own (add_core).
 ##
-## Use: add_tree() for each tree, add_card() and add_core() for the undergrowth, then build().
+## Nothing of the forest cuts through the yard's walls (keep_out, keep_out_top: set before add_tree): the trees are
+## cut away inside it (KEEP_OUT in lit.gdshaderinc), a leaf card that would reach into it is dropped, and one just
+## outside it pushed out of it.
+##
+## Use: set keep_out and keep_out_top, add_tree() for each tree, add_card() and add_core() for the undergrowth, then
+## build().
 
 const OAK := preload("res://assets/props/forest/oak.glb")
 const LEAVES: Array[Texture2D] = [
@@ -27,7 +32,7 @@ const UNDER_HEX := 0x7a8058  # the undergrowth's core: a leaf sprite, tiled ever
 const UNDER_TILE := 1.3
 # the leaf cards' colour, multiplied: a little greener and cooler than the grass's (their sprites are recoloured to
 # the grass sprites' palette by cut_sprites.py --match), so the sunlit canopy reads less yellow
-const LEAF_HEX := 0xbcd6dc
+const LEAF_HEX := 0x9fbcb4  # (darker and less yellow than the grass: the forest frames the yard, in shade)
 const CARD_SIZE := Vector2(1.5, 2.1)  # metres high, a range (at the tree's own scale)
 const CARD_GAP := 0.75       # metres between card spots on the crown, at least
 const CARD_OUT := 0.2        # metres out from the crown along its normal
@@ -43,6 +48,11 @@ class Cards:
 	var tint: Array[Color] = []
 	var norm: Array[Color] = []
 
+
+## Where no leaf may be: inside this rectangle (xz) below keep_out_top (metres up); none if it has no area.
+var keep_out := Rect2()
+var keep_out_top := 0.0
+const CARD_REACH := 0.55  # of a card's size: how far round its middle it reaches (for keep_out)
 
 var _trees: Array[Transform3D] = []
 var _loose: Array[Vector4] = []   # loose cards: where (xyz) and their size in metres (w) ...
@@ -61,7 +71,11 @@ func add_tree(at: Vector3, size: float, turn: float) -> void:
 	for n in tree.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		WandererSkinned.setup_mesh(mi)
-		Mats.use_shader(mi, Mats.LIT_PROP)  # (in the shade of its own crown and its neighbours')
+		Mats.use_shader(mi, Mats.LIT_TREE)  # (in the shade of its own crown and its neighbours'; cut out of keep_out)
+		for k in mi.get_surface_override_material_count():
+			var m := mi.get_surface_override_material(k) as ShaderMaterial
+			m.set_shader_parameter("keep_out", Vector4(keep_out.position.x, keep_out.position.y, keep_out.end.x, keep_out.end.y))
+			m.set_shader_parameter("keep_out_top", keep_out_top if keep_out.has_area() else -1000.0)
 		if mi.name == "crown":
 			var core := mi.get_surface_override_material(0) as ShaderMaterial
 			core.set_shader_parameter("albedo", Mats.srgb(CORE_HEX))
@@ -103,18 +117,21 @@ func build() -> void:
 			var roll := rng.randf_range(-CARD_ROLL, CARD_ROLL)
 			var s := rng.randf_range(CARD_SIZE.x, CARD_SIZE.y) * size
 			var turn := Basis(right, up, face) * Basis(Vector3.BACK, roll)
-			var at := tree * (_spots[i] + _normals[i] * CARD_OUT)
-			_lay(kinds[rng.randi_range(0, LEAVES.size() - 1)], Transform3D(turn.scaled_local(Vector3.ONE * s), at), n,
-				rng.randf_range(0.85, 1.1))
+			var at := _clear(tree * (_spots[i] + _normals[i] * CARD_OUT), s)
+			var kind := rng.randi_range(0, LEAVES.size() - 1)
+			var shade := rng.randf_range(0.85, 1.1)
+			if at.is_finite():
+				_lay(kinds[kind], Transform3D(turn.scaled_local(Vector3.ONE * s), at), n, shade)
 	for i in _loose.size():
 		var n := _loose_n[i]
 		var face := (to_cam + n * CARD_LEAN).normalized()
 		var right := Vector3.UP.cross(face).normalized()
 		var up := face.cross(right)
 		var turn := Basis(right, up, face) * Basis(Vector3.BACK, rng.randf_range(-CARD_ROLL, CARD_ROLL))
-		var at := Vector3(_loose[i].x, _loose[i].y, _loose[i].z)
-		_lay(kinds[rng.randi_range(0, LEAVES.size() - 1)], Transform3D(turn.scaled_local(Vector3.ONE * _loose[i].w), at),
-			n, _loose_shade[i])
+		var at := _clear(Vector3(_loose[i].x, _loose[i].y, _loose[i].z), _loose[i].w)
+		var kind := rng.randi_range(0, LEAVES.size() - 1)
+		if at.is_finite():
+			_lay(kinds[kind], Transform3D(turn.scaled_local(Vector3.ONE * _loose[i].w), at), n, _loose_shade[i])
 	for k in LEAVES.size():
 		var mat := Mats.lambert(Mats.LEAVES, LEAF_HEX, LEAVES[k])
 		var mm := MultiMesh.new()
@@ -132,6 +149,25 @@ func build() -> void:
 		mmi.material_override = mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
+
+
+## Where a leaf card `size` high, meant to be at `at`, may go (see keep_out): there, if it keeps clear; pushed out
+## of keep_out, if it is just outside it; nowhere (INF) if it is over it.
+func _clear(at: Vector3, size: float) -> Vector3:
+	if not keep_out.has_area():
+		return at
+	var r := CARD_REACH * size
+	if at.y - r >= keep_out_top:
+		return at
+	var p := Vector2(at.x, at.z)
+	if keep_out.has_point(p):
+		return Vector3.INF
+	var near := p.clamp(keep_out.position, keep_out.end)
+	var d := p.distance_to(near)
+	if d >= r:
+		return at
+	var out := (p - near) / maxf(d, 1e-4) * (r - d)
+	return at + Vector3(out.x, 0.0, out.y)
 
 
 static func _lay(cards: Cards, xf: Transform3D, n: Vector3, shade: float) -> void:

@@ -66,6 +66,12 @@ const CAPE_DAMP := 6.5
 ## Set by main before _ready.
 var camera: Camera3D
 var caster: Caster
+
+## His health: he starts a run with max_health (the user's call: 100). take_damage takes from it; nothing heals
+## or kills him yet.
+const START_HEALTH := 100.0
+var max_health := START_HEALTH
+var health := START_HEALTH
 var obstacles: Array[Rect2] = []
 
 var vel := Vector3.ZERO
@@ -383,6 +389,16 @@ func request_swing() -> void:
 
 
 ## The pose values at the moment the throw starts (the throw animates from here).
+## Takes `amount` from his health (not below 0).
+func take_damage(amount: float) -> void:
+	health = maxf(0.0, health - amount)
+
+
+## Back to full health.
+func heal_full() -> void:
+	health = max_health
+
+
 ## True during a dodge.
 func dodging() -> bool:
 	return _dash_t > 0.0

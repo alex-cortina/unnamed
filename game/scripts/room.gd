@@ -1,6 +1,6 @@
 class_name Room
 extends Stage
-## Level 1: the overgrown prison yard. An 18 x 18 courtyard of pale sandstone in the evening sun,
+## Level 1: the overgrown prison yard. A 27 x 27 courtyard of pale sandstone in the evening sun,
 ## taken over by grass: a barred arch in the north wall, a barred gate in the west wall, sandstone
 ## paths breaking up into the grass (a broken column and its fallen drums: COLUMN). Its walls,
 ## paving, grass, ivy and forest are painted art (ChatGPT, Meshy); rocks and rubble are to come. A
@@ -54,18 +54,12 @@ const PIECE_W: Dictionary[String, float] = {"long": LONG_W, "long_m": LONG_W, "m
 	"short": SHORT_W, "short_m": SHORT_W}
 const CUT_WEST: Dictionary[String, bool] = {"long": true, "mid": true, "short_m": true, "long_m": false, "mid_m": false,
 	"short": false}
-# the rows of pieces (in order along their own east; each fits its wall exactly): the north wall's either side of the
-# arch wall, from its end pillar out to the north-east corner, and from the north-west corner in to it
-const NORTH_EAST_ROW: Array[String] = ["mid", "short_m"]
-const NORTH_WEST_ROW: Array[String] = ["short", "mid_m"]
-# ... the south wall's (low) from its west end, hidden in the west wall, to its end pillar at the south-east corner;
-# the east wall's (low) from its south end, hidden in that corner, north to its north end, hidden in the north wall
-const SOUTH_ROW: Array[String] = ["long", "short_m", "long", "long", "short_m", "long"]
-const EAST_ROW: Array[String] = ["long", "long", "long", "long_m", "long_m"]
-# ... and the west wall's, south to north: from its end pillar at the south-west corner to a post at the gate's south
-# side, and from a post at its north side to its end pillar against the north wall
-const WEST_SOUTH_ROW: Array[String] = ["long_m", "long_m"]
-const WEST_NORTH_ROW: Array[String] = ["long", "long"]
+# the rows of pieces fill their stretch of wall exactly (_fill_row: as many long pieces as fit, a mid or short one
+# or two among them, each join's overlap within CUT_GIVE of CUT_IN), of pieces with their cut ends one way (all the
+# joins a cut end into a pillar): CUT_WEST_KINDS or CUT_EAST_KINDS (long, mid, short)
+const CUT_GIVE := 0.12
+const CUT_WEST_KINDS: Array[String] = ["long", "mid", "short_m"]
+const CUT_EAST_KINDS: Array[String] = ["long_m", "mid_m", "short"]
 # the pillar (art/models/prison: a Meshy pillar, textured from the arch wall's picture, made by pillar.py): the whole
 # one ("pillar", 3.7 m, as tall as the walls), stumps of it ("stump_1" to "stump_5": its base and 1 to 5 drums) and a
 # drum ("drum", centred on its middle); its base's width, a drum's height and radius (pillar.py SIZE, JOINTS)
@@ -93,7 +87,7 @@ const WEST_GATE := Vector2(2.6, 3.66)  # (as high as its posts, their spear tips
 const GROUND_TEX := preload("res://assets/textures/prison/ground_grass.png")
 const GROUND_TILE := 6.0
 
-# the paths: paving from the south wall to the cell, and from the west gate to it
+# the paths: paving from the cell, and from the west gate, to where they cross in the middle
 const PATH_W := 2.6  # (the west gate's width)
 const PLAZA := 4.4  # a square of paving where they cross
 # ... paved with a painted, seamless texture of rows of sandstone slabs (art/textures/prison: ChatGPT's, made in the
@@ -124,11 +118,11 @@ const HAZE_DENSITY := 0.016
 const SKY_HEX := 0x8492bc
 const HEMI_SKY_HEX := 0xa8b4dc   # cool light from the evening sky ...
 const HEMI_GROUND_HEX := 0x6e6c44  # ... and olive light bounced off the grass
-const HEMI_INTENSITY := 2.9
+const HEMI_INTENSITY := 2.4
 
 # the grass: candidates on a jittered grid, kept by density (see _grass_at)
 const GRASS_STEP := 0.5
-const GRASS_REACH := 21.0  # metres from the middle the grass grows out to
+const GRASS_REACH := HALF + 12.0  # metres from the middle the grass grows out to
 const FLOWER_SHARE := Vector2(0.04, 0.025)  # of the clumps: with white flowers, with purple ones
 # ... each clump one of six painted sprites (art/textures/prison: ChatGPT's grass-sprites-chatgpt.png, cut by
 # cut_sprites.py): short, medium, tall, with white flowers, with purple flowers, broad-leaved weeds; for each, its width
@@ -164,7 +158,7 @@ const OAK_SCALE := Vector2(0.75, 1.25)
 const TRUNK_OFF := 1.2
 const FAR_STRIP := 0.8
 const FOREST_STEP := 4.2
-const FOREST_REACH := 34.0
+const FOREST_REACH := HALF + 25.0
 # ... and first, a close row along the far walls (the part of the forest the camera sees most): trunks WALL_ROW
 # metres behind them (a range), about ROW_STEP apart; no two trunks closer than TRUNK_GAP
 const WALL_ROW := Vector2(1.5, 3.0)
@@ -251,6 +245,7 @@ var _wall_meshes: Array[MeshInstance3D] = []  # every wall piece (for the ivy: t
 
 func _ready() -> void:
 	Stage.set_atmosphere(HAZE_HEX, HAZE_DENSITY, SKY_HEX, HEMI_SKY_HEX, HEMI_GROUND_HEX, HEMI_INTENSITY)
+	RenderingServer.global_shader_parameter_set(&"grade_amount", 1.0)  # (the painted look: resolve.gdshader)
 	var wall_tex := ProcTextures.prison_wall()
 	_wall_mat = Mats.lambert(Mats.LIT_ROOM, 0xffffff, wall_tex)
 	_cap_mat = Mats.lambert(Mats.LIT_ROOM, 0xc8c0b0, wall_tex)
@@ -353,29 +348,35 @@ func _add_walls() -> void:
 	var corner := h + PLAIN_T
 	_place(ARCH_WALL, Vector3(0.0, 0.0, zc), 0.0)
 	_arch_gate(Vector3(ARCH_X, 0.0, zc))
-	_lay_row(PLAIN_WALL, NORTH_EAST_ROW, Vector3(ARCH_WALL_W / 2.0 - CUT_IN, 0.0, zc), 0.0, Part.ALWAYS)
-	_lay_row(PLAIN_WALL, NORTH_WEST_ROW, Vector3(-corner, 0.0, zc), 0.0, Part.ALWAYS)
+	var arch_end := ARCH_WALL_W / 2.0 - CUT_IN
+	_fill_lay(PLAIN_WALL, CUT_WEST_KINDS, corner - arch_end, Vector3(arch_end, 0.0, zc), 0.0, Part.ALWAYS)
+	_fill_lay(PLAIN_WALL, CUT_EAST_KINDS, corner - arch_end, Vector3(-corner, 0.0, zc), 0.0, Part.ALWAYS)
 	# the west wall: two rows of plain pieces, their fronts to the yard, a gate post either side of the gate (each row's
 	# cut end in a post), iron bars between the posts
 	var xc := -h - PLAIN_T / 2.0
 	var g0 := WEST_GATE_Z - WEST_GATE.x / 2.0
 	var g1 := WEST_GATE_Z + WEST_GATE.x / 2.0
-	_lay_row(PLAIN_WALL, WEST_SOUTH_ROW, Vector3(xc, 0.0, corner), PI / 2.0, Part.ALWAYS)
+	var south_post := g1 + POST_W - CUT_IN  # (each row's cut end CUT_IN into its post)
+	var north_post := g0 - POST_W + CUT_IN
 	var north_end := -h - 0.03  # (against the north wall's end pillar)
-	_lay_row(PLAIN_WALL, WEST_NORTH_ROW, Vector3(xc, 0.0, north_end + _row_length(WEST_NORTH_ROW)), PI / 2.0, Part.ALWAYS)
+	_fill_lay(PLAIN_WALL, CUT_EAST_KINDS, corner - south_post, Vector3(xc, 0.0, corner), PI / 2.0, Part.ALWAYS)
+	_fill_lay(PLAIN_WALL, CUT_WEST_KINDS, north_post - north_end, Vector3(xc, 0.0, north_post), PI / 2.0, Part.ALWAYS)
 	_place_piece(PLAIN_WALL, "post", Vector3(xc, 0.0, g1 + POST_W / 2.0), PI / 2.0)
 	_place_piece(PLAIN_WALL, "post", Vector3(xc, 0.0, g0 - POST_W / 2.0), PI / 2.0)
 	_west_gate(Vector3(xc, 0, WEST_GATE_Z), Vector3.BACK, Vector3.RIGHT, WEST_GATE)
 	# the near walls: rows of pieces, their fronts to the camera; tall ones fade where they hide the player (the low
 	# east one, with the old camera, a full-height block instead)
-	var south_from := corner - _row_length(SOUTH_ROW)
-	var east_from := -h - CUT_IN + _row_length(EAST_ROW)
-	if NEAR_TALL:
-		_lay_row(PLAIN_WALL, SOUTH_ROW, Vector3(south_from, 0.0, h + LOW_T / 2.0), 0.0, Part.ALWAYS, true)
-		_lay_row(PLAIN_WALL, EAST_ROW, Vector3(h + LOW_T / 2.0, 0.0, east_from), PI / 2.0, Part.ALWAYS, true)
-	else:
-		_lay_row(LOW_PIECES, SOUTH_ROW, Vector3(south_from, -LOW_SINK, h + LOW_T / 2.0), 0.0, Part.ALWAYS)
-		_lay_row(LOW_PIECES, EAST_ROW, Vector3(h + LOW_T / 2.0, -LOW_SINK, east_from), PI / 2.0, Part.CUTAWAY)
+	# (the south wall from its west end, hidden in the west wall, to its end pillar at the south-east corner; the east
+	# wall from its south end, hidden in that corner, north to its north end, in the north wall)
+	var south_from := -h - 0.27
+	var east_from := h + 0.415
+	var east_to := -h - CUT_IN
+	var scene := PLAIN_WALL if NEAR_TALL else LOW_PIECES
+	var y := 0.0 if NEAR_TALL else -LOW_SINK
+	_fill_lay(scene, CUT_WEST_KINDS, corner - south_from, Vector3(south_from, y, h + LOW_T / 2.0), 0.0, Part.ALWAYS, NEAR_TALL)
+	_fill_lay(scene, CUT_WEST_KINDS, east_from - east_to, Vector3(h + LOW_T / 2.0, y, east_from), PI / 2.0,
+		Part.ALWAYS if NEAR_TALL else Part.CUTAWAY, NEAR_TALL)
+	if not NEAR_TALL:
 		_block(1, WALL_H, 2 * h, h + 0.5, WALL_H / 2, 0, null, false, true, Part.OLD_CAMERA)
 		_block(1.3, 0.25, 2 * h, h + 0.5, WALL_H + 0.125, 0, _cap_mat, false, true, Part.OLD_CAMERA)
 
@@ -420,9 +421,10 @@ func _place_piece(scene: PackedScene, piece: String, at: Vector3, yaw: float = 0
 
 
 ## A row of wall pieces (`names`, in order along the pieces' own east), the first one's west end at `start`, turned
-## `yaw` about the vertical. Where a cut end meets an end pillar it goes CUT_IN into it; two pillars just touch. With
-## `fading`, they fade where they hide the player.
-func _lay_row(scene: PackedScene, names: Array[String], start: Vector3, yaw: float, part: Part, fading: bool = false) -> void:
+## `yaw` about the vertical. Where a cut end meets an end pillar it goes `overlap` into it; two pillars just touch.
+## With `fading`, they fade where they hide the player.
+func _lay_row(scene: PackedScene, names: Array[String], start: Vector3, yaw: float, part: Part, fading: bool = false,
+		overlap: float = CUT_IN) -> void:
 	var east := Vector3(cos(yaw), 0.0, -sin(yaw))
 	var along := 0.0
 	for i in names.size():
@@ -430,9 +432,53 @@ func _lay_row(scene: PackedScene, names: Array[String], start: Vector3, yaw: flo
 		if i > 0:
 			assert(not (CUT_WEST[piece] and not CUT_WEST[names[i - 1]]), "two cut ends meet in a row of wall pieces")
 			if CUT_WEST[piece] or not CUT_WEST[names[i - 1]]:
-				along -= CUT_IN
+				along -= overlap
 		_place_piece(scene, piece, start + east * (along + PIECE_W[piece] / 2.0), yaw, part, fading)
 		along += PIECE_W[piece]
+
+
+## A row of wall pieces of `kinds` (see CUT_WEST_KINDS) filling `length` m exactly from `start` (as _lay_row lays it).
+func _fill_lay(scene: PackedScene, kinds: Array[String], length: float, start: Vector3, yaw: float, part: Part,
+		fading: bool = false) -> void:
+	var names: Array[String] = []
+	var overlap := _fill_row(length, kinds, names)
+	_lay_row(scene, names, start, yaw, part, fading, overlap)
+
+
+## Picks the pieces (of `kinds`: long, mid, short) for a row `length` m long, into `names`: the fewest that fill it
+## (their joins' overlaps within CUT_GIVE of CUT_IN), as many long ones as can be, the others spread among them.
+## Returns the overlap at each join.
+static func _fill_row(length: float, kinds: Array[String], names: Array[String]) -> float:
+	var w: Array[float] = [PIECE_W[kinds[0]], PIECE_W[kinds[1]], PIECE_W[kinds[2]]]
+	var best := Vector3i(-1, 0, 0)
+	var best_score := INF
+	for a in 16:
+		for b in 3:
+			for c in 3:
+				var n := a + b + c
+				if n == 0:
+					continue
+				var slack := length - (a * w[0] + b * w[1] + c * w[2] - CUT_IN * (n - 1))
+				if absf(slack) > CUT_GIVE * maxf(n - 1, 0.25):
+					continue
+				var score := n * 10.0 + b + c * 2.0 + absf(slack)
+				if score < best_score:
+					best_score = score
+					best = Vector3i(a, b, c)
+	assert(best.x >= 0, "no row of wall pieces fills %.2f m" % length)
+	names.clear()
+	for i in best.x:
+		names.append(kinds[0])
+	var others: Array[String] = []
+	for i in best.y:
+		others.append(kinds[1])
+	for i in best.z:
+		others.append(kinds[2])
+	for i in others.size():  # (spread among the long ones)
+		names.insert(roundi(float(i + 1) * names.size() / (others.size() + 1)), others[i])
+	var count := names.size()
+	var total := best.x * w[0] + best.y * w[1] + best.z * w[2]
+	return CUT_IN if count < 2 else (total - length) / (count - 1)
 
 
 ## Hangs the ivy on the four walls (see IVY).
@@ -899,7 +945,8 @@ func _add_paths() -> void:
 func _paving_rects() -> Array[Vector4]:
 	var h := HALF
 	return [
-		Vector4(-PATH_W / 2.0, -h, PATH_W / 2.0, h + 0.3),               # the south wall to the cell
+		Vector4(-PATH_W / 2.0, -h, PATH_W / 2.0, WEST_GATE_Z),  # the cell to where they cross (not on to the south wall,
+		                                                      # where it went nowhere: the user's call)
 		Vector4(-h - 1.0, WEST_GATE_Z - PATH_W / 2.0, 0.0, WEST_GATE_Z + PATH_W / 2.0),  # the west gate to it
 		Vector4(-PLAZA / 2.0, WEST_GATE_Z - PLAZA / 2.0, PLAZA / 2.0, WEST_GATE_Z + PLAZA / 2.0),  # where they cross
 	]
@@ -976,6 +1023,10 @@ func _add_forest() -> void:
 		x += FOREST_STEP
 	var forest := Forest.new()
 	add_child(forest)
+	# (no leaf or branch inside the walls below their tops: the tallest, the arch wall's, is 3.98 m)
+	forest.keep_out = Rect2(Vector2(-HALF - PLAIN_T, -HALF - ARCH_WALL_D),
+		Vector2(2.0 * HALF + PLAIN_T + LOW_T, 2.0 * HALF + ARCH_WALL_D + LOW_T))
+	forest.keep_out_top = 4.1
 	for at in spots:
 		var size := rng.randf_range(OAK_SCALE.x, OAK_SCALE.y)
 		var turn := rng.randf() * TAU
@@ -1180,7 +1231,8 @@ func _add_shafts() -> void:
 	var across := up.cross(to_cam).normalized()
 	var facing := across.cross(up).normalized()
 	# the low sun through the west gate: where its rays land, and the way back to the gate
-	var feet: Array[Vector3] = [Vector3(-3.6, 0, WEST_GATE_Z - 0.9), Vector3(-4.4, 0, WEST_GATE_Z + 0.3), Vector3(-3.0, 0, WEST_GATE_Z + 1.2)]
+	var feet: Array[Vector3] = [Vector3(-HALF + 5.4, 0, WEST_GATE_Z - 0.9), Vector3(-HALF + 4.6, 0, WEST_GATE_Z + 0.3),
+		Vector3(-HALF + 6.0, 0, WEST_GATE_Z + 1.2)]
 	var widths: Array[float] = [0.9, 1.3, 0.8]
 	for i in feet.size():
 		var m := ShaderMaterial.new()

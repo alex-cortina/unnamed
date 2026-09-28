@@ -3,6 +3,7 @@ extends Node
 ## Scene root: sets up the 3D view, builds the world, routes input, and runs every
 ## system in the sketch's order.
 
+const SHOW_HINT := false  # the controls hint along the bottom of the screen (off: the user wants the screen clean)
 const HINT := "WASD move · Mouse aim · LMB sword · RMB rock throw · Space dodge"
 
 ## Debug only, set by the scripted demo (demo_driver.gd): keep the charge through focus
@@ -22,6 +23,7 @@ var _rocks: Rocks
 var _viewer: ModelViewer  # debug only (--model-view)
 var _recorder: FlightRecorder  # dev tool: the last seconds of play, saved with F8
 var _hint: Label
+var _health_bar: HealthBar
 var _mouse := Vector2.ZERO
 var _time := 0.0
 
@@ -43,6 +45,8 @@ func _ready() -> void:
 
 	if InspectCamera.use_desert():
 		_stage = Desert.new()
+	elif InspectCamera.blockout:
+		_stage = Blockout.new()
 	else:
 		_stage = Room.new()
 	_world.add_child(_stage)
@@ -68,7 +72,9 @@ func _ready() -> void:
 	_world.add_child(_rocks)
 	_caster.rocks = _rocks
 
-	_add_hint()
+	if SHOW_HINT:
+		_add_hint()
+	_add_health_bar()
 	_mouse = get_viewport().get_visible_rect().size / 2.0
 
 	_recorder = FlightRecorder.new()
@@ -113,6 +119,18 @@ func _create_view() -> Node3D:
 	env.fog_enabled = false  # FogExp2 is applied by the shaders
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 1.0
+	env.glow_enabled = true  # (bloom: the brightest spots, the sunlit stone, spill a soft glow round them)
+	env.glow_hdr_threshold = 0.72
+	env.glow_hdr_scale = 1.2
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.set_glow_level(0, 0.0)
+	env.set_glow_level(1, 0.0)
+	env.set_glow_level(2, 0.6)
+	env.set_glow_level(3, 1.0)
+	env.set_glow_level(4, 0.8)
+	env.set_glow_level(5, 0.5)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	view.add_child(we)
@@ -160,9 +178,20 @@ func _add_hint() -> void:
 	add_child(layer)
 
 
+## The player's health bar, bottom left (health_bar.gd).
+func _add_health_bar() -> void:
+	var layer := CanvasLayer.new()
+	_health_bar = HealthBar.new()
+	_health_bar.wizard = _wizard
+	layer.add_child(_health_bar)
+	add_child(layer)
+
+
 func _update_hint() -> void:
+	if _hint == null:
+		return
 	var cam := "old" if CameraRig.old_camera else "Hades"
-	_hint.text = HINT + "\n1 zombie  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam
+	_hint.text = HINT + "\n1 zombie  ·  2 hurt, 3 heal  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam
 
 
 ## Key 1 (dev tool): stands a new zombie in front of the player; each press adds one.
@@ -192,6 +221,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key.pressed and not key.echo and key.keycode == KEY_1:
 			_spawn_zombie()
+			return
+		if key.pressed and not key.echo and key.keycode == KEY_2:  # (dev tool: try the health bar)
+			_wizard.take_damage(10.0)
+			return
+		if key.pressed and not key.echo and key.keycode == KEY_3:
+			_wizard.heal_full()
 			return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion

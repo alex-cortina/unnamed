@@ -3,14 +3,15 @@ extends Node3D
 ## The flower zombie (art/models/zombie): the Meshy model with its flowers painted off,
 ## rigged by Mixamo, clips made by art/models/zombie/scripts/clips.py. He crawls after
 ## `target` for CRAWL_TIME, stands up, then runs at it (Mixamo "Zombie Running"). Within
-## ATTACK_RANGE he attacks (Mixamo "Zombie Attack"), again and again while the target
-## stays close; if it gets away, he runs after it again. The player's sword makes him
+## ATTACK_RANGE he attacks (Mixamo "Zombie Attack"), running on through it (see ATTACK_STOP); the swipe throws him
+## down, and he gets up and runs at the target again (see SWIPE_END). The player's sword makes him
 ## flinch once he is on his feet (Mixamo's two "Zombie Reaction Hit": `hit`, a head snap,
 ## `hit_light`, the same muted, and `hit_2`, a double-over; see _start_hit). Hits do not
-## move him (no knockback); on the ground (crawling, standing up) he ignores it for now. Key 1 puts a new one in front of the player (see
-## main.gd). He faces +Z, like the wanderer.
+## move him (no knockback); on the ground (crawling, standing up) he ignores it for now. Hits take his health; at 0
+## he bursts into his bones (see MAX_HEALTH). Key 1 puts a new one in
+## front of the player (see main.gd). He faces +Z, like the wanderer.
 
-enum State { CRAWL, STAND, RUN, ATTACK, HIT }
+enum State { CRAWL, STAND, RUN, ATTACK, HIT, FALL }
 
 const SCENE := preload("res://assets/characters/zombie/zombie_clips.glb")
 const SPAWN_DIST := 3.0  # meters in front of the player
@@ -27,15 +28,51 @@ const CRAWL_TIME := 2.0  # seconds of crawl before he stands (clips.py CRAWL_TIM
 const STAND_PLAYBACK := 1.5
 
 ## The run's own speed: 2.92 m per 0.73 s loop (STRIDE in clips.py).
-const RUN_SPEED := 3.9798
+const RUN_CLIP_SPEED := 3.9798
+## ... but he runs a little faster than the player (the user's call): RUN_FASTER times his speed, the run clip sped up
+## to match (RUN_PLAYBACK), so his feet still keep to the ground.
+const RUN_FASTER := 1.1
+const RUN_SPEED := Wizard.MOVE_SPEED * RUN_FASTER
+const RUN_PLAYBACK := RUN_SPEED / RUN_CLIP_SPEED
 const RUN_TURN := deg_to_rad(180.0)  # per second
 
 ## The attack: 2.38 s, the swipe's hit at about 0.92 s (ATTACK in clips.py). He starts it
 ## this close to the target, and turns toward it only in the wind-up's first
 ## ATTACK_TRACK seconds; after that he is committed.
-const ATTACK_RANGE := 1.0
+const ATTACK_RANGE := 2.2
 const ATTACK_TRACK := 0.5
+## He keeps running through his attack (the user's call): until the swipe's hit he runs on toward the target (his
+## wind-up's ATTACK_TRACK s turning to it, then committed), slowing to stop once ATTACK_STOP m from him; after the
+## hit he turns and runs after him again. His legs run (the run clip, laid over the attack's: RUN_LEGS) as fast as he moves; his
+## upper body swipes.
+const ATTACK_STOP := 1.35  # (he slows to a stop about 0.5 m nearer)
+const RUN_LEGS: Array[String] = ["Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase", "RightUpLeg", "RightLeg",
+	"RightFoot", "RightToeBase"]
 const ATTACK_TURN := deg_to_rad(180.0)  # per second
+## The swipe hurts the player at its hit (SWIPE_AT s into the attack), once, if he is then within SWIPE_REACH m and
+## SWIPE_CONE of the way the zombie faces: SWIPE_DAMAGE (the user's call: 33, three hits and a bit to kill).
+const SWIPE_AT := 0.92
+const SWIPE_REACH := 1.5
+const SWIPE_CONE := deg_to_rad(70.0)
+const SWIPE_DAMAGE := 33.0
+## The swipe throws him down (the user's call): once its follow-through ends (SWIPE_END s in), he falls over FALL_TIME s
+## (for now faked: blended into the stand-up's first pose, lying down; a real fall clip is to come), sliding on with his
+## momentum (slowing FALL_SLOW m/s each second), lies FALL_LIE s, then stands up and runs again. While down his hits
+## are ignored, as on the ground before he first stands.
+const SWIPE_END := 1.1
+const FALL_TIME := 0.4
+const FALL_LIE := 0.35
+const FALL_SLOW := 8.0
+
+## Several of them do not bunch into one (the user's call): no two stand nearer than BODY_GAP m (they push each other
+## apart), and running at the target each makes for his own place round it (RING m out), their places shared out
+## round it (see _surround_goal), so they come at it from all sides.
+const BODY_GAP := 0.9
+const RING := 1.4
+## ... getting there he goes round the target, not through: toward a point at most CIRCLE_STEP further round, a
+## little further out; he swipes only once he is within ON_SPOT of the way to his place.
+const CIRCLE_STEP := deg_to_rad(55.0)
+const ON_SPOT := deg_to_rad(30.0)
 
 ## His body, for sword hits: a capsule from his hips to his head, and one from his hips
 ## down to the ground (his legs), both from this frame's pose. Generous (his arms and
@@ -59,6 +96,13 @@ const HIT_2_IMPACT := 0.317
 ## frames as the attack asks (Wizard.sword_hitstop). Counted in frames, not seconds, so
 ## every hit of one kind freezes exactly as long. Hits during a freeze do not add to it.
 
+## His health (the user's call: 100), and what each hit takes from it (the user's calls: the combo's swings 33, 25
+## and 50, the dash attack 40; a rock, Claude's pick, 15). At 0 he dies: he bursts into his bones (BoneBurst).
+const MAX_HEALTH := 100.0
+const SWING_DAMAGE: Array[float] = [33.0, 25.0, 50.0]
+const DASH_DAMAGE := 40.0
+const ROCK_DAMAGE := 15.0
+
 ## A rock (Rocks, the player's right click) makes him flinch as a sword hit does: this many frames of hitstop,
 ## this hitstun (seconds), the muted head snap (`hit_light`), sped to end with it.
 const ROCK_HITSTOP := 3
@@ -76,10 +120,18 @@ var _head_bone := -1
 var _chest_bone := -1
 var _blade_last := PackedVector3Array()  # the blade last frame, while it cuts
 var _cut_hit := false  # this cut has hit him already (one hit per cut)
+var health := MAX_HEALTH
+var _swiped := false  # this attack's swipe has come (it hits once)
+var _fall_t := 0.0     # seconds since he began to fall
+var _on_spot := true   # he is round the target where his place is (see _surround_goal): he may swipe
 var _stun_left := 0.0  # seconds of hitstun left (Wizard.sword_hitstun), while in HIT
 static var _stop_until := -1  # the process frame the hitstop ends on, or -1: none
 
 var _anim: AnimationPlayer
+var _run_clip: Animation
+var _legs: Array[Vector3i] = []  # RUN_LEGS: bone, and its rotation and position tracks in the run clip (-1: none)
+var _run_t := 0.0     # the run clip's time the legs are at, in the attack
+var _attack_speed := 0.0  # metres per second he moves in the attack
 var _state := State.CRAWL
 var _crawl_left := CRAWL_TIME
 ## Root motion (stand_up): the clip's rig position track, which this script
@@ -112,6 +164,23 @@ func _init() -> void:
 				_root_tracks[clip] = t
 				a.track_set_enabled(t, false)
 	_anim.animation_finished.connect(_on_clip_done)
+	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL  # (advanced in _process, then
+	# the legs laid over it)
+	_run_clip = _anim.get_animation("run")
+	for bone_name in RUN_LEGS:
+		var b := _find_bone(bone_name)
+		if b < 0:
+			continue
+		var rot := -1
+		var pos := -1
+		for t in _run_clip.get_track_count():
+			if _run_clip.track_get_path(t).get_concatenated_subnames() != _skeleton.get_bone_name(b):
+				continue
+			if _run_clip.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+				rot = t
+			elif _run_clip.track_get_type(t) == Animation.TYPE_POSITION_3D:
+				pos = t
+		_legs.append(Vector3i(b, rot, pos))
 	_anim.play("crawl")
 
 
@@ -135,6 +204,9 @@ func _find_bone(mixamo: String) -> int:
 
 
 func _process(dt: float) -> void:
+	_anim.advance(dt)
+	if _state == State.ATTACK:
+		_run_legs(dt)
 	_check_sword()
 	match _state:
 		State.CRAWL:
@@ -146,17 +218,35 @@ func _process(dt: float) -> void:
 		State.STAND:
 			_follow_root(_anim.current_animation_position)
 		State.RUN:
-			if _distance() <= ATTACK_RANGE:
+			if _distance() <= ATTACK_RANGE and _on_spot:
 				_start_attack()
 			else:
-				_chase(dt, RUN_SPEED, RUN_TURN, 1.0)
+				_chase(dt, RUN_SPEED, RUN_TURN, RUN_PLAYBACK)
 		State.ATTACK:
-			if _anim.current_animation_position < ATTACK_TRACK:
+			var at := _anim.current_animation_position
+			if at < ATTACK_TRACK:
 				_turn_to_target(dt, ATTACK_TURN)
+			elif at >= SWIPE_AT:
+				_turn_to_target(dt, RUN_TURN)
+			var want := RUN_SPEED if _distance() > ATTACK_STOP else 0.0
+			_attack_speed = move_toward(_attack_speed, want, dt * RUN_SPEED * 6.0)
+			position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _attack_speed * dt
+			if not _swiped and at >= SWIPE_AT:
+				_swiped = true
+				_swipe()
+			if at >= SWIPE_END:
+				_start_fall()
+		State.FALL:
+			_fall_t += dt
+			_attack_speed = maxf(0.0, _attack_speed - FALL_SLOW * dt)
+			position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _attack_speed * dt
+			if _fall_t >= FALL_TIME + FALL_LIE:
+				_start_stand()
 		State.HIT:
 			_stun_left -= dt  # (frozen by the hitstop: it counts from the end of the freeze)
 			if _stun_left <= 0.0:
 				_act()
+	_keep_apart()
 
 
 ## How far the target is along the ground (far away when there is none).
@@ -169,9 +259,78 @@ func _distance() -> float:
 func _turn_to_target(dt: float, turn_rate: float) -> void:
 	if target == null:
 		return
-	var to := Vector3(target.position.x - position.x, 0.0, target.position.z - position.z)
+	_turn_to(target.position, dt, turn_rate)
+
+
+## Turns toward `point` (at most turn_rate a second).
+func _turn_to(point: Vector3, dt: float, turn_rate: float) -> void:
+	var to := Vector3(point.x - position.x, 0.0, point.z - position.z)
+	if to.length_squared() < 1e-6:
+		return
 	var turn := wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
 	rotation.y = wrapf(rotation.y + clampf(turn, -turn_rate * dt, turn_rate * dt), -PI, PI)
+
+
+## Where he makes for, running at the target (see RING): his place round it. The zombies after this target share
+## the circle round it out evenly (one place each, TAU / how many apart); their places turn with the one nearest
+## the target (he keeps his own way in), and each of the rest takes the free place nearest the way he is round it
+## now, in turn, nearest the target first. Going round to it: see CIRCLE_STEP. Alone, he runs straight at it.
+func _surround_goal() -> Vector3:
+	var at := target.position
+	var pack: Array[Zombie] = []
+	for e in get_tree().get_nodes_in_group(&"enemies"):
+		if e is Zombie and (e as Zombie).target == target:
+			pack.append(e as Zombie)
+	if pack.size() < 2:
+		_on_spot = true
+		return at
+	pack.sort_custom(func(p: Zombie, q: Zombie) -> bool:
+		return p.position.distance_squared_to(at) < q.position.distance_squared_to(at))
+	var way := func(z: Zombie) -> float: return atan2(z.position.z - at.z, z.position.x - at.x)
+	var base: float = way.call(pack[0])
+	var step := TAU / pack.size()
+	var free: Array[float] = []
+	for k in pack.size():
+		free.append(base + k * step)
+	var mine := base
+	for z in pack:
+		var a: float = way.call(z)
+		var best := 0
+		for k in free.size():
+			if absf(wrapf(free[k] - a, -PI, PI)) < absf(wrapf(free[best] - a, -PI, PI)):
+				best = k
+		if z == self:
+			mine = free[best]
+			break
+		free.remove_at(best)
+	var now: float = way.call(self)
+	var off := wrapf(mine - now, -PI, PI)
+	_on_spot = absf(off) <= ON_SPOT
+	if absf(off) <= CIRCLE_STEP:
+		return at + Vector3(cos(mine), 0.0, sin(mine)) * RING
+	# (round, not through: a step round, at least as far out as the ring and a little)
+	var r := maxf(Vector2(position.x - at.x, position.z - at.z).length(), RING + 0.8)
+	var step_to := now + signf(off) * CIRCLE_STEP
+	return at + Vector3(cos(step_to), 0.0, sin(step_to)) * r
+
+
+## Keeps him BODY_GAP from every other zombie: each pushes away half of how much they overlap (the other the rest).
+## Moved by root motion (standing up), its start moves with him.
+func _keep_apart() -> void:
+	var shift := Vector3.ZERO
+	for e in get_tree().get_nodes_in_group(&"enemies"):
+		if e == self or not e is Zombie:
+			continue
+		var d := Vector3(position.x - (e as Zombie).position.x, 0.0, position.z - (e as Zombie).position.z)
+		var dist := d.length()
+		if dist >= BODY_GAP:
+			continue
+		var away := d / dist if dist > 1e-4 else Vector3(cos(get_instance_id() * 0.37), 0.0, sin(get_instance_id() * 0.37))
+		shift += away * (BODY_GAP - dist) * 0.5
+	if shift == Vector3.ZERO:
+		return
+	position += shift
+	_root_from += shift
 
 
 ## Turns toward the target and moves forward; holds still once close.
@@ -182,8 +341,16 @@ func _chase(dt: float, speed: float, turn_rate: float, playback: float) -> void:
 		_anim.speed_scale = 0.0
 		return
 	_anim.speed_scale = playback
-	_turn_to_target(dt, turn_rate)
+	_turn_to(_surround_goal(), dt, turn_rate)
 	position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed * dt
+
+
+## Down he goes (see SWIPE_END): into the stand-up's first pose, held.
+func _start_fall() -> void:
+	_state = State.FALL
+	_fall_t = 0.0
+	_anim.speed_scale = 1.0
+	_play("stand_up", 0.0, FALL_TIME)  # (from its start, not moving on: he blends down into it)
 
 
 func _start_stand() -> void:
@@ -220,15 +387,41 @@ func chest_point() -> Vector3:
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_chest_bone).origin
 
 
+## His legs in the attack: the run clip's (at _run_t, going on as fast as he moves), laid over the attack's by how
+## fast he moves (none standing: the attack's own legs).
+func _run_legs(dt: float) -> void:
+	var w := clampf(_attack_speed / RUN_SPEED, 0.0, 1.0)
+	_run_t = fposmod(_run_t + dt * w * RUN_PLAYBACK, _run_clip.length)
+	if w <= 0.001:
+		return
+	for leg in _legs:
+		if leg.y >= 0:
+			var q := _run_clip.rotation_track_interpolate(leg.y, _run_t)
+			_skeleton.set_bone_pose_rotation(leg.x, _skeleton.get_bone_pose_rotation(leg.x).slerp(q, w))
+		if leg.z >= 0:
+			var v := _run_clip.position_track_interpolate(leg.z, _run_t)
+			_skeleton.set_bone_pose_position(leg.x, _skeleton.get_bone_pose_position(leg.x).lerp(v, w))
+
+
+## The swipe's hit: the player takes SWIPE_DAMAGE if he is in reach (SWIPE_REACH, SWIPE_CONE).
+func _swipe() -> void:
+	if not target is Wizard:
+		return
+	var to := Vector3(target.position.x - position.x, 0.0, target.position.z - position.z)
+	var ahead := Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+	if to.length() <= SWIPE_REACH and (to.length() < 0.05 or ahead.angle_to(to) <= SWIPE_CONE):
+		(target as Wizard).take_damage(SWIPE_DAMAGE)
+
+
 ## His state's name, for the flight recorder.
 func state_name() -> String:
-	return ["CRAWL", "STAND", "RUN", "ATTACK", "HIT"][_state]
+	return ["CRAWL", "STAND", "RUN", "ATTACK", "HIT", "FALL"][_state]
 
 
 ## True when he stops the player's swing lunge (Wizard._enemy_ahead): once he stands, as
 ## the sword can hit him then.
 func blocks_lunge() -> bool:
-	return _state != State.CRAWL and _state != State.STAND
+	return _state != State.CRAWL and _state != State.STAND and _state != State.FALL
 
 
 ## A sword hit: once he stands, a cutting blade that crosses his body makes him flinch.
@@ -243,7 +436,7 @@ func _check_sword() -> void:
 		return
 	var last := _blade_last if not _blade_last.is_empty() else blade
 	_blade_last = blade
-	if _cut_hit or _state == State.CRAWL or _state == State.STAND or _hips_bone < 0:
+	if _cut_hit or _state == State.CRAWL or _state == State.STAND or _state == State.FALL or _hips_bone < 0:
 		return
 	var hips := _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
 	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
@@ -261,7 +454,7 @@ func _check_sword() -> void:
 ## A rock flying from a to b, `radius` in size: once he stands, if it passes through his body (as a sword hit
 ## tests it), he flinches (ROCK_HITSTOP, ROCK_HITSTUN) and it is true (the rock bursts on him).
 func rock_hit(a: Vector3, b: Vector3, radius: float) -> bool:
-	if _state == State.CRAWL or _state == State.STAND or _hips_bone < 0:
+	if _state == State.CRAWL or _state == State.STAND or _state == State.FALL or _hips_bone < 0:
 		return false
 	var hips := _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
 	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
@@ -269,7 +462,8 @@ func rock_hit(a: Vector3, b: Vector3, radius: float) -> bool:
 	if not (_near(a, b, hips, head, BODY_RADIUS + radius) or _near(a, b, feet, hips, LEGS_RADIUS + radius)):
 		return false
 	_hitstop(ROCK_HITSTOP)
-	_react(1, ROCK_HITSTUN, false)
+	if not _hurt(ROCK_DAMAGE, b - a):
+		_react(1, ROCK_HITSTUN, false)
 	return true
 
 
@@ -287,7 +481,33 @@ func _start_hit() -> void:
 	# double-over too
 	var swing := (target as Wizard).sword_swing() if target is Wizard else -1
 	var dash := swing < 0 and target is Wizard
+	var from := target.position if target != null else position - Vector3.FORWARD
+	if _hurt(DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)], position - from):
+		return
 	_react(2 if swing < 0 else clampi(swing, 0, 2), (target as Wizard).sword_hitstun() if target is Wizard else 0.4, dash)
+
+
+## Takes `amount` from his health; at 0 he dies (see _die), `push` the way the blow went. True if he died.
+func _hurt(amount: float, push: Vector3) -> bool:
+	health = maxf(0.0, health - amount)
+	if health > 0.0:
+		return false
+	_die(push)
+	return true
+
+
+## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
+func _die(push: Vector3) -> void:
+	remove_from_group(&"enemies")
+	var bones: Dictionary[String, int] = {}
+	for bone_name: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftArm", "LeftForeArm", "LeftHand",
+			"RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
+		var b := _find_bone(bone_name)
+		if b >= 0:
+			bones[bone_name] = b
+	var flat := Vector3(push.x, 0.0, push.z)
+	get_parent().add_child(BoneBurst.new(_skeleton, bones, flat.normalized() if flat.length() > 0.01 else Vector3.ZERO))
+	queue_free()
 
 
 ## His reaction to a hit, from its struck pose: reaction i (0 the head snap, 1 the muted head snap, 2 the
@@ -329,7 +549,15 @@ static func _tick_hitstop() -> void:
 
 
 func _start_attack() -> void:
+	# (running into it: the legs carry on from the run's stride, at its speed)
+	if _state == State.RUN and _anim.current_animation == &"run":
+		_run_t = _anim.current_animation_position
+		_attack_speed = RUN_SPEED if _distance() > ATTACK_STOP else 0.0
+	elif _state != State.ATTACK:  # (from an attack straight into the next: the legs carry on as they are)
+		_run_t = 0.0
+		_attack_speed = 0.0
 	_state = State.ATTACK
+	_swiped = false
 	_anim.speed_scale = 1.0
 	_play("attack")
 
@@ -346,8 +574,11 @@ func _on_clip_done(clip: StringName) -> void:
 ## Back to fighting (after standing up, an attack, or the hitstun): attacks if the target
 ## is close, else runs at it; blends in from wherever his body is.
 func _act() -> void:
-	if _distance() <= ATTACK_RANGE:
+	_surround_goal()  # (is he at his place round the target?)
+	if _distance() <= ATTACK_RANGE and _on_spot:
 		_start_attack()
 	else:
 		_state = State.RUN
 		_play("run")
+		if _attack_speed > 0.0:  # (running on out of an attack: in step)
+			_anim.seek(_run_t, true)

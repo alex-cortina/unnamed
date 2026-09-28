@@ -18,6 +18,8 @@
 //   LEAF_CALM  calmer foliage (the forest's leaf cards): its glossy highlights pressed down (`leaf_gloss`), and darker
 //           further out from the yard (to `leaf_dark` over `leaf_reach` metres past `leaf_edge`), so the eye goes to the
 //           yard. `leaf_blur` (a mipmap bias) can soften it too; off: the user preferred the leaves sharp.
+//   KEEP_OUT  cut away inside `keep_out` (xz: min x, min z, max x, max z) below `keep_out_top` (the trees: none of
+//           them inside the yard's walls, below their tops, so no crown or branch cuts through a wall).
 //   CARD_NORMAL  lit as if facing `card_normal` (world space, set in the shader's vertex(); on both sides): leaf
 //           cards take the light of the crown they cover, not of their own faces (forest.gd).
 //   SMOOTH  the color map filtered smoothly (painted textures, not the chunky pixel ones)
@@ -68,12 +70,17 @@ uniform float cutout = 0.5;
 varying vec3 card_normal;
 #endif
 
+#ifdef KEEP_OUT
+uniform vec4 keep_out = vec4(0.0);
+uniform float keep_out_top = -1000.0;
+#endif
+
 #ifdef LEAF_CALM
 uniform float leaf_blur = 0.0;
 uniform float leaf_gloss = 0.35;
 uniform float leaf_edge = 9.6;
-uniform float leaf_reach = 7.0;
-uniform float leaf_dark = 0.5;
+uniform float leaf_reach = 5.0;
+uniform float leaf_dark = 0.3;
 #endif
 
 #ifdef FADE
@@ -111,6 +118,12 @@ float paving_inside(vec2 p) {
 #endif
 
 void fragment() {
+#ifdef KEEP_OUT
+	vec3 kw = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	if (kw.y < keep_out_top && kw.x > keep_out.x && kw.x < keep_out.z && kw.z > keep_out.y && kw.z < keep_out.w) {
+		discard;
+	}
+#endif
 #ifdef FADE
 	if (!IN_SHADOW_PASS && fade > fade_threshold(FRAGCOORD.xy)) {
 		discard;
