@@ -43,6 +43,7 @@ This is an **exploratory process**. We find the game slowly, together.
 - **Core pillar draft.** "Committed casting: spells are heavy and powerful, casting locks you in place, timing matters." Claude wrote this. The user has not approved it.
 - **Run structure.** Rooms, floors, open areas? Open.
 - **Magic system.** How spells are found, picked, mixed, or cast. Open.
+- **Art style test.** Finish the prison yard in the painted style, then build the same yard in a low-poly style. Compare how each looks and how long it took, then decide.
 
 ## Decided
 
