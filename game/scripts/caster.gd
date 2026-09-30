@@ -20,6 +20,7 @@ var effects: Effects
 var fire: ParticlePool
 var camera_rig: CameraRig
 var rocks: Rocks
+var rock_unlocked := true  # Other test stages keep their original spell access.
 
 var charging := false
 var charge := 0.0
@@ -53,11 +54,15 @@ func _ready() -> void:
 
 ## A right click: throws a rock now if it may (no cooldown, no dodge), else remembers the click (ROCK_BUFFER).
 func throw_rock() -> void:
+	if not rock_unlocked:
+		return
 	_rock_buffer = ROCK_BUFFER
 	_try_rock()
 
 
 func _try_rock() -> void:
+	if not rock_unlocked:
+		return
 	if _rock_buffer <= 0.0 or _rock_since < ROCK_COOLDOWN - 1e-4 or wizard.dodging() or _rock_pending:  # (1e-4: frame sums)
 		return
 	_rock_buffer = 0.0

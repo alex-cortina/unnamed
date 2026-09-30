@@ -13,6 +13,13 @@ uniform float flash = 0.0;               // 0..1: a hit just landed (the liquid 
 uniform float frame_alpha = 0.75;       // the iron frame: dark, a little see-through
 uniform float empty_alpha = 0.14;       // the empty glass: very faint
 uniform float lost_alpha = 0.4;         // the part just lost: faint, but still there to read
+uniform bool mirror = false;             // filled from the right edge (the mana bar, bottom right)
+// the liquid's colours: its depths, its body, its bright swirls, its meniscus (red: health; the mana bar's blue)
+uniform vec3 deep_col = vec3(0.06, 0.004, 0.01);
+uniform vec3 body_col = vec3(0.6, 0.035, 0.03);
+uniform vec3 hot_col = vec3(0.95, 0.2, 0.12);
+uniform vec3 edge_col = vec3(1.0, 0.22, 0.12);
+uniform vec3 lost_col = vec3(0.62, 0.45, 0.4);
 
 vec2 grad(vec2 i) {
 	float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453) * 6.2831853;
@@ -55,30 +62,30 @@ void fragment() {
 	float outer = rbox(px - mid, mid, min(8.0, mid.y));
 	float inner = rbox(px - mid, mid - vec2(border), min(6.0, mid.y - border));
 	vec2 lu = (px - vec2(border)) / (size - 2.0 * border);  // 0..1 over the glass, y down
+	if (mirror) {
+		lu.x = 1.0 - lu.x;
+	}
 
 	// the liquid: churning red clouds, in units of the bar's height
 	vec2 q = px / size.y * 1.1;
 	float t = TIME * 0.12;
 	vec2 warp = vec2(fbm(q * 1.2 + vec2(t, -0.7 * t)), fbm(q * 1.2 + vec2(5.2 - 0.8 * t, 1.3 + t)));
 	float cloud = fbm(q + warp * 1.9 + vec2(-0.6 * t, 0.3 * t));
-	vec3 deep = vec3(0.06, 0.004, 0.01);
-	vec3 red = vec3(0.6, 0.035, 0.03);
-	vec3 hot = vec3(0.95, 0.2, 0.12);
-	vec3 liquid = mix(deep, red, smoothstep(0.3, 0.72, cloud));
-	liquid = mix(liquid, hot, smoothstep(0.66, 0.9, cloud) * 0.5);
+	vec3 liquid = mix(deep_col, body_col, smoothstep(0.3, 0.72, cloud));
+	liquid = mix(liquid, hot_col, smoothstep(0.66, 0.9, cloud) * 0.5);
 	liquid *= mix(1.25, 0.55, lu.y);
 	liquid *= 1.0 + flash * 0.8;
 
 	// the empty glass: dark, a little smoky; the part just lost, pale over it
 	float smoke = fbm(q * 1.4 + vec2(0.3 * t, 0.0));
 	vec3 empty = vec3(0.05, 0.05, 0.06) + vec3(0.06) * smoke;
-	vec3 lost = mix(empty, vec3(0.62, 0.45, 0.4), 0.5);
+	vec3 lost = mix(empty, lost_col, 0.5);
 	vec3 col = lu.x < fill ? liquid : (lu.x < trail ? lost : empty);
 	float body = lu.x < fill ? 1.0 : (lu.x < trail ? lost_alpha : empty_alpha);
 
 	// the meniscus: a glowing red line where the liquid ends (none when full or empty)
 	float edge = abs(lu.x - fill) * (size.x - 2.0 * border);
-	col += vec3(1.0, 0.22, 0.12) * exp(-edge / 2.5) * 1.3 * step(0.001, fill) * step(fill, 0.999);
+	col += edge_col * exp(-edge / 2.5) * 1.3 * step(0.001, fill) * step(fill, 0.999);
 
 	// the glass: shaded in at its edges, a soft shine along its top
 	col *= 1.0 - 0.5 * smoothstep(-7.0, 0.0, inner);

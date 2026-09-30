@@ -43,6 +43,7 @@ This is an **exploratory process**. We find the game slowly, together.
 - **Core pillar draft.** "Committed casting: spells are heavy and powerful, casting locks you in place, timing matters." Claude wrote this. The user has not approved it.
 - **Run structure.** Rooms, floors, open areas? Open.
 - **Magic system.** How spells are found, picked, mixed, or cast. Open.
+- **The twist: the Abyssal One.** The prison was built to hold you. The title SPELLSWORN, read in the prison's alien script, means ABYSSAL ONE. Each run starts as a fragile human prisoner and grows into the Abyssal One by the end of the run: the dodge becomes a blink, the sword is no longer swung but commanded with the mind, spells "go crazy", and runes spread over the body. The rock throw's force push is the first taste of it.
 - **Art style test.** Finish the prison yard in the painted style, then build the same yard in a low-poly style. Compare how each looks and how long it took, then decide.
 
 ## Decided

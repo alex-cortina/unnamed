@@ -15,7 +15,7 @@ var _world: Node3D
 var _camera: CameraRig
 var _fire: ParticlePool
 var _smoke: ParticlePool
-var _stage: Stage  # level 1's prison yard (Room), or the Desert (dev tool, key L / --desert)
+var _stage: Stage  # level 1's prison yard, Desert, Cloister, square prison or opening cells (dev tool, key L)
 var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
@@ -24,8 +24,10 @@ var _viewer: ModelViewer  # debug only (--model-view)
 var _recorder: FlightRecorder  # dev tool: the last seconds of play, saved with F8
 var _hint: Label
 var _health_bar: HealthBar
+var _earth_pickup: EarthSpellPickup
 var _mouse := Vector2.ZERO
 var _time := 0.0
+var _transitioning := false
 
 
 func _ready() -> void:
@@ -43,13 +45,24 @@ func _ready() -> void:
 	_world.add_child(_fire)
 	_world.add_child(_smoke)
 
-	if InspectCamera.use_desert():
+	if InspectCamera.use_gate_hall():
+		var hall := LowPolyPrison.new()
+		hall.gate_hall = true
+		_stage = hall
+	elif InspectCamera.use_cell_block():
+		_stage = OpeningCellBlock.new()
+	elif InspectCamera.use_square_prison():
+		_stage = LowPolyPrison.new()
+	elif InspectCamera.use_cloister():
+		_stage = Cloister.new()
+	elif InspectCamera.use_desert():
 		_stage = Desert.new()
 	elif InspectCamera.blockout:
 		_stage = Blockout.new()
 	else:
 		_stage = Room.new()
 	_world.add_child(_stage)
+	_camera.limit_to_yard = _stage.camera_yard_limited()
 
 	_effects = Effects.new(_fire, _smoke)
 	_world.add_child(_effects)
@@ -57,11 +70,24 @@ func _ready() -> void:
 
 	_wizard = Wizard.new()
 	_caster = Caster.new()
+	_caster.rock_unlocked = not (_stage is LowPolyPrison) or (_stage as LowPolyPrison).gate_hall
 	_wizard.camera = _camera
 	_wizard.caster = _caster
 	_wizard.obstacles = _stage.obstacles
+	_wizard.stage = _stage
+	_wizard.walk_bounds = _stage.movement_bounds()
+	_wizard.position = _stage.player_spawn()
+	if _stage is LowPolyPrison and PrisonRun.active:
+		_wizard.health = PrisonRun.health
+		_wizard.max_health = PrisonRun.max_health
+		_caster.rock_unlocked = PrisonRun.rock_unlocked
+		if PrisonRun.arriving and not (_stage as LowPolyPrison).gate_hall:
+			_wizard.position = Vector3(-5.5, 0, 0)
+		PrisonRun.arriving = false
 	_world.add_child(_wizard)
 	_stage.focus = _wizard
+	if not _camera.limit_to_yard:
+		_camera.start_at(_wizard.position)
 	_caster.wizard = _wizard
 	_caster.effects = _effects
 	_caster.fire = _fire
@@ -69,8 +95,19 @@ func _ready() -> void:
 	_world.add_child(_caster)
 	_rocks = Rocks.new()
 	_rocks.smoke = _smoke
+	_rocks.stage = _stage
 	_world.add_child(_rocks)
 	_caster.rocks = _rocks
+	if _stage is LowPolyPrison and not (_stage as LowPolyPrison).gate_hall and not _caster.rock_unlocked:
+		var crystal := EarthCrystal.new()
+		crystal.position = (_stage as LowPolyPrison).crystal_spawn()
+		_world.add_child(crystal)
+		_earth_pickup = EarthSpellPickup.new()
+		_earth_pickup.player = _wizard
+		_earth_pickup.caster = _caster
+		_earth_pickup.camera = _camera
+		_earth_pickup.crystal = crystal
+		add_child(_earth_pickup)
 
 	if SHOW_HINT:
 		_add_hint()
@@ -178,12 +215,16 @@ func _add_hint() -> void:
 	add_child(layer)
 
 
-## The player's health bar, bottom left (health_bar.gd).
+## The player's health bar, bottom left, and his mana bar, bottom right (health_bar.gd).
 func _add_health_bar() -> void:
 	var layer := CanvasLayer.new()
 	_health_bar = HealthBar.new()
 	_health_bar.wizard = _wizard
 	layer.add_child(_health_bar)
+	var mana_bar := HealthBar.new()
+	mana_bar.wizard = _wizard
+	mana_bar.mana = true
+	layer.add_child(mana_bar)
 	add_child(layer)
 
 
@@ -210,10 +251,28 @@ func _toggle_camera() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _transitioning:
+		return
 	if demo_input_only and event.device != DemoDriver.DEVICE:
 		return  # recording: ignore the real mouse and keyboard
+	if _earth_pickup != null:
+		if _earth_pickup.state == EarthSpellPickup.State.CHOOSING:
+			return
+		if event is InputEventKey:
+			var interact := event as InputEventKey
+			if (interact.keycode == KEY_E or interact.physical_keycode == KEY_E) and interact.pressed and not interact.echo:
+				if _earth_pickup.try_interact():
+					return
 	if InspectCamera.handle_input(event, get_tree()):
 		return
+	if event is InputEventMouseButton:
+		var click := event as InputEventMouseButton
+		if click.button_index == MOUSE_BUTTON_LEFT and click.pressed:
+			var destination := _gate_target(click.position)
+			if destination >= 0:
+				_transition_prison(destination)
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.keycode == KEY_C:
@@ -258,6 +317,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if _transitioning:
+		return
 	var dt := minf(delta, 0.05)
 	_time += dt
 
@@ -274,3 +335,40 @@ func _process(delta: float) -> void:
 	_fire.tick(dt)
 	_smoke.tick(dt)
 	_stage.update_lights()
+	if _stage is LowPolyPrison:
+		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if _gate_target(_mouse) >= 0 else Input.CURSOR_CROSS)
+
+
+func _gate_target(point: Vector2) -> int:
+	if _transitioning or InspectCamera.active or get_tree().paused or _wizard.health <= 0.0 or not (_stage is LowPolyPrison):
+		return -1
+	return (_stage as LowPolyPrison).gate_destination(point, _camera)
+
+
+func _transition_prison(destination: int) -> void:
+	if _transitioning or get_tree().paused or _wizard.health <= 0.0:
+		return
+	if destination != InspectCamera.StageKind.SQUARE_PRISON and destination != InspectCamera.StageKind.GATE_HALL:
+		return
+	_transitioning = true
+	if not PrisonRun.active:
+		PrisonRun.begin()
+	PrisonRun.health = _wizard.health
+	PrisonRun.max_health = _wizard.max_health
+	PrisonRun.rock_unlocked = _caster.rock_unlocked
+	PrisonRun.arriving = true
+	_wizard.vel = Vector3.ZERO
+	_caster.cancel_charge()
+	_enter_prison_room.call_deferred(destination)
+
+
+func _enter_prison_room(destination: int) -> void:
+	var previous := InspectCamera.stage_kind
+	InspectCamera.stage_kind = destination as InspectCamera.StageKind
+	InspectCamera.stage_chosen = true
+	var error := get_tree().change_scene_to_file("res://main.tscn")
+	if error != OK:
+		InspectCamera.stage_kind = previous
+		PrisonRun.arriving = false
+		_transitioning = false
+		push_error("Could not enter the prison room: %s" % error)

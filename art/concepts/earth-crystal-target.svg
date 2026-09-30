@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+<rect width="640" height="640" fill="#17232d"/>
+<ellipse cx="320" cy="489" rx="114" ry="27" fill="#10191d"/>
+<path d="M218 485L250 465L374 465L416 489L380 508L251 506Z" fill="#666e68"/>
+<path d="M320 108L380 226L380 358L320 440L260 358L260 226Z" fill="#b5a260"/>
+<path d="M320 108L320 264L260 226Z" fill="#e3c788"/>
+<path d="M320 108L380 226L320 264Z" fill="#8c9b59"/>
+<path d="M260 226L320 264L320 385L260 358Z" fill="#bbaf71"/>
+<path d="M320 264L380 226L380 358L320 385Z" fill="#78884c"/>
+<path d="M260 358L320 385L320 440Z" fill="#d9bf77"/>
+<path d="M380 358L320 385L320 440Z" fill="#697345"/>
+<text x="320" y="565" fill="#e9d9b3" text-anchor="middle" font-family="sans-serif" font-size="21" letter-spacing="3">EARTH CRYSTAL</text>
+<text x="320" y="594" fill="#9fa999" text-anchor="middle" font-family="sans-serif" font-size="14">Faceted ochre / olive · floating · 1.2 m tall</text>
+</svg>

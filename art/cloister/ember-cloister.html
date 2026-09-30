@@ -1,0 +1,161 @@
+<div id="ember-cloister">
+  <div class="ec-scene" role="img" aria-label="Interactive three-dimensional ruin courtyard with carved stone arches, amber foliage, braziers, a glowing shrine and a wandering knight."></div>
+  <div class="ec-title"><span>ROOM STUDY · 01</span><h2>The Ember Cloister</h2><p>A quiet place, before the next run.</p></div>
+  <div class="ec-bottom"><span>Drag to look · Click the floor to walk</span><div><button type="button" class="cursor-interaction" data-action="cast">Cast a spell</button><button type="button" class="cursor-interaction" data-action="home">Reset view</button></div></div>
+  <div class="ec-loading" role="status">Lighting the braziers…</div>
+</div>
+<style>
+#ember-cloister{position:relative;width:100%;overflow:hidden;background:#101b24;color:#f3e9ce;font-family:Georgia,serif;border-radius:12px;isolation:isolate}
+#ember-cloister .ec-scene{height:620px;min-height:440px;touch-action:none;cursor:grab}
+#ember-cloister .ec-scene:active{cursor:grabbing}
+#ember-cloister canvas{display:block;width:100%;height:100%}
+#ember-cloister .ec-title{position:absolute;top:25px;left:28px;pointer-events:none;text-shadow:0 2px 12px #07121d}
+#ember-cloister .ec-title span{font:500 10px/1.5 system-ui,sans-serif;letter-spacing:3px;color:#cabf97}
+#ember-cloister h2{font:400 29px/1.2 Georgia,serif;margin:6px 0}
+#ember-cloister p{font:400 12px/1.5 system-ui,sans-serif;color:#bac4c0;margin:0}
+#ember-cloister .ec-bottom{position:absolute;bottom:0;left:0;right:0;padding:24px 24px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(transparent,#08131de8);font:400 11px/1.5 system-ui,sans-serif;color:#b7c5c7}
+#ember-cloister .ec-bottom>div{display:flex;gap:8px}
+#ember-cloister button{background:#152b34e8;border:1px solid #66817b70;color:#f0e5c7;border-radius:6px;padding:9px 13px;font:500 11px/1.5 system-ui,sans-serif}
+#ember-cloister button:hover{background:#24414b}
+#ember-cloister button:focus-visible{outline:2px solid #8becdf;outline-offset:3px}
+#ember-cloister .ec-loading{position:absolute;inset:0;display:grid;place-items:center;background:#101b24;font:400 14px/1.5 system-ui,sans-serif}
+#ember-cloister .ec-loading[hidden]{display:none}
+@media(max-width:500px){#ember-cloister .ec-title{left:18px;top:18px}#ember-cloister h2{font-size:23px}#ember-cloister .ec-bottom{padding:15px}#ember-cloister .ec-bottom>span{width:100%}}
+</style>
+<script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+const root=document.getElementById('ember-cloister');
+const host=root.querySelector('.ec-scene');
+const loading=root.querySelector('.ec-loading');
+try {
+const scene=new T.Scene(); scene.background=new T.Color('#101b24');
+scene.fog=new T.FogExp2('#101b24',.023);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+host.appendChild(renderer.domElement);
+const camera=new T.OrthographicCamera(-10,10,8,-8,.1,100);
+const world=new T.Group();scene.add(world);
+let seed=1729;
+function rand(a=0,b=1){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a+(b-a)*seed/4294967296;}
+const mat=(color,extra={})=>new T.MeshStandardMaterial({color,roughness:.9,flatShading:true,...extra});
+const stone=['#666e68','#777e71','#8a8a77','#575f5d','#99947b'].map(c=>mat(c));
+const darkStone=mat('#424e50'), dirt=mat('#35423b'), soil=mat('#252f30');
+const moss=mat('#59694a'), gold=mat('#cba267',{metalness:.45,roughness:.45});
+const wood=mat('#4d3e32'), metal=mat('#303c41',{metalness:.65,roughness:.5});
+const leafMats=['#738044','#b3913b','#c3a145','#567148','#dbb65a'].map(c=>mat(c,{side:T.DoubleSide}));
+const cyan=mat('#83e6d2',{emissive:'#43c9b5',emissiveIntensity:2.1,roughness:.35});
+function mesh(geo,material,parent=world){const m=new T.Mesh(geo,material);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+const bevelCache=new Map();
+function bevelGeo(w,h,d,b=.07){const key=[w,h,d,b].join(':');if(bevelCache.has(key)){return bevelCache.get(key);}const s=new T.Shape();s.moveTo(-w/2+b,-h/2+b);s.lineTo(w/2-b,-h/2+b);s.lineTo(w/2-b,h/2-b);s.lineTo(-w/2+b,h/2-b);s.closePath();const g=new T.ExtrudeGeometry(s,{depth:d-2*b,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:b,bevelThickness:b,curveSegments:1});g.translate(0,0,-d/2+b);bevelCache.set(key,g);return g;}
+function block(x,y,z,w,h,d,material=stone[1],ry=0,parent=world){const m=mesh(bevelGeo(w,h,d,Math.min(.065,w/6,h/6,d/6)),material,parent);m.position.set(x,y,z);m.rotation.y=ry;return m;}
+function rock(x,y,z,size,material=stone[0],parent=world){const m=mesh(new T.DodecahedronGeometry(size,0),material,parent);m.position.set(x,y,z);m.scale.set(rand(.8,1.3),rand(.5,.9),rand(.8,1.2));m.rotation.set(rand(0,3),rand(0,3),rand(0,3));return m;}
+function beam(a,b,r,material,parent=world,r2=r){const av=new T.Vector3(...a),bv=new T.Vector3(...b),delta=bv.clone().sub(av);const m=mesh(new T.CylinderGeometry(r2,r,delta.length(),7),material,parent);m.position.copy(av.add(bv).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());return m;}
+function ring(x,y,z,r,t,material,parent=world){const m=mesh(new T.TorusGeometry(r,t,5,48),material,parent);m.rotation.x=-Math.PI/2;m.position.set(x,y,z);return m;}
+const hemi=new T.HemisphereLight('#bddeed','#4f503b',1.5);scene.add(hemi);
+const sun=new T.DirectionalLight('#ffd08a',3.5);sun.position.set(-7,13,5);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-12;sun.shadow.camera.right=12;sun.shadow.camera.top=12;sun.shadow.camera.bottom=-12;sun.shadow.normalBias=.035;sun.shadow.bias=-.0001;sun.shadow.radius=3;scene.add(sun);
+const rim=new T.DirectionalLight('#6d9ecc',1.5);rim.position.set(6,6,-8);scene.add(rim);
+// One raised foundation gives the room a clean, self-contained silhouette.
+block(0,-.64,0,13.8,1.25,11.9,soil);
+block(0,-.04,0,13.5,.35,11.6,dirt);
+for(let i=0;i<28;i++){const x=-6.55+i*.49;block(x,-.66,5.83,.44,rand(.7,1.1),.24,darkStone,rand(-.05,.05));}
+for(let i=0;i<22;i++){block(6.82,-.66,-5.4+i*.5,.24,rand(.7,1.15),.45,darkStone);}
+const ground=mesh(new T.PlaneGeometry(200,200),mat('#101b24'));ground.rotation.x=-Math.PI/2;ground.position.y=-1.35;ground.receiveShadow=true;
+// Small bevels catch light; chips and a restricted palette do the texturing.
+for(let zi=0;zi<12;zi++){for(let xi=0;xi<14;xi++){const x=-6.12+xi*.94+(zi%2)*.22,z=-5.08+zi*.92;if(x>6.3){continue;}const edge=Math.abs(x)>5.1||Math.abs(z)>4.5;if(edge&&rand()<.3){continue;}const m=block(x,.13+rand(-.025,.025),z,rand(.8,.9),.15,rand(.78,.86),stone[Math.floor(rand(0,4))],rand(-.04,.04));m.scale.y=rand(.8,1.2);}}
+for(let i=0;i<80;i++){const x=rand(-6.4,6.4),z=rand(-5.35,5.35);if(Math.abs(x)<3.8&&Math.abs(z)<3.6){continue;}const patch=mesh(new T.CircleGeometry(rand(.1,.47),7),moss);patch.rotation.x=-Math.PI/2;patch.position.set(x,.235,z);}
+// Back wall with an open arch; left wall stays low toward the camera.
+for(let row=0;row<7;row++){for(let i=0;i<13;i++){const x=-6+i*1.01+(row%2)*.48;if(x>6.35||Math.abs(x-1.7)<1.4){continue;}if(row>4&&rand()<.22){continue;}block(x,.52+row*.49,-5.3,.96,.45,.65,stone[Math.floor(rand(0,5))],rand(-.013,.013));}}
+for(let row=0;row<6;row++){for(let i=0;i<10;i++){const z=-4.85+i*1.02+(row%2)*.48;if(z>4.9||row>3&&z>2||row>4&&rand()<.18){continue;}block(-6.35,.52+row*.49,z,.64,.45,.96,stone[Math.floor(rand(0,5))],rand(-.01,.01));}}
+for(const x of [-6.32,-3.38,4.15,6.1]){for(let j=0;j<7;j++){block(x,.52+j*.49,-5.18,.83,.45,.97,stone[j%3]);}block(x,3.83,-5.18,1,.23,1.1,stone[2]);}
+function arch(cx,z){for(const side of [-1,1]){for(let k=0;k<5;k++){block(cx+side*1.3,.49+k*.44,z,.56,.4,.95,stone[2]);}block(cx+side*1.3,.3,z,.8,.25,1.12,stone[1]);}for(let i=0;i<11;i++){const a=i*Math.PI/10;const m=block(cx+Math.cos(a)*1.3,2.5+Math.sin(a)*1.3,z,.44,.6,.93,i===5?stone[4]:stone[2]);m.rotation.z=a-Math.PI/2;}block(cx,4.17,z,.65,.35,1.06,stone[4]);}
+arch(1.7,-5.1);
+const portalShape=new T.Shape();portalShape.moveTo(-1.03,0);portalShape.lineTo(1.03,0);portalShape.lineTo(1.03,2.2);portalShape.absarc(0,2.2,1.03,0,Math.PI,false);portalShape.closePath();
+const portalMat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},vertexShader:'varying vec2 v;void main(){v=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 v;uniform float time;void main(){float wave=sin(v.y*5.-time*1.3+sin(v.x*4.))*0.5+0.5;float edge=pow(abs(v.x)/1.03,3.);vec3 col=mix(vec3(.035,.16,.18),vec3(.18,.72,.60),wave*.19+edge*.55);float motes=pow(max(0.,sin(v.x*42.+v.y*13.+time)*sin(v.y*21.-time)),22.);gl_FragColor=vec4(col+motes*.5,.93);}' });
+const portal=mesh(new T.ShapeGeometry(portalShape,32),portalMat);portal.position.set(1.7,.27,-5.02);portal.castShadow=false;
+const shrineLight=new T.PointLight('#65ead1',22,8,2);shrineLight.position.set(1.7,1.6,-3.9);scene.add(shrineLight);
+for(let i=0;i<4;i++){block(1.7,.19+i*.06,-3.9-i*.23,2.4-i*.15,.12,.6,stone[2]);}
+for(let i=0;i<5;i++){const m=block(1.7+(i-2)*.32,3.16+(2-Math.abs(i-2))*.08,-4.6,.055,.23,.035,cyan);m.rotation.z=.45;}
+// Quiet circular floor ornament, with a broken sun at its center.
+const medallion=mesh(new T.CylinderGeometry(1.65,1.74,.12,12),darkStone);medallion.position.set(-.1,.26,.7);
+ring(-.1,.34,.7,1.45,.028,gold);ring(-.1,.35,.7,1.16,.02,gold);
+for(let i=0;i<12;i++){const a=i*Math.PI/6;const m=block(-.1+Math.cos(a)*1.32,.35,.7+Math.sin(a)*1.32,.09,.025,.18,gold,-a);}
+const sunShape=mesh(new T.CylinderGeometry(.44,.44,.04,8),gold);sunShape.position.set(-.1,.35,.7);
+for(let i=0;i<8;i++){const a=i*Math.PI/4;const m=block(-.1+Math.cos(a)*.69,.35,.7+Math.sin(a)*.69,.32,.04,.08,gold,-a);}
+const obstacles=[];
+function column(x,z,height,tilt=0){const g=new T.Group();world.add(g);g.position.set(x,.25,z);g.rotation.z=tilt;block(0,.12,0,1.04,.24,1.04,stone[2],0,g);const body=mesh(new T.CylinderGeometry(.34,.43,height,8),stone[1],g);body.position.y=.24+height/2;for(let k=0;k<8;k++){const a=k*Math.PI/4;beam([Math.cos(a)*.38,.4,Math.sin(a)*.38],[Math.cos(a)*.32,height+.14,Math.sin(a)*.32],.035,stone[2],g);}block(0,height+.3,0,.89,.17,.89,stone[2],0,g);obstacles.push({x,z,r:.75});return g;}
+column(-3.45,-1.9,2.35);column(4.6,-2.1,1.65);column(4.5,3.6,.65);
+const fallen=column(-3.6,2.6,1.55,-1.25);fallen.rotation.y=-.4;
+for(const [x,z] of [[-3.4,-1.7],[4.6,-1.9],[-3.5,2.8],[4.6,3.5],[-5.4,4.4]]){for(let i=0;i<8;i++){rock(x+rand(-1.0,1.0),.3,z+rand(-.9,.9),rand(.12,.3),stone[Math.floor(rand(0,4))]);}}
+// Diamond leaves give foliage a repeated, legible shape at game scale.
+const leafShape=new T.Shape();leafShape.moveTo(0,0);leafShape.lineTo(-.38,.4);leafShape.lineTo(0,1);leafShape.lineTo(.38,.4);leafShape.closePath();const leafGeo=new T.ShapeGeometry(leafShape);
+const foliage=new T.Group();world.add(foliage);
+function leaf(x,y,z,size,ry,rz,material,parent=foliage){const m=mesh(leafGeo,material,parent);m.position.set(x,y,z);m.scale.set(size,size,size);m.rotation.set(rand(-.8,.8),ry,rz);return m;}
+function fern(x,z,size=1){for(let k=0;k<7;k++){const a=k*2.4;const end=[x+Math.cos(a)*size*.6,.28+size*.6,z+Math.sin(a)*size*.6];beam([x,.25,z],end,.012,leafMats[3],foliage,.005);for(let j=1;j<5;j++){const t=j/5;for(const side of [-1,1]){leaf(x+(end[0]-x)*t,.25+size*.6*t,z+(end[2]-z)*t,size*(.34-t*.16),-a+side*.6,side*.9,leafMats[k%4]);}}}}
+for(const [x,z,s] of [[-5.4,-3.3,1.3],[-5,1,1.25],[-4.8,4.2,.8],[5.7,-3.3,1.2],[5.6,2,1.05],[2.9,4.6,.8],[-2.3,-4.5,.8],[4.8,4.5,1]]){fern(x,z,s);}
+function shrub(x,z,r){for(let i=0;i<45;i++){const a=rand(0,Math.PI*2),rad=rand(0,r),y=.32+Math.sqrt(Math.max(0,r*r-rad*rad))*.7;leaf(x+Math.cos(a)*rad,y,z+Math.sin(a)*rad,rand(.18,.42),rand(0,6.28),rand(-1.2,1.2),leafMats[Math.floor(rand(0,5))]);}}
+for(const p of [[-5.3,-4.4,.8],[-5.1,3.8,.65],[5.55,-4.1,.8],[5.5,.5,.65],[-3.1,-4.6,.65],[3.65,4.7,.5]]){shrub(...p);}
+for(let strand=0;strand<19;strand++){const x=rand(-6,6);if(Math.abs(x-1.7)<1.7){continue;}const len=rand(.5,2.7);for(let j=0;j<len*9;j++){const y=3.5-j*.11,xx=x+Math.sin(j*.6+strand)*.12;leaf(xx,y,-4.88,.27+rand(0,.13),rand(-.3,.3),j%2?.8:-.8,leafMats[j%4]);}}
+// A single windswept tree frames the room instead of filling its walking space.
+const treeX=5.5,treeZ=-.3;
+beam([treeX,.25,treeZ],[5.7,2.5,-.1],.22,wood,world,.13);beam([5.7,2.1,-.1],[5.1,3.5,-.6],.12,wood,world,.06);beam([5.7,2.3,-.1],[6.25,3.7,.3],.1,wood,world,.04);
+for(const [x,y,z,r] of [[5.0,3.65,-.65,.8],[5.6,4.05,-.05,.9],[6.3,3.8,.35,.7],[4.7,3.3,-.3,.6]]){rock(x,y,z,r,leafMats[1]);for(let i=0;i<32;i++){const a=rand(0,6.28),rr=rand(0,r);leaf(x+Math.cos(a)*rr,y+rand(-.3,.5),z+Math.sin(a)*rr,rand(.2,.45),rand(0,6.28),rand(-1.5,1.5),leafMats[Math.floor(rand(0,5))]);}}
+for(let i=0;i<115;i++){const x=rand(-6.1,6.1),z=rand(-4.9,5.1);if(Math.abs(x)<4&&Math.abs(z)<3.8){continue;}for(let j=0;j<3;j++){leaf(x+j*.05,.22,z,rand(.15,.4),rand(0,6.2),rand(-.45,.45),leafMats[3]);}}
+for(let i=0;i<24;i++){const a=rand(0,6.28),r=rand(.4,2.4);const l=leaf(5+Math.cos(a)*r,.245,-.3+Math.sin(a)*r,.12,rand(0,6),Math.PI/2,leafMats[4]);l.rotation.x=-Math.PI/2;}
+function mushroom(x,z,h){beam([x,.25,z],[x,.25+h,z],.027,stone[4]);const cap=mesh(new T.SphereGeometry(h*.6,7,3,0,Math.PI*2,0,Math.PI/2),cyan);cap.position.set(x,h+.25,z);cap.scale.y=.55;}
+for(let i=0;i<9;i++){mushroom(-5.35+rand(-.4,.5),-.3+rand(-.5,.5),rand(.1,.25));}
+const flames=[],sparks=[];
+const flameOuter=mat('#ff8b32',{emissive:'#ff6117',emissiveIntensity:2});const flameCore=mat('#ffe3a0',{emissive:'#ffc864',emissiveIntensity:3});
+function brazier(x,z){block(x,.33,z,.6,.2,.6,darkStone);beam([x,.4,z],[x,1.2,z],.095,metal);const bowl=mesh(new T.CylinderGeometry(.35,.19,.28,8),metal);bowl.position.set(x,1.26,z);ring(x,1.38,z,.31,.035,gold);for(let k=0;k<5;k++){const a=k*2.4;const f=mesh(new T.ConeGeometry(k?.105:.17,k?.4:.65,5),k%2?flameCore:flameOuter);f.position.set(x+Math.cos(a)*.12,1.57,z+Math.sin(a)*.12);flames.push({m:f,phase:k+x});}const light=new T.PointLight('#ffa64c',11,5,2);light.position.set(x,1.9,z);scene.add(light);for(let i=0;i<8;i++){const m=mesh(new T.OctahedronGeometry(.018),flameCore);m.castShadow=false;sparks.push({m,x,z,phase:rand(0,1)});}obstacles.push({x,z,r:.5});}
+brazier(-.05,-3.6);brazier(3.5,-3.6);brazier(-4.8,2);
+// Small reusable props: bound urns, a battered coffer and a draped offering table.
+const terracotta=mat('#946a50');
+for(const [x,z,s] of [[-4.9,-2.7,.8],[4.4,-4.25,1],[-4.2,-4.45,.65]]){const g=new T.Group();world.add(g);g.position.set(x,.25,z);g.scale.setScalar(s);const pot=mesh(new T.LatheGeometry([new T.Vector2(.17,0),new T.Vector2(.32,.15),new T.Vector2(.34,.4),new T.Vector2(.2,.65),new T.Vector2(.23,.7)],9),terracotta,g);ring(0,.63,0,.2,.025,gold,g);obstacles.push({x,z,r:.4});}
+block(-4.55,.55,-.1,1,.55,.64,wood,-.15);block(-4.55,.85,-.1,1.06,.17,.68,darkStone,-.15);for(const x of [-4.87,-4.23]){block(x,.57,.235,.065,.5,.05,gold);}
+block(4.3,.78,.65,.95,.12,1.4,stone[2]);block(4.3,.49,.18,.65,.55,.26,darkStone);block(4.3,.49,1.12,.65,.55,.26,darkStone);obstacles.push({x:4.3,z:.65,r:.8});
+const cloth=mat('#754a40',{side:T.DoubleSide});const drape=mesh(new T.PlaneGeometry(.55,1.3,1,5),cloth);drape.rotation.x=-Math.PI/2;drape.position.set(4.3,.86,.8);const pos=drape.geometry.attributes.position;for(let i=0;i<pos.count;i++){pos.setZ(i,Math.max(0,pos.getY(i)-.35)*-1.6);}pos.needsUpdate=true;drape.geometry.computeVertexNormals();
+// Readable traveler silhouette: pale hood, dark cape, brass sword and red sash.
+const hero=new T.Group();world.add(hero);hero.position.set(.85,.31,2.4);hero.rotation.y=.35;
+const navy=mat('#283e4b'),cream=mat('#c8c3a5'),red=mat('#a04f42'),boots=mat('#2e302d');
+const torso=mesh(new T.CylinderGeometry(.2,.26,.45,6),navy,hero);torso.position.y=.68;
+const head=mesh(new T.IcosahedronGeometry(.21,1),cream,hero);head.position.y=1.1;
+const face=mesh(new T.SphereGeometry(.15,7,5),darkStone,hero);face.position.set(0,1.08,.13);face.scale.set(.82,.9,.6);
+for(const x of [-.05,.05]){const e=mesh(new T.BoxGeometry(.028,.018,.018),cyan,hero);e.position.set(x,1.1,.218);}
+const capeShape=new T.Shape();capeShape.moveTo(-.19,.91);capeShape.lineTo(.19,.91);capeShape.lineTo(.34,.3);capeShape.lineTo(.18,.2);capeShape.lineTo(0,.28);capeShape.lineTo(-.25,.18);capeShape.lineTo(-.32,.3);capeShape.closePath();const cape=mesh(new T.ShapeGeometry(capeShape),mat('#354d59',{side:T.DoubleSide}),hero);cape.position.z=-.19;
+const sash=mesh(new T.BoxGeometry(.47,.075,.33),red,hero);sash.position.y=.62;sash.rotation.z=.12;
+const legs=[];for(const s of [-1,1]){const leg=new T.Group();hero.add(leg);leg.position.set(s*.11,.43,0);beam([0,0,0],[0,-.3,.035],.075,boots,leg);block(0,-.32,.07,.15,.1,.25,boots,0,leg);legs.push(leg);beam([s*.2,.83,0],[s*.32,.57,.08],.075,cream,hero);}
+const sword=new T.Group();hero.add(sword);sword.position.set(.33,.52,.1);sword.rotation.z=-.17;block(0,.16,0,.055,.65,.07,mat('#c2d8cd',{metalness:.6,roughness:.35}),0,sword);block(0,-.16,0,.27,.045,.08,gold,0,sword);block(0,-.25,0,.065,.15,.07,wood,0,sword);
+const shadow=mesh(new T.CircleGeometry(.34,24),new T.MeshBasicMaterial({color:'#07111a',transparent:true,opacity:.35,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.set(hero.position.x,.27,hero.position.z);
+const spellGroup=new T.Group();world.add(spellGroup);let spellAge=99;
+const spellMat=new T.MeshBasicMaterial({color:'#80ffe1',transparent:true,opacity:.8,depthWrite:false});
+for(let i=0;i<3;i++){ring(0,.05+i*.12,0,.65+i*.24,.018,spellMat,spellGroup);}spellGroup.visible=false;
+const wisps=[];for(let i=0;i<26;i++){const m=mesh(new T.OctahedronGeometry(.025),cyan);m.castShadow=false;wisps.push({m,x:rand(-5,5),z:rand(-4.5,4.5),y:rand(.4,3.4),phase:rand(0,6.28)});}
+let yaw=.68,pitch=.76,zoom=1;const focus=new T.Vector3(0,.8,0);
+const saved=window.openai?.widgetState?.privateContent;if(saved&&Number.isFinite(saved.yaw)){yaw=saved.yaw;pitch=T.MathUtils.clamp(saved.pitch,.45,1.15);}
+function save(){window.openai?.setWidgetState({modelContent:{room:'The Ember Cloister',style:'faceted stone, amber foliage, teal shrine'},privateContent:{yaw,pitch}})?.catch(()=>{});}
+function resize(){const w=host.clientWidth,h=host.clientHeight;renderer.setSize(w,h);const aspect=w/h,half=aspect<1.2?10.9/aspect:8.55;camera.left=-half*aspect*zoom;camera.right=half*aspect*zoom;camera.top=half*zoom;camera.bottom=-half*zoom;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(host);resize();
+function cameraPose(){camera.position.set(Math.sin(yaw)*Math.cos(pitch)*24,Math.sin(pitch)*24,Math.cos(yaw)*Math.cos(pitch)*24).add(focus);camera.lookAt(focus);}
+cameraPose();
+let pointer=null,goal=hero.position.clone(),moving=false;
+const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),-.3);
+host.addEventListener('pointerdown',e=>{pointer={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};host.setPointerCapture(e.pointerId);});
+host.addEventListener('pointermove',e=>{if(!pointer){return;}const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;if(Math.hypot(e.clientX-pointer.startX,e.clientY-pointer.startY)>5){pointer.moved=true;}if(pointer.moved){yaw-=dx*.006;pitch=T.MathUtils.clamp(pitch+dy*.004,.45,1.15);cameraPose();}pointer.x=e.clientX;pointer.y=e.clientY;});
+host.addEventListener('pointerup',e=>{if(!pointer){return;}if(!pointer.moved){const bounds=host.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-bounds.left)/bounds.width*2-1,-(e.clientY-bounds.top)/bounds.height*2+1),camera);const p=new T.Vector3();if(ray.ray.intersectPlane(floor,p)){goal.set(T.MathUtils.clamp(p.x,-5.6,5.7),.31,T.MathUtils.clamp(p.z,-4.1,4.9));if(obstacles.some(o=>Math.hypot(o.x-goal.x,o.z-goal.z)<o.r+.22)){goal.copy(hero.position);}}}else{save();}pointer=null;});
+host.addEventListener('pointercancel',()=>{pointer=null;});
+root.querySelector('[data-action="home"]').onclick=()=>{yaw=.68;pitch=.76;zoom=1;resize();cameraPose();save();};
+root.querySelector('[data-action="cast"]').onclick=()=>{spellAge=0;spellGroup.position.copy(hero.position);spellGroup.visible=true;};
+window.addEventListener('openai:set_globals',e=>{const state=e.detail?.globals?.widgetState?.privateContent;if(state&&Number.isFinite(state.yaw)){yaw=state.yaw;pitch=T.MathUtils.clamp(state.pitch,.45,1.15);cameraPose();}});
+const clock=new T.Clock();const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;let elapsed=0;
+function tick(){if(!root.isConnected){renderer.dispose();return;}requestAnimationFrame(tick);if(document.hidden){clock.getDelta();return;}const dt=Math.min(clock.getDelta(),.04);elapsed+=dt;
+const delta=goal.clone().sub(hero.position),dist=delta.length();moving=dist>.025;
+if(moving){delta.normalize();const next=hero.position.clone().addScaledVector(delta,Math.min(dist,dt*2.2));if(obstacles.some(o=>Math.hypot(o.x-next.x,o.z-next.z)<o.r+.2)){goal.copy(hero.position);}else{hero.position.copy(next);hero.rotation.y=Math.atan2(delta.x,delta.z);}}
+legs.forEach((leg,i)=>{leg.rotation.x=moving?Math.sin(elapsed*11+i*Math.PI)*.55:0;});cape.rotation.x=moving?Math.sin(elapsed*10)*.08-.14:Math.sin(elapsed*1.8)*.025;
+shadow.position.set(hero.position.x,.27,hero.position.z);
+if(!reduced){for(const f of flames){f.m.scale.y=1+Math.sin(elapsed*9+f.phase)*.18;f.m.rotation.y=elapsed*.8+f.phase;}for(const s of sparks){const life=(elapsed*.4+s.phase)%1;s.m.position.set(s.x+Math.sin(elapsed+s.phase*8)*life*.23,1.6+life*1.3,s.z+Math.cos(s.phase*9)*life*.2);s.m.scale.setScalar(Math.sin(life*Math.PI));}for(const w of wisps){w.m.position.set(w.x+Math.sin(elapsed*.2+w.phase)*.2,w.y+Math.sin(elapsed*.4+w.phase)*.13,w.z);w.m.scale.setScalar(.5+Math.sin(elapsed+w.phase)*.3);}portalMat.uniforms.time.value=elapsed;}
+if(spellAge<1.8){spellAge+=dt;spellGroup.scale.setScalar(1+spellAge*3.8);spellMat.opacity=Math.max(0,1-spellAge/1.8);spellGroup.rotation.y=spellAge*.7;}else{spellGroup.visible=false;}
+renderer.render(scene,camera);}
+loading.hidden=true;tick();
+}catch(error){loading.textContent='This room needs WebGL. Try opening it in a browser with hardware acceleration.';console.error(error);}
+</script>

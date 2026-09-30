@@ -1,0 +1,4 @@
+{"picture": "guide-gate.png", "px": [2400, 1350], "size_m": 10.7,
+ "camera_basis": "Blockout.GUIDE_CAM.basis", "camera_origin": [9.449, 12.91323, 9.449],
+ "offset_right_m": -6.0, "offset_up_m": 3.17,
+ "how": "godot --resolution 2400x1350 -s guide_crop.gd, env CX=-6.0 CY=3.17 SIZE=10.7 AT=0,0; camera set straight on the renderer (exact, no drop)"}

@@ -64,7 +64,8 @@ geometry touch-up there, with its size, UVs and textures retained. See `models/p
 
 | Piece | Where |
 |---|---|
-| Ivy curtains | from the back walls' tops, 0.75 to 1.35 wide, up to 4.8 long (short over the gate and the doorways); places in `blockout.gd` `_plants` |
+| Ivy curtains | from the back walls' tops, 0.75 to 1.35 wide, up to 4.8 long (short over the gate and the doorways); places in `blockout.gd` `_ivy_cards` |
+| Ivy top mats | on the walls' tops, over each group of curtains and in short sprigs between; 0.6 to 2.0 long, about 0.2 to 0.6 wide, folding a little over the front edge. Three painted mats (`ivy-mats.png`, cut by `cut_ivy_mats.py`). Places in `blockout.gd` `_ivy_mats`. On the near walls they fade with the wall piece under them |
 | Bushes and tufts | thick along the west wall's foot, in the north-east and south-east corners, along the south edge, round both columns |
 | Flowers | white and purple, in about half the tufts |
 | Trees | outside only: tall and dark behind the back walls; lower in front, their crowns just over the front walls |
@@ -98,3 +99,230 @@ Visible repetition is the surest sign of cheap or AI-made art: the eye catches t
   resized, tilted or partly buried, so no two read the same.
 - **Checked every time:** before a piece is done, Claude looks at a game screenshot for any repeat the eye could
   catch, and fixes it before calling it done.
+
+
+## Level 3: Ember Cloister style study (September 29, 2026)
+
+User requested the approved interactive Ember Cloister room as a third L-key destination.
+This is an isolated style study; the prison yard's art direction is unchanged.
+Target: `art/concepts/ember-cloister-target.png`; editable source: `art/cloister/ember-cloister.html`.
+The exact procedural meshes are exported to GLB; Godot supplies the game's player, combat,
+lighting pipeline, portal shader, animated fire and sparks. Dimensions below include the 1.2 fitting scale.
+
+| Piece | Size (m) | In players (1.85 m) | Place / construction |
+|---|---|---|---|
+| Courtyard foundation | 16.56 x 14.28, 1.5 deep | 8.95 x 7.72 across | Beveled stone plinth, floor at player ground height |
+| Back and west walls | about 4.8 high, 0.78 thick | 2.6 tall | Individually varied beveled masonry; front and east open |
+| Shrine arch | about 3.8 wide, 5.1 tall | 2.05 x 2.76 | Back wall, cyan portal and inset runes |
+| Columns | 1.25-square bases; 1.5–3.2 tall | 0.68 wide; 0.8–1.7 tall | Three standing/stump variants and a fallen column |
+| Floor medallion | 4.18 diameter | 2.26 across | Sun emblem with brass rings at the room center |
+| Foliage | ferns 0.5–1.0; tree about 5.5 tall | 0.27–0.54; tree 3 tall | Diamond leaves, amber canopy, wall vines, moss and mushrooms |
+| Braziers | 0.84 diameter, fire to about 2.4 | 0.45 across, 1.3 tall | Two at shrine, one beside west wall; flame and ember animation |
+| Urns, coffer, altar, rubble | 0.3–1.7 across | 0.16–0.92 across | Same limited stone, brass, wood and terracotta palette |
+
+Controls remain the game's controls. L cycles prison yard, desert, cloister; `--cloister` starts
+at the study directly. Export script: `art/cloister/export-cloister.mjs` (Three.js 0.170.0).
+
+## Level 4: low-poly square prison study — September 29, 2026
+
+The owner requested a square prison level in the original Cloister's restrained low-poly style.
+Separate fourth L-key destination; existing rooms remain available. Whole-scene reference:
+`art/concepts/low-poly-prison-target.png`. Build and check a square blockout before finishing geometry.
+
+| Piece | Size (m) | In players (1.85 m) | Placement / construction |
+|---|---|---|---|
+| Square foundation / tiled yard | 16.5 x 16.5, 1.0 deep | 8.92 across | Flat walkable square, bevelled plinth, slate tiles |
+| North / west walls | 3.8 high, 0.7 thick | 2.05 tall | Chunky grey-green masonry, capstones and irregular piers |
+| South / east cutaway walls | 1.0 high, 0.7 thick | 0.54 tall | Low wall perimeter for player visibility |
+| Barred gate | opening 3.0 wide x 3.8 high | 1.62 x 2.05 | North centre; stone arch and dark iron portcullis, closed for this study |
+| Two barred cell fronts | 2.4 wide x 2.5 high | 1.30 x 1.35 | West wall recesses; bars, stone arches and dark recesses |
+| Wall torches | flame about 0.6 high | 0.32 tall | Four iron sconces; warm fire contrasting with cool stone |
+| Crates / barrels | 0.7–1.2 wide, 0.8–1.1 high | 0.38–0.65 wide | Edge clusters with collision boxes, leaving centre open |
+| Floor drain / moss / rubble | drain 1.0 square, loose stones 0.15–0.35 | drain 0.54 | Small central drain; restrained corner dressing |
+
+Broad facets and existing Cloister-like material colors; no photographic textures or intricate carving.
+Square-prison validation: blockout and final room checked from the native gameplay camera.
+Final capture: `art/low-poly-prison/gameplay.png`. Model: 26,675 triangles, 12 static material
+batches, 12 animated flame meshes; four torch lights. Eight stage switches passed, including
+key releases/repeats, movement, sword/rock/dodge inputs, animated flames, prop collisions,
+and square bounds including long-frame containment. Existing renderer shutdown and prison-yard
+ivy warnings also occur in the earlier levels; this pass does not change those systems.
+L order: original yard → desert → Cloister → square prison → original yard.
+Direct launch: `--prison-square`. Editable generator: `art/low-poly-prison/build-prison.mjs`.
+The concept was generated with built-in image_gen; exact prompt in `art/low-poly-prison/reference-prompt.txt`.
+
+Square prison orientation (owner, September 29): rotate the whole scene 90 degrees counterclockwise as viewed from above. Stage yaw is +PI/2; art, lights and fire inherit it. Prop collision rectangles are transformed into world x/z. The square perimeter and gameplay camera are unchanged. Generator/layout coordinates remain room-local.
+
+### Playable starting cell — September 29, 2026
+
+Owner: the player starts inside a prison cell. Use the large barred arch as the back of
+an open-roof cell projecting into the yard. Preserve the square footprint and current rotation.
+
+| Piece | Size (m) | In players | Placement / construction |
+|---|---|---|---|
+| Starting cell | 3.6 wide x 3.3 deep | 1.95 x 1.78 | Room-local x +/-1.8, z -7.35 to -4.05, beneath the large arch |
+| Side walls / barred front | walls 1.15 high; bars 2.2 high | 0.62 / 1.19 tall | Low sides retain sight of the player; central 1.4 m doorway and open hinged gate |
+| Sleeping cot | 0.7 x 1.55, 0.42 high | 0.38 x 0.84 | Left interior side; wood frame and muted cloth, collision footprint |
+| Player spawn | local (0, 0, -5.8) | — | Rotated with the room; clear route straight through the open doorway into the yard |
+Starting-cell validation: verified spawn at world (-5.8, 0, 0), visible player in the gameplay camera, and actual movement inputs through the open door. Eight level switches, movement/combat, bounds, and prop collision checks passed. Final room mesh is 28,503 triangles with the same 12 static batches.
+
+### Correction: cell outside the courtyard — September 29, 2026
+
+The owner clarified that the starting cell is a separate room beyond the front-right gate
+shown in Screenshot 2026-09-29 120105.png. This supersedes the interior-cell layout above.
+Remove the interior enclosure entirely. The referenced gate is the west-wall opening at
+room-local z=2.25, which is world (2.25, 0, 7.75) after the quarter-turn.
+
+| Piece | Size (m) | In players | Placement / construction |
+|---|---|---|---|
+| Exterior cell foundation | 4.8 x 4.8 | 2.59 across | World centre (2.25, 0, 10.25), attached beyond the existing wall |
+| Cell walls | west 2.6 high; front/right 1.0 | 1.41 / 0.54 tall | Same bevelled masonry; open roof and camera-side cutaway |
+| Connecting gate | existing 2.4 m opening | 1.30 wide | Swing the existing gate open into the new cell; remove dark recess backing |
+| Cot, bowl, torch | cot 0.7 x 1.55 | 0.38 x 0.84 | Inside the exterior room; existing low-poly palette |
+| Spawn / path | world (2.25, 0, 10.75) | — | Walk north through the gate to the courtyard; camera follows across the boundary |
+Exterior-cell verification: native gameplay preview updated in `art/low-poly-prison/gameplay.png`.
+Verified exact exterior spawn, walking through the selected gate in both directions, dodging
+through the doorway, blocked movement beside the opening and at the cell's back wall, camera
+follow, projectile travel outside the former yard limit, and eight switches across all four stages.
+The finished model is 29,596 triangles / 12 static material batches, with five animated torches.
+### First spell reward: Earth crystal — September 29, 2026
+
+Owner requested a nearby E interaction that opens one spell choice: the existing Rock Throw.
+Target: `art/concepts/earth-crystal-target.svg`; use simple ochre/olive facets and a soft glow.
+
+| Piece | Size (m) | In players | Placement / construction |
+|---|---|---|---|
+| Earth crystal | about 0.65 wide x 1.2 tall | 0.35 x 0.65 | Floating above a small stone base at the courtyard centre; faceted pointed prism |
+| Pickup reach | 1.8 m radius | 0.97 | E prompt appears nearby; selecting Rock Throw consumes the crystal and enables right-click |
+
+This prison run begins without Rock Throw. Other test levels retain their existing spell access.
+Spell selection pauses gameplay; Back/Escape cancels without consuming the crystal. Reloading the
+prison stage starts a fresh test run with its crystal and locked spell again.
+
+Verified in-game next to the player: `art/low-poly-prison/earth-crystal-gameplay.png` and
+`art/low-poly-prison/earth-spell-menu.png`. Pickup tests pass for distance, held/released E,
+inspect mode, movement while opening, paused selection, cancellation, a real mouse click,
+repeated claims, the existing right-click projectile, and a fresh-run reset.
+
+## Opening cell block — September 29, 2026
+
+Owner asked for a new playable level closely matching the supplied Spellsworn concepts.
+Primary whole-scene target: opening-cell-block panel (upper left) in
+`art/opening-cell-block/references/spellsworn-concept-2.png`. Concept 1 supplies additional
+cell and prop details; concept 4 supplies stone wear. The enemy sheet is reference only.
+This is a fifth L-key destination, with the existing player and combat. Start in the left
+cell, whose open gate connects to the main hall. Check a measured blockout from the game
+camera before replacing it with finished pieces.
+
+| Piece | Size (m) | In players (1.85 m) | Placement / construction |
+|---|---|---|---|
+| Foundation / worn paving | 17 x 15; 0.8 deep | 9.19 x 8.11 across | Raised dark stone base, irregular chipped polygon paving; floor y=0 |
+| Outer masonry | 4.3 high, 0.75 thick | 2.32 high | Cool slate-grey staggered chamfered blocks, cracked faces; front/right cut to about 1.3 m |
+| Three cell fronts | 5.15 wide bays; opening 2.0 x 3.15 | 2.78 wide; 1.70 door height | Front z=-3.55; centres x=-5.15, 0, 5.15; wedge-stone arches, iron bars, rivets, locks |
+| Cell interiors / partitions | 3.0 deep; partitions 0.55 thick | 1.62 deep | Separate north cells; start near the open left gate at (-5.35, 0, -4.25), clear of the banner in the camera view |
+| Foreground barred cell | 4.4 x 5.0 | 2.38 x 2.70 | Right side; cutaway outer wall, bars on hall-facing partition |
+| Stone piers / cornices | 0.95 square, up to 4.6 high | 0.51 wide, 2.49 high | Ends of walls and cell divisions; chipped caps and stepped bases |
+| Sconces / braziers | fire 0.5–0.75 tall; stands 1.5–2.0 high | 0.27–0.41 flames | Amber animated flame clusters, iron baskets, cool room fill |
+| Benches / straw pallet | bench 2.2 x 0.55; bed 0.8 x 1.9 | 1.19 x 0.30; 0.43 x 1.03 | West hall, rear cell and starting-cell corner; worn wood and straw |
+| Crates / barrels / bowl | 0.4–1.1 across | 0.22–0.59 | Edge clusters, iron hoops and planks; collision for substantial props |
+| Torn banners / glyphs | 0.85 wide x 2.2 tall | 0.46 x 1.19 | Muted rust cloth, ragged silhouette and ochre geometric marks on cell-front piers |
+| Chains / shackles / rubble / moss | links 0.08–0.14; stones 0.1–0.4 | small dressing | Restrained perimeter dressing, leaving the walking route clear |
+
+Art is generated as fitted 3D geometry with flat facets, local wear and stone colour variation.
+Torch lighting, shadow contrast and the isometric framing are checked against the supplied image.
+
+Finished playable study: `art/opening-cell-block/gameplay.png`; opening view in
+`art/opening-cell-block/spawn.png`; checked blockout in `art/opening-cell-block/blockout.png`.
+Editable source: `art/opening-cell-block/build-cell-block.mjs` and `props.mjs`.
+The exported room has 118,694 triangles, 36 static batches, eight torch positions,
+40 animated flame meshes and 48 drifting embers. Worn stone uses vertex colours plus
+subtle material mottling; the tall cell fronts fade locally where they cover the player.
+A small light affects only the character, preserving dark room shadows.
+
+Native verification passed 125 checks: starting cell, walking out and returning, dodge
+through the doorway, 33 obstacle-face sweeps, long moves, projectile bounds, wall fading,
+fire/ember animation, and the five-level cycle with repeated combat and movement input.
+Existing original-yard ivy and renderer shutdown warnings remain outside this level change.
+L order: original yard → desert → Cloister → square prison → opening cell block → original yard.
+Direct launch: `--cell-block`; layout preview: `--cell-block-blockout`.
+
+## Spellsworn start menu — September 29, 2026
+
+Owner requested concept 4 as the start-menu background, the Spellsworn title from the
+concepts at the very top, and Downloads/The Forest Prison.m4a as menu music.
+
+| Piece | Size / placement | Construction |
+|---|---|---|
+| Menu painting | Full window, original 1672 x 941 aspect | Original concept-4 PNG, aspect-preserving cover |
+| SPELLSWORN wordmark | Owner's cropped upper scene area, responsive width | Flat ivory alien lettering on transparent PNG; crescent in the O; W string removed |
+| Menu actions | Bottom centre | Start Game enters Level 1's exterior prison cell; Quit closes game |
+| SPELLSWORN main-menu score | Menu only; looping | Converted directly from main-menu-spell-sworn.m4a to Vorbis, fade on Start |
+
+Target composition comes from the user's attached concepts. The approved alien title uses
+a transparent image; controls remain native UI. Both scale with the window.
+
+Menu verification: 68 native checks passed for the artwork, controls at 800×600,
+1280×720 and 1920×1080, audio playback and end-to-start looping, mute without changing
+the game's master audio, mouse release activation, repeated Start presses, music fade,
+opening-cell-block entry and audio cleanup. Preview: `art/start-menu/preview.png`.
+Font licence: `game/assets/fonts/cinzel/OFL.txt`; music provenance: `art/start-menu/audio-source.md`.
+Default game launch now uses `start_menu.tscn`; explicit level/demo launch flags bypass it.
+
+Owner refinement: remove the Act I / Forest Prison subtitle and the bottom-left music
+button. Keep the SPELLSWORN title, Start Game, Quit, and automatic background music.
+
+### Alien title lettering — September 29, 2026
+
+Owner selected the flat ivory alien SPELLSWORN concept, with the thin string across the
+W removed. Target placement is the upper scene band in Screenshot 2026-09-29 141625.png.
+
+| Piece | Size / placement | Construction |
+|---|---|---|
+| Alien SPELLSWORN wordmark | Crop (554, 170, 1631, 390) within the 2560 x 1440 menu; preserve letter proportions | Transparent flat-ivory raster from the approved concept; image-tool edit removes the W string; replaces the serif title |
+
+Asset: `game/assets/ui/start-menu/spellsworn_alien.png`. Drawing uses the visible ink region
+with two pixels of edge padding, centred inside the requested crop. Provenance and the
+selected image-edit prompt: `art/start-menu/wordmark-source.md`.
+
+Owner refinement: centre the visible title horizontally in the window, preserving its
+cropped size and vertical position. Start Game and Quit are text-only buttons in every
+state; hover and focus brighten the lettering without drawing boxes or borders.
+
+Owner refinement: Start Game and Quit use Figtree Regular at the same 22 px size.
+The proposed arch removal and alien button lettering were cancelled before execution.
+
+Owner refinement: replace the Forest Prison menu track with `main-menu-spell-sworn.m4a`
+from the project folder. The title music still loops and fades out when starting a run.
+
+## Playable prison opening — September 29, 2026
+
+Owner selected Screenshot 2026-09-29 162954.png as Level 1's starting view: the existing
+square prison's exterior cell. Start Game begins there. The Earth crystal sits ahead
+of the player toward the open cell door. Clicking the large gate across the yard enters
+Level 2, a copy of the square with its cells removed and large gates at opposite ends.
+Use the existing kit, palette, rotation, paving and props. Check a derived blockout first.
+
+| Piece | Size / placement | Construction |
+|---|---|---|
+| Level 1 starting cell | Existing world spawn (2.25, 0, 10.75) | Existing exterior cell, no art changes |
+| Earth crystal | World (2.25, 0, 9.05), 1.7 m ahead | Existing crystal and E / Rock Throw selection |
+| Level 1 exit | Local (0, 0, -7.29), width 3 m, height 3.5 m | Existing large barred arch becomes clickable |
+| Level 2 square | 16.5 x 16.5 m, existing quarter-turn | Copy existing paving/props, remove exterior cell and both cell openings |
+| Level 2 gates | Local z = -7.29 and +7.29; 3 m wide, 3.5 m high | Reuse large barred arch at both ends; entry gate open; north gate closed for later development |
+
+The lower entry gate returns to Level 1. Carry learned Rock Throw and current health
+through gate transitions; a consumed crystal stays consumed. Starting a new game resets them.
+
+Level 2 uses `prison_gate_hall.glb`: 27,265 triangles, 12 static material batches,
+six sconces, 18 animated flames and 24 embers. Entry spawn is world (4, 0, 0), clear
+of the foreground gate's silhouette. The north gate is scenery until a later room is built.
+Blockout: `art/low-poly-prison/gate-hall-blockout.png`.
+Playable views: `art/low-poly-prison/level-1-start.png`, `level-2-entry.png`, and
+`level-2-gate-hall.png` in that same directory. L still cycles all older studies and
+now includes the two-gate room. Direct development launch: `--gate-hall`.
+
+Verified in native Godot: 37 progression checks, 54 menu checks, the complete Earth
+pickup/casting test, and 129 existing opening-cell / six-stage-cycle checks passed.
+Checks include repeated clicks while moving, release-only clicks, paused/dead/inspect
+guards, skipped and claimed crystals, round trips, fresh-run reset and long movement
+at the new room's boundaries. The existing renderer shutdown material warnings remain.

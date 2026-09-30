@@ -73,6 +73,8 @@ const START_HEALTH := 100.0
 var max_health := START_HEALTH
 var health := START_HEALTH
 var obstacles: Array[Rect2] = []
+var stage: Stage
+var walk_bounds := Rect2(-Stage.HALF, -Stage.HALF, Stage.HALF * 2.0, Stage.HALF * 2.0)
 
 var vel := Vector3.ZERO
 var yaw := 0.0
@@ -413,9 +415,9 @@ func begin_throw() -> void:
 # =====================================================================
 
 func _resolve_collisions(p: Vector3) -> Vector3:
-	var lim := Stage.HALF - RADIUS
-	p.x = clampf(p.x, -lim, lim)
-	p.z = clampf(p.z, -lim, lim)
+	var bounds := walk_bounds.grow(-RADIUS)
+	p.x = clampf(p.x, bounds.position.x, bounds.end.x)
+	p.z = clampf(p.z, bounds.position.y, bounds.end.y)
 	for b in obstacles:
 		var cx := clampf(p.x, b.position.x, b.end.x)
 		var cz := clampf(p.z, b.position.y, b.end.y)
@@ -427,7 +429,7 @@ func _resolve_collisions(p: Vector3) -> Vector3:
 			var push := (RADIUS - d) / d
 			p.x += dx * push
 			p.z += dz * push
-	return p
+	return stage.constrain_player(position, p) if stage != null else p
 
 
 func tick(dt: float, time: float, aim_point: Vector3) -> void:

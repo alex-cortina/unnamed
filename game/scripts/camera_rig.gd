@@ -43,6 +43,8 @@ static var _fog_remap := Vector2.INF
 ## Where the mouse ray hits the floor (y = 0).
 var aim_point := Vector3(0, 0, 5)
 
+var limit_to_yard := true
+
 var _target := Vector3(0.0, 0.6, 0.0)
 var _shake := 0.0
 
@@ -50,6 +52,10 @@ var _shake := 0.0
 func _init() -> void:
 	keep_aspect = Camera3D.KEEP_HEIGHT
 	_apply_projection()
+
+
+func start_at(point: Vector3) -> void:
+	_target = Vector3(point.x, 0.6, point.z)
 
 
 func add_shake(amount: float) -> void:
@@ -98,10 +104,10 @@ func tick(dt: float, time: float, player_pos: Vector3) -> void:
 	if dir.length_squared() > 1e-6:
 		dir = dir.normalized()
 	var want := Vector3(player_pos.x + dir.x * lead, 0.0, player_pos.z + dir.z * lead)
-	if old_camera:
+	if old_camera and limit_to_yard:
 		want.x = clampf(want.x, -3.5, 3.5)
 		want.z = clampf(want.z, -3.0, 3.0)
-	else:
+	elif limit_to_yard:
 		# clamp along the screen's axes
 		var right := Vector3(back.z, 0.0, -back.x)
 		var r := clampf(want.dot(right), -ISO_REACH_RIGHT, ISO_REACH_RIGHT)

@@ -19,6 +19,7 @@ const CHIP_LIFE := 0.7   # seconds a chip lasts
 
 ## Set by main before _ready.
 var smoke: ParticlePool
+var stage: Stage
 
 
 class Rock:
@@ -116,7 +117,8 @@ func _fly(r: Rock, dt: float) -> void:
 			_burst(r)
 			return
 	var lim := Stage.HALF - RADIUS
-	if absf(r.pos.x) > lim or absf(r.pos.z) > lim or r.t * SPEED >= RANGE:
+	var outside := not stage.contains_projectile(r.pos, RADIUS) if stage != null else absf(r.pos.x) > lim or absf(r.pos.z) > lim
+	if outside or r.t * SPEED >= RANGE:
 		_burst(r)
 
 

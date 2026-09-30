@@ -3,7 +3,7 @@ extends RefCounted
 ## Dev tool: a close orbit camera for judging the player model in the running game.
 ## Tab toggles it. Mouse wheel zooms, Q/E orbit, R/F tilt. The game keeps running,
 ## so he can still walk, swing and charge while you look. L swaps the stage between the
-## prison yard (level 1) and a daylight desert (desert.gd) by reloading the scene; the view survives the swap.
+## prison yard, desert, Cloister, square prison, and opening cells by reloading the scene; the view survives the swap.
 
 const ZOOM_MIN := 1.2
 const ZOOM_MAX := 12.0
@@ -16,8 +16,9 @@ const FOV := 40.0
 
 # static, so the view survives the scene reload on a stage swap
 static var active := false
-static var desert := false
-static var desert_chosen := false  # a key press beats the --desert launch arg
+enum StageKind { PRISON, DESERT, CLOISTER, SQUARE_PRISON, CELL_BLOCK, GATE_HALL }
+static var stage_kind: StageKind = StageKind.PRISON
+static var stage_chosen := false  # a key press beats launch arguments
 static var blockout := true  # level 1 as its blockout (Blockout), not the real art: key B
 static var yaw := 0.0
 static var tilt := 0.25
@@ -34,12 +35,14 @@ static func handle_input(event: InputEvent, tree: SceneTree) -> bool:
 			active = not active
 			return true
 		if key.keycode == KEY_B:
+			PrisonRun.clear()
 			blockout = not blockout
 			tree.reload_current_scene()
 			return true
 		if key.keycode == KEY_L:
-			desert = not use_desert()
-			desert_chosen = true
+			PrisonRun.clear()
+			stage_kind = next_stage(current_stage())
+			stage_chosen = true
 			tree.reload_current_scene()
 			return true
 	elif event is InputEventMouseButton and active:
@@ -73,12 +76,57 @@ static func tick(dt: float, camera: CameraRig, center: Vector3) -> void:
 	camera.close_up(eye, look, FOV)  # perspective while active; the game camera takes over again after
 
 
-## True when the desert is the stage: picked with L, else the --desert launch arg.
+## A stage choice survives scene reloads; a launch argument selects only the initial stage.
+static func current_stage() -> StageKind:
+	if not stage_chosen:
+		var args := OS.get_cmdline_user_args()
+		if "--gate-hall" in args or "--gate-hall-blockout" in args:
+			stage_kind = StageKind.GATE_HALL
+		elif "--cell-block" in args or "--cell-block-blockout" in args:
+			stage_kind = StageKind.CELL_BLOCK
+		elif "--prison-square" in args:
+			stage_kind = StageKind.SQUARE_PRISON
+		elif "--cloister" in args:
+			stage_kind = StageKind.CLOISTER
+		elif "--desert" in args:
+			stage_kind = StageKind.DESERT
+	return stage_kind
+
+
+static func next_stage(current: StageKind) -> StageKind:
+	match current:
+		StageKind.PRISON:
+			return StageKind.DESERT
+		StageKind.DESERT:
+			return StageKind.CLOISTER
+		StageKind.CLOISTER:
+			return StageKind.SQUARE_PRISON
+		StageKind.SQUARE_PRISON:
+			return StageKind.CELL_BLOCK
+		StageKind.CELL_BLOCK:
+			return StageKind.GATE_HALL
+	return StageKind.PRISON
+
+
 static func use_desert() -> bool:
-	if not desert_chosen:
-		desert = "--desert" in OS.get_cmdline_user_args()
-	return desert
+	return current_stage() == StageKind.DESERT
+
+
+static func use_cloister() -> bool:
+	return current_stage() == StageKind.CLOISTER
+
+
+static func use_square_prison() -> bool:
+	return current_stage() == StageKind.SQUARE_PRISON
+
+
+static func use_cell_block() -> bool:
+	return current_stage() == StageKind.CELL_BLOCK
+
+
+static func use_gate_hall() -> bool:
+	return current_stage() == StageKind.GATE_HALL
 
 
 static func label() -> String:
-	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L desert/prison yard  ·  B blockout/art  ·  T (blockout) tall/low front walls"
+	return "Tab inspect (wheel zoom, Q/E orbit, R/F tilt)  ·  L yard/desert/cloister/square prison/cell block/gate hall  ·  B blockout/art  ·  T (blockout) tall/low front walls  ·  I (blockout) ivy on/off"

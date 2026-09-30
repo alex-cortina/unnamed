@@ -19,6 +19,28 @@ var obstacles: Array[Rect2] = []
 var focus: Node3D
 
 
+## World-space starting point; rooms without a special entrance start at the centre.
+func player_spawn() -> Vector3:
+	return Vector3.ZERO
+
+
+## Physical floor bounds. The player and projectiles apply their own radius.
+func movement_bounds() -> Rect2:
+	return Rect2(-HALF, -HALF, HALF * 2.0, HALF * 2.0)
+
+
+func constrain_player(_previous: Vector3, proposed: Vector3) -> Vector3:
+	return proposed
+
+
+func contains_projectile(point: Vector3, radius: float) -> bool:
+	return movement_bounds().grow(-radius).has_point(Vector2(point.x, point.z))
+
+
+func camera_yard_limited() -> bool:
+	return true
+
+
 ## Per-frame update (torches, mist drift, ...).
 func tick(_dt: float, _time: float) -> void:
 	pass

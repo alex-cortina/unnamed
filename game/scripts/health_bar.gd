@@ -27,6 +27,17 @@ const FONT_WEIGHT := 500
 
 ## Set by main before _ready.
 var wizard: Wizard
+## Set by main before _ready: the mana bar instead, bottom right, mirrored, in blue (MANA_COLS). Full for now: the
+## wizard has no mana yet.
+var mana := false
+## The mana bar's place, key H: bottom right, mirrored (false), or just under the health bar, thinner (true: the health
+## bar moves up to make room). A test of both looks.
+static var stacked := false
+const STACK_THIN := 0.7   # (stacked, the mana bar this much of the health bar's height ...)
+const STACK_GAP := 6.0    # (... and this many pixels under it, at 1080 high)
+## the mana bar's liquid: its depths, its body, its bright swirls, its meniscus, the part just spent
+const MANA_COLS: Array[Vector3] = [Vector3(0.004, 0.02, 0.07), Vector3(0.03, 0.18, 0.62), Vector3(0.2, 0.55, 1.0),
+	Vector3(0.3, 0.65, 1.0), Vector3(0.4, 0.5, 0.65)]
 
 var _bar: ColorRect
 var _label: Label
@@ -44,6 +55,10 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_mat = ShaderMaterial.new()
 	_mat.shader = SHADER
+	if mana:
+		var names: Array[StringName] = [&"deep_col", &"body_col", &"hot_col", &"edge_col", &"lost_col"]
+		for i in MANA_COLS.size():
+			_mat.set_shader_parameter(names[i], MANA_COLS[i])
 	_bar = ColorRect.new()
 	_bar.material = _mat
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -72,17 +87,31 @@ func _ready() -> void:
 	_text_group.add_child(_label)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if mana and event is InputEventKey:   # (the mana bar alone answers it: one toggle, not two)
+		var key := event as InputEventKey
+		if key.pressed and not key.echo and key.keycode == KEY_H:
+			stacked = not stacked
+
+
 func _process(dt: float) -> void:
 	if wizard == null:
 		return
 	var k := get_viewport_rect().size.y / 1080.0
 	var size_px := (Vector2(SIZE.x * wizard.max_health / Wizard.START_HEALTH, SIZE.y) * k).round()
+	if mana and stacked:
+		size_px.y = roundf(size_px.y * STACK_THIN)
 	_bar.size = size_px
 	_bar.position = Vector2(MARGIN.x * k, get_viewport_rect().size.y - MARGIN.y * k - size_px.y).round()
+	if mana and not stacked:
+		_bar.position.x = get_viewport_rect().size.x - MARGIN.x * k - size_px.x
+	if not mana and stacked:   # (up, over the mana bar)
+		_bar.position.y -= roundf((SIZE.y * STACK_THIN + STACK_GAP) * k)
+	_mat.set_shader_parameter("mirror", mana and not stacked)
 	_mat.set_shader_parameter("size", size_px)
 	_mat.set_shader_parameter("border", maxf(1.5, BORDER * k))
-	var fill := clampf(wizard.health / wizard.max_health, 0.0, 1.0)
-	if _last >= 0.0 and wizard.health < _last:
+	var fill := 1.0 if mana else clampf(wizard.health / wizard.max_health, 0.0, 1.0)
+	if not mana and _last >= 0.0 and wizard.health < _last:
 		_wait = TRAIL_WAIT
 		_flash = 1.0
 	_last = wizard.health
