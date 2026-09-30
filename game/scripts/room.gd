@@ -16,7 +16,9 @@ const LOW_H := 0.7  # the low near walls; their caps sit on top, 0.9 high
 
 # the north wall: one arch-wall module in its middle (art/models/prison: a Meshy wall section with an arched
 # doorway, made by wall_module.py --scale 5.2), plain wall cut from the same module on either side
-const ARCH_WALL := preload("res://assets/props/prison/arch_wall.glb")
+# (this stage's art is loaded when the stage is made, not when the game starts: as const preloads, every stage's art
+# loaded at start, whichever level was played)
+var ARCH_WALL: PackedScene = load("res://assets/props/prison/arch_wall.glb") as PackedScene
 const ARCH_WALL_W := 9.885      # its width, height at its ends, thickness (wall_module.py SIZE; its broken top
 const ARCH_WALL_TOP := 3.65     # is 3.3 to 4.0 m high)
 const ARCH_WALL_D := 0.649
@@ -28,7 +30,7 @@ const ARCH_TOP := 2.09
 # part east of the doorway (cut to the west, 3.35 m high there), "mid" the east part of that (cut to the west, 3.59 m
 # high), "short" the west end (cut to the east, 3.65 m high); "long_m", "mid_m" and "short_m" the same, mirrored east
 # to west. Each cut end is hidden this far into the next piece's end pillar (3.64 to 3.66 m high).
-const PLAIN_WALL := preload("res://assets/props/prison/plain_wall.glb")
+var PLAIN_WALL: PackedScene = load("res://assets/props/prison/plain_wall.glb") as PackedScene
 const LONG_W := 3.843
 const MID_W := 2.804
 const SHORT_W := 2.243
@@ -46,7 +48,7 @@ const FADE_MAX := 0.7
 const FADE_TIME := 0.15
 const FADE_MARGIN := 0.3
 const FADE_AT: Array[float] = [0.3, 1.0, 1.7]  # heights on the player the rays leave from
-const LOW_PIECES := preload("res://assets/props/prison/low_pieces.glb")
+var LOW_PIECES: PackedScene = load("res://assets/props/prison/low_pieces.glb") as PackedScene
 const LOW_T := 0.59
 const LOW_SINK := 0.04
 # each piece's width, and whether its cut end is its west (-x) end (else its east end)
@@ -63,7 +65,7 @@ const CUT_EAST_KINDS: Array[String] = ["long_m", "mid_m", "short"]
 # the pillar (art/models/prison: a Meshy pillar, textured from the arch wall's picture, made by pillar.py): the whole
 # one ("pillar", 3.7 m, as tall as the walls), stumps of it ("stump_1" to "stump_5": its base and 1 to 5 drums) and a
 # drum ("drum", centred on its middle); its base's width, a drum's height and radius (pillar.py SIZE, JOINTS)
-const PILLAR := preload("res://assets/props/prison/pillar.glb")
+var PILLAR: PackedScene = load("res://assets/props/prison/pillar.glb") as PackedScene
 const PILLAR_W := 0.876
 const DRUM_H := 0.49
 const DRUM_R := 0.334
@@ -73,7 +75,7 @@ const DRUMS_YAW := 0.35
 const COLUMN := false  # the column and its drums placed (off for now: round among the walls' blocks; maybe later)
 # the gates' iron (art/textures/prison: ChatGPT's iron-chatgpt.png, made seamless by make_tile.py): its texture, metres
 # per repeat of it, and its colour multiplied
-const IRON_TEX := preload("res://assets/textures/prison/iron.png")
+var IRON_TEX: Texture2D = load("res://assets/textures/prison/iron.png") as Texture2D
 const IRON_TILE := 0.9
 const IRON_HEX := 0xffffff
 # the arch wall's barred doorway, and the gate in the west wall (its z: where the west wall's two rows and its
@@ -84,7 +86,7 @@ const WEST_GATE := Vector2(2.6, 3.66)  # (as high as its posts, their spear tips
 
 # the ground: a painted, seamless texture (art/textures/prison: ChatGPT's, made seamless by make_tile.py), this many
 # metres per tile
-const GROUND_TEX := preload("res://assets/textures/prison/ground_grass.png")
+var GROUND_TEX: Texture2D = load("res://assets/textures/prison/ground_grass.png") as Texture2D
 const GROUND_TILE := 6.0
 
 # the paths: paving from the cell, and from the west gate, to where they cross in the middle
@@ -94,14 +96,14 @@ const PLAZA := 4.4  # a square of paving where they cross
 # walls' fork, made seamless by make_tile.py --crop-y 17:1170), laid in world space so the slabs run on where the
 # paths meet: this many metres per tile across x (its rows of slabs 0.6 m deep, like the walls' blocks), and its
 # height over its width (make_tile.py ASPECT)
-const PAVING_TEX := preload("res://assets/textures/prison/sandstone_paving.png")
+var PAVING_TEX: Texture2D = load("res://assets/textures/prison/sandstone_paving.png") as Texture2D
 const PAVING_TILE := 4.4
 const PAVING_ASPECT := 0.9561
 const PAVING_REPEAT := Vector2(1.0 / PAVING_TILE, 1.0 / (PAVING_TILE * PAVING_ASPECT))
 # ... its slab map (art/textures/prison/slab_map.py: which slab each pixel is on), so whole slabs are kept or dropped:
 # the share kept rises from PAVING_EDGE_KEEP on the paths' edges by 1 every PAVING_BREAKUP metres inwards, up to 96%
 # (see PAVING in lit.gdshaderinc; _paving_at repeats it)
-const PAVING_SLABS := preload("res://assets/textures/prison/sandstone_paving_slabs.png")
+var PAVING_SLABS: Texture2D = load("res://assets/textures/prison/sandstone_paving_slabs.png") as Texture2D
 const PAVING_BREAKUP := 0.9
 const PAVING_EDGE_KEEP := 0.62
 
@@ -128,10 +130,10 @@ const FLOWER_SHARE := Vector2(0.04, 0.025)  # of the clumps: with white flowers,
 # cut_sprites.py): short, medium, tall, with white flowers, with purple flowers, broad-leaved weeds; for each, its width
 # over its height, its plant's height against the medium one's, and its clear border (of its height; cut_sprites.py
 # SPRITE)
-const GRASS_TEX: Array[Texture2D] = [
-	preload("res://assets/textures/prison/grass_0.png"), preload("res://assets/textures/prison/grass_1.png"),
-	preload("res://assets/textures/prison/grass_2.png"), preload("res://assets/textures/prison/grass_3.png"),
-	preload("res://assets/textures/prison/grass_4.png"), preload("res://assets/textures/prison/grass_5.png")]
+var GRASS_TEX: Array[Texture2D] = [
+	load("res://assets/textures/prison/grass_0.png") as Texture2D, load("res://assets/textures/prison/grass_1.png") as Texture2D,
+	load("res://assets/textures/prison/grass_2.png") as Texture2D, load("res://assets/textures/prison/grass_3.png") as Texture2D,
+	load("res://assets/textures/prison/grass_4.png") as Texture2D, load("res://assets/textures/prison/grass_5.png") as Texture2D]
 const GRASS_ASPECT: Array[float] = [1.922, 1.354, 1.144, 1.463, 1.417, 1.907]
 const GRASS_HEIGHT: Array[float] = [0.725, 1.0, 1.336, 1.007, 1.010, 0.780]
 const GRASS_PAD: Array[float] = [0.0348, 0.0257, 0.0195, 0.0256, 0.0255, 0.0325]
@@ -188,9 +190,9 @@ const VIEW_MARGIN := 1.0
 # curtains, the longest in its middle, shorter to its edges. None over the west gate, only short ones over the
 # arch's doorway (their strands ending above it). The sprites' sizes in pixels, and their clear border (of their
 # height), at IVY_PX metres per pixel (so the leaves are the same size on all), each scaled by IVY_SCALE's range
-const IVY: Array[Texture2D] = [
-	preload("res://assets/props/prison/ivy_0.png"), preload("res://assets/props/prison/ivy_1.png"),
-	preload("res://assets/props/prison/ivy_2.png"), preload("res://assets/props/prison/ivy_3.png")]
+var IVY: Array[Texture2D] = [
+	load("res://assets/props/prison/ivy_0.png") as Texture2D, load("res://assets/props/prison/ivy_1.png") as Texture2D,
+	load("res://assets/props/prison/ivy_2.png") as Texture2D, load("res://assets/props/prison/ivy_3.png") as Texture2D]
 const IVY_SIZE: Array[Vector2] = [Vector2(252, 768), Vector2(454, 344), Vector2(507, 773), Vector2(433, 590)]
 const IVY_PAD: Array[float] = [0.0104, 0.0233, 0.0103, 0.0136]
 const IVY_PX := 0.0045

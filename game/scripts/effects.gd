@@ -3,6 +3,7 @@ extends Node3D
 ## Pooled fireball projectiles, explosions and scorch marks.
 
 signal shake_requested(amount: float)
+signal blast_occurred(at: Vector3, charge: float)
 
 const THROW_RANGE := 12.0
 
@@ -165,6 +166,7 @@ func throw_fireball(charge: float, from: Vector3, radius: float, thrower_pos: Ve
 
 
 func explode(at: Vector3, charge: float) -> void:
+	blast_occurred.emit(at, charge)
 	var e := _explosions[_explosion_cursor]
 	_explosion_cursor = (_explosion_cursor + 1) % _explosions.size()
 	var r := 1.2 + 3.4 * charge

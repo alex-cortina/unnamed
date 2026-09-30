@@ -27,8 +27,7 @@ const FONT_WEIGHT := 500
 
 ## Set by main before _ready.
 var wizard: Wizard
-## Set by main before _ready: the mana bar instead, bottom right, mirrored, in blue (MANA_COLS). Full for now: the
-## wizard has no mana yet.
+## Set by main before _ready: the mana bar instead (the wizard's mana), bottom right, mirrored, in blue (MANA_COLS).
 var mana := false
 ## The mana bar's place, key H: bottom right, mirrored (false), or just under the health bar, thinner (true: the health
 ## bar moves up to make room). A test of both looks.
@@ -110,11 +109,12 @@ func _process(dt: float) -> void:
 	_mat.set_shader_parameter("mirror", mana and not stacked)
 	_mat.set_shader_parameter("size", size_px)
 	_mat.set_shader_parameter("border", maxf(1.5, BORDER * k))
-	var fill := 1.0 if mana else clampf(wizard.health / wizard.max_health, 0.0, 1.0)
-	if not mana and _last >= 0.0 and wizard.health < _last:
+	var value := wizard.mana if mana else wizard.health
+	var fill := clampf(value / (wizard.max_mana if mana else wizard.max_health), 0.0, 1.0)
+	if _last >= 0.0 and value < _last - 0.01:   # (a hit, or mana spent: the lost part lingers, then drains)
 		_wait = TRAIL_WAIT
 		_flash = 1.0
-	_last = wizard.health
+	_last = value
 	if fill > _trail:
 		_trail = fill
 	elif _wait > 0.0:

@@ -7,6 +7,12 @@ static var arriving := false
 static var rock_unlocked := false
 static var health := 100.0
 static var max_health := 100.0
+const ENEMY_COUNTS: Array[int] = [1, 3, 6, 12, 16, 20, 30]
+static var room_number := 1
+static var mana := 100.0
+static var combat_music_position := 0.0
+static var elements: Dictionary[StringName, StringName] = {}
+static var ability_ranks: Dictionary[String, int] = {}
 
 
 static func begin() -> void:
@@ -15,6 +21,11 @@ static func begin() -> void:
 	rock_unlocked = false
 	health = 100.0
 	max_health = 100.0
+	room_number = 1
+	mana = Wizard.START_MANA
+	combat_music_position = 0.0
+	elements.clear()
+	ability_ranks.clear()
 
 
 static func clear() -> void:

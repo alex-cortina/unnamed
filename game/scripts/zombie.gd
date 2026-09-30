@@ -11,7 +11,9 @@ extends Node3D
 ## he bursts into his bones (see MAX_HEALTH). Key 1 puts a new one in
 ## front of the player (see main.gd). He faces +Z, like the wanderer.
 
-enum State { CRAWL, STAND, RUN, ATTACK, HIT, FALL }
+signal died
+
+enum State { CRAWL, STAND, RUN, ATTACK, HIT, FALL, SPAWN }
 
 const SCENE := preload("res://assets/characters/zombie/zombie_clips.glb")
 const SPAWN_DIST := 3.0  # meters in front of the player
@@ -97,11 +99,11 @@ const HIT_2_IMPACT := 0.317
 ## every hit of one kind freezes exactly as long. Hits during a freeze do not add to it.
 
 ## His health (the user's call: 100), and what each hit takes from it (the user's calls: the combo's swings 33, 25
-## and 50, the dash attack 40; a rock, Claude's pick, 15). At 0 he dies: he bursts into his bones (BoneBurst).
+## and 50, the dash attack 40; a rock push 90). At 0 he dies: he bursts into his bones (BoneBurst).
 const MAX_HEALTH := 100.0
 const SWING_DAMAGE: Array[float] = [33.0, 25.0, 50.0]
 const DASH_DAMAGE := 40.0
-const ROCK_DAMAGE := 15.0
+const ROCK_DAMAGE := 90.0
 
 ## A rock (Rocks, the player's right click) makes him flinch as a sword hit does: this many frames of hitstop,
 ## this hitstun (seconds), the muted head snap (`hit_light`), sped to end with it.
@@ -113,6 +115,14 @@ const ROCK_HITSTUN := 0.4
 const BLADE_STEPS := 4
 
 var target: Node3D
+var arena: LowPolyPrison
+var _spawn_left := 0.0
+var _dead := false
+var wet_left := 0.0
+var chill_left := 0.0
+var frozen_left := 0.0
+var burn_left := 0.0
+var _status_glow := 0.0
 
 var _skeleton: Skeleton3D
 var _hips_bone := -1
@@ -204,6 +214,19 @@ func _find_bone(mixamo: String) -> int:
 
 
 func _process(dt: float) -> void:
+	if _dead or (target is Wizard and (target as Wizard).health <= 0.0):
+		return
+	if _state == State.SPAWN:
+		_anim.advance(minf(dt, _spawn_left))
+		_spawn_left = maxf(0.0, _spawn_left - dt)
+		if _spawn_left <= 0.0:
+			_act()
+		return
+	if not _tick_elements(dt):
+		return
+	if chill_left > 0.0:
+		dt *= 0.55
+	var previous := position
 	_anim.advance(dt)
 	if _state == State.ATTACK:
 		_run_legs(dt)
@@ -247,6 +270,20 @@ func _process(dt: float) -> void:
 			if _stun_left <= 0.0:
 				_act()
 	_keep_apart()
+	if arena != null:
+		var resolved := arena.constrain_enemy(previous, position)
+		_root_from += resolved - position
+		position = resolved
+
+
+## The encounter uses the existing rise animation, fitted to exactly two seconds.
+func begin_spawn(duration: float) -> void:
+	_state = State.SPAWN
+	_spawn_left = duration
+	_anim.speed_scale = 1.0
+	_play("stand_up", _anim.get_animation("stand_up").length / duration, 0.0)
+	_root_clip = null
+	_anim.advance(0.0)
 
 
 ## How far the target is along the ground (far away when there is none).
@@ -277,6 +314,11 @@ func _turn_to(point: Vector3, dt: float, turn_rate: float) -> void:
 ## now, in turn, nearest the target first. Going round to it: see CIRCLE_STEP. Alone, he runs straight at it.
 func _surround_goal() -> Vector3:
 	var at := target.position
+	if arena != null:
+		var waypoint := arena.enemy_goal(position, at)
+		if not waypoint.is_equal_approx(at):
+			_on_spot = false
+			return waypoint
 	var pack: Array[Zombie] = []
 	for e in get_tree().get_nodes_in_group(&"enemies"):
 		if e is Zombie and (e as Zombie).target == target:
@@ -415,13 +457,13 @@ func _swipe() -> void:
 
 ## His state's name, for the flight recorder.
 func state_name() -> String:
-	return ["CRAWL", "STAND", "RUN", "ATTACK", "HIT", "FALL"][_state]
+	return ["CRAWL", "STAND", "RUN", "ATTACK", "HIT", "FALL", "SPAWN"][_state]
 
 
 ## True when he stops the player's swing lunge (Wizard._enemy_ahead): once he stands, as
 ## the sword can hit him then.
 func blocks_lunge() -> bool:
-	return _state != State.CRAWL and _state != State.STAND and _state != State.FALL
+	return not _dead and _state != State.SPAWN and _state != State.CRAWL and _state != State.STAND and _state != State.FALL
 
 
 ## A sword hit: once he stands, a cutting blade that crosses his body makes him flinch.
@@ -454,6 +496,8 @@ func _check_sword() -> void:
 ## A rock flying from a to b, `radius` in size: once he stands, if it passes through his body (as a sword hit
 ## tests it), he flinches (ROCK_HITSTOP, ROCK_HITSTUN) and it is true (the rock bursts on him).
 func rock_hit(a: Vector3, b: Vector3, radius: float) -> bool:
+	if _dead or _state == State.SPAWN:
+		return false
 	if _state == State.CRAWL or _state == State.STAND or _state == State.FALL or _hips_bone < 0:
 		return false
 	var hips := _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
@@ -482,13 +526,68 @@ func _start_hit() -> void:
 	var swing := (target as Wizard).sword_swing() if target is Wizard else -1
 	var dash := swing < 0 and target is Wizard
 	var from := target.position if target != null else position - Vector3.FORWARD
-	if _hurt(DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)], position - from):
+	var killed := _hurt(DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)], position - from)
+	if target is Wizard and (target as Wizard).abilities != null:
+		(target as Wizard).abilities.weapon_hit(self)
+	if killed or _dead:
 		return
 	_react(2 if swing < 0 else clampi(swing, 0, 2), (target as Wizard).sword_hitstun() if target is Wizard else 0.4, dash)
 
 
 ## Takes `amount` from his health; at 0 he dies (see _die), `push` the way the blow went. True if he died.
+func element_hit(amount: float, element: StringName) -> void:
+	if _dead or _state == State.SPAWN:
+		return
+	if element == &"lightning" and wet_left > 0.0:
+		amount *= 2.0
+	match element:
+		&"water":
+			wet_left = 5.0
+			burn_left = 0.0
+		&"cold":
+			chill_left = 3.0
+			if wet_left > 0.0: frozen_left = 1.5
+		&"fire":
+			burn_left = 3.0
+			wet_left = 0.0
+			chill_left = 0.0
+			frozen_left = 0.0
+	if _hurt(amount, Vector3.ZERO):
+		return
+	if blocks_lunge() and frozen_left <= 0.0:
+		_react(1, 0.18, false)
+
+
+func push_away(from: Vector3, distance: float) -> void:
+	if _dead: return
+	var direction := (position - from).normalized()
+	var proposed := position + direction * distance
+	var resolved := arena.constrain_enemy(position, proposed) if arena != null else proposed
+	_root_from += resolved - position
+	position = resolved
+
+
+func _tick_elements(dt: float) -> bool:
+	wet_left = maxf(0.0, wet_left - dt)
+	chill_left = maxf(0.0, chill_left - dt)
+	frozen_left = maxf(0.0, frozen_left - dt)
+	if burn_left > 0.0:
+		var burning_time := minf(dt, burn_left)
+		burn_left = maxf(0.0, burn_left - dt)
+		if _hurt(6.0 * burning_time, Vector3.ZERO): return false
+	_status_glow -= dt
+	if _status_glow <= 0.0 and target is Wizard and (target as Wizard).abilities != null:
+		_status_glow = 0.16
+		var abilities := (target as Wizard).abilities
+		var element: StringName = &"fire" if burn_left > 0.0 else (&"cold" if chill_left > 0.0 else &"water")
+		if burn_left > 0.0 or chill_left > 0.0 or wet_left > 0.0:
+			abilities.mote(position + Vector3(randf_range(-0.3, 0.3), 1.0, 0), Vector3.UP * 0.6, 0.4, 0.12, element)
+	return frozen_left <= 0.0
+
+
 func _hurt(amount: float, push: Vector3) -> bool:
+	if _dead:
+		return true
 	health = maxf(0.0, health - amount)
 	if health > 0.0:
 		return false
@@ -498,7 +597,11 @@ func _hurt(amount: float, push: Vector3) -> bool:
 
 ## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
 func _die(push: Vector3) -> void:
+	if _dead:
+		return
+	_dead = true
 	remove_from_group(&"enemies")
+	died.emit()
 	var bones: Dictionary[String, int] = {}
 	for bone_name: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftArm", "LeftForeArm", "LeftHand",
 			"RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
@@ -563,6 +666,8 @@ func _start_attack() -> void:
 
 
 func _on_clip_done(clip: StringName) -> void:
+	if _state == State.SPAWN or _dead:
+		return
 	if not [&"stand_up", &"attack", &"hit", &"hit_light", &"hit_2"].has(clip):
 		return
 	if _root_clip != null:

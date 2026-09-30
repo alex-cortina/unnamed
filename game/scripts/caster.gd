@@ -1,13 +1,18 @@
 class_name Caster
 extends Node3D
-## The left hand's spells. The rock throw (right click, throw_rock): no charge; the rock leaves the hand
-## Wizard.THROW_RELEASE after the click, every time (the fireball's overhand throw, from wherever the arm is), then
-## ROCK_COOLDOWN before the next; a click too early is remembered (ROCK_BUFFER) and throws as soon as it may.
-## The fireball (shelved: FIRE false): the flame in the open hand (a real light, the only shadow caster), the
+## The left hand's spells. The rock push (right click, throw_rock; the user's design): it costs ROCK_COST mana. A
+## rock forms out of thin air in front of him (Rocks.summon), hangs a beat as his magic holds it, then his push slams it
+## forward (Rocks.push): always ROCK_HOLD after the click, the arm's push timed to it (from wherever the arm is). Then
+## ROCK_COOLDOWN before the next; a click too early (or short of mana) is remembered (ROCK_BUFFER) and pushes as soon
+## as it may. Later (the user's plan) it will grab real loose rocks lying in the room instead.
+## The fireball (unlocked by the Fire crystal): the flame in the open hand (a real light, the only shadow caster), the
 ## charge -> throw state machine, and the charging ball that grows in the hand.
 
-const FIRE := false  # the fireball on right click (shelved for now: the rock throw instead)
-const ROCK_COOLDOWN := 0.4  # seconds from one rock throw to the next
+const ROCK_COOLDOWN := 0.45  # seconds from one rock push to the next
+const ROCK_COST := 25.0     # mana
+const ROCK_HOLD := 0.2      # seconds from the click to the push: the rock forms, then hangs
+const ROCK_AHEAD := 1.3     # metres in front of him it forms (toward the aim) ...
+const ROCK_UP := 1.15       # ... and this high
 const ROCK_BUFFER := 0.3    # seconds a click too early (in the cooldown, or a dodge) is remembered
 
 const CHARGE_TIME := 1.5  # seconds to full charge
@@ -21,6 +26,11 @@ var fire: ParticlePool
 var camera_rig: CameraRig
 var rocks: Rocks
 var rock_unlocked := true  # Other test stages keep their original spell access.
+var _fire_since := 99.0
+
+
+func uses_fire() -> bool:
+	return wizard.abilities != null and wizard.abilities.spell_element == &"fire"
 
 var charging := false
 var charge := 0.0
@@ -35,7 +45,8 @@ var _suck := 0.0
 var _center := Vector3.ZERO
 var _rock_since := INF   # seconds since the last rock throw began
 var _rock_buffer := 0.0   # seconds a remembered click still counts
-var _rock_pending := false  # thrown, but the rock has not left the hand yet
+var _rock_pending := false  # summoned, but not pushed yet
+var _rock_arm := false      # the arm's push has begun
 var _flame: FireballVisual
 var _light: OmniLight3D
 
@@ -61,29 +72,44 @@ func throw_rock() -> void:
 
 
 func _try_rock() -> void:
+	if wizard.abilities != null and wizard.abilities.spell_element != &"":
+		_rock_buffer = 0.0
+		return
 	if not rock_unlocked:
 		return
 	if _rock_buffer <= 0.0 or _rock_since < ROCK_COOLDOWN - 1e-4 or wizard.dodging() or _rock_pending:  # (1e-4: frame sums)
 		return
+	if wizard.mana < ROCK_COST:
+		return
+	wizard.mana -= ROCK_COST
 	_rock_buffer = 0.0
 	_rock_since = 0.0
 	_rock_pending = true
-	throw_t = 0.0
-	wizard.begin_throw()
+	_rock_arm = false
+	var dir := _aim_dir(wizard.position)
+	rocks.summon(wizard.position + dir * ROCK_AHEAD + Vector3.UP * ROCK_UP)
+
+
+## Flat, unit: from `from` toward the aim point (his facing when the aim is right on top of it).
+func _aim_dir(from: Vector3) -> Vector3:
+	var aim := Vector3(camera_rig.aim_point.x - from.x, 0.0, camera_rig.aim_point.z - from.z)
+	if aim.length() < 0.5:
+		aim = Vector3(sin(wizard.yaw), 0.0, cos(wizard.yaw))
+	return aim.normalized()
 
 
 func _launch_rock() -> void:
 	_rock_pending = false
-	var from := wizard.left_hand.global_position
-	var aim := Vector3(camera_rig.aim_point.x - wizard.position.x, 0.0, camera_rig.aim_point.z - wizard.position.z)
-	if aim.length() < 0.5:
-		aim = Vector3(sin(wizard.yaw), 0.0, cos(wizard.yaw))
-	rocks.throw(from, aim)
+	rocks.push(_aim_dir(rocks.held_position()), wizard.position + Vector3.UP * ROCK_UP)
 
 
 func start_charge() -> void:
-	if charging:
+	if charging or _pending or _rock_pending or wizard.dodging() or _fire_since < 0.45:
 		return
+	if uses_fire():
+		if wizard.mana < 18.0:
+			return
+		wizard.mana -= 18.0
 	_launch()  # a throw still whipping forward lets go now
 	charging = true
 	charge = 0.0
@@ -115,19 +141,32 @@ func _launch() -> void:
 	if not _pending:
 		return
 	_pending = false
+	_fire_since = 0.0
 	effects.throw_fireball(charge, _center, _radius, wizard.position, camera_rig.aim_point)
 	charge = 0.0
 	_reignite = 0.0
 
 
 func tick(dt: float, time: float) -> void:
+	_fire_since += dt
 	_rock_since += dt
 	_rock_buffer -= dt
 	_try_rock()
-	if _rock_pending and throw_t >= Wizard.THROW_RELEASE:
+	if _rock_pending and not _rock_arm and _rock_since >= ROCK_HOLD - Wizard.THROW_RELEASE - 1e-4:
+		_rock_arm = true   # (the arm's push starts so it lands on the push)
+		throw_t = 0.0
+		wizard.begin_throw()
+	if _rock_pending and _rock_since >= ROCK_HOLD - 1e-4:
 		_launch_rock()
 	if charging:
-		charge = minf(1.0, charge + dt / CHARGE_TIME)
+		var charge_dt := dt
+		if uses_fire() and charge < 1.0:
+			var paid := minf(wizard.mana, dt * 18.0)
+			wizard.mana -= paid
+			charge_dt = paid / 18.0
+		charge = minf(1.0, charge + charge_dt / CHARGE_TIME)
+		if uses_fire() and wizard.mana <= 0.001:
+			release_charge()
 		if charge >= 1.0 and not _maxed:
 			_maxed = true
 			# little burst so full charge reads

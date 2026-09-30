@@ -25,24 +25,26 @@ extends Stage
 ## Built at the target picture's measured size (the yard 11 m across: H is half that), then scaled up as a whole by
 ## Stage.WORLD_SCALE, so the yard is Stage.HALF across in the world; the numbers below are the measured ones.
 const H := Stage.HALF / Stage.WORLD_SCALE
-const RUINS := preload("res://assets/props/prison/ruins_blockout.glb")
+# (this stage's art is loaded when the stage is made, not when the game starts: as const preloads, every stage's art
+# loaded at start, whichever level was played)
+var RUINS: PackedScene = load("res://assets/props/prison/ruins_blockout.glb") as PackedScene
 ## The real pieces so far, each in its place instead of its boxes: the north wall with the three cells (Meshy, from
 ## art/models/prison/cell-wall-v2-concept.png, fitted by fit_piece.py: 10.96 m wide, 3.66 m tall, its front at 0).
 ## Its doorways go right through it: a dark space (CELLS_DEPTH deep) stands behind them, the cells.
-const CELL_WALL := preload("res://assets/props/prison/cell_wall_v2.glb")
-const GATE_WALL := preload("res://assets/props/prison/gate_wall_astra.glb")
-const FRONT_SOUTH := preload("res://assets/props/prison/front_wall_south_reused.glb")
-const FRONT_EAST := preload("res://assets/props/prison/front_wall_east_reused.glb")
+var CELL_WALL: PackedScene = load("res://assets/props/prison/cell_wall_v2.glb") as PackedScene
+var GATE_WALL: PackedScene = load("res://assets/props/prison/gate_wall_astra.glb") as PackedScene
+var FRONT_SOUTH: PackedScene = load("res://assets/props/prison/front_wall_south_reused.glb") as PackedScene
+var FRONT_EAST: PackedScene = load("res://assets/props/prison/front_wall_east_reused.glb") as PackedScene
 const FRONT_POST_W := 1.1 / Stage.WORLD_SCALE
-const IVY_WIDE := preload("res://assets/textures/prison/ivy_curtain_wide.png")
-const IVY_NARROW := preload("res://assets/textures/prison/ivy_curtain_narrow.png")
+var IVY_WIDE: Texture2D = load("res://assets/textures/prison/ivy_curtain_wide.png") as Texture2D
+var IVY_NARROW: Texture2D = load("res://assets/textures/prison/ivy_curtain_narrow.png") as Texture2D
 const IVY_TINT := Color(1.1, 1.3, 1.02)
-const BACKDROP := preload("res://assets/textures/prison/vibe_painting.png")   # (a vibe test: the target picture itself)
+var BACKDROP: Texture2D = load("res://assets/textures/prison/vibe_painting.png") as Texture2D   # (a vibe test: the target picture itself)
 const VIBE := true   # (the vibe test: the whole picture behind the yard, filling the screen; no outside trees or ground)
-const BACKDROP_LEFT := preload("res://assets/textures/prison/backdrop_left.png")   # (art/textures/prison/backdrop-left.png)
-const BACKDROP_GATE := preload("res://assets/textures/prison/backdrop_gate.png")   # (art/textures/prison/backdrop-gate.png)
-const BACKDROP_GATE_APRON := preload("res://assets/textures/prison/backdrop_gate_apron.png")
-const BACKDROP_LEFT_APRON := preload("res://assets/textures/prison/backdrop_left_apron.png")
+var BACKDROP_LEFT: Texture2D = load("res://assets/textures/prison/backdrop_left.png") as Texture2D   # (art/textures/prison/backdrop-left.png)
+var BACKDROP_GATE: Texture2D = load("res://assets/textures/prison/backdrop_gate.png") as Texture2D   # (art/textures/prison/backdrop-gate.png)
+var BACKDROP_GATE_APRON: Texture2D = load("res://assets/textures/prison/backdrop_gate_apron.png") as Texture2D
+var BACKDROP_LEFT_APRON: Texture2D = load("res://assets/textures/prison/backdrop_left_apron.png") as Texture2D
 # the wide guide's camera (art/textures/prison/guide-wide.png, halved into guide-left.png ...): the game's camera in the
 # middle of its scroll, zoomed out to GUIDE_SIZE m top to bottom, GUIDE_ASPECT wide, so its view covers every spot the
 # game's camera can scroll to, on screens up to 21:9 wide
@@ -58,9 +60,9 @@ const GUIDE_DROP := 1.4
 # player at (-6.8, -6.8) in the world's metres), in the world's metres: the piece fills that view's top-left quarter
 const GUIDE_CAM := Transform3D(Basis(Vector3(0.707107, 0, -0.707107), Vector3(-0.435338, 0.788011, -0.435338),
 		Vector3(0.557208, 0.615662, 0.557208)), Vector3(7.223248, 12.91323, 7.223461))
-const YARD_GROUND := preload("res://assets/textures/prison/yard_ground.png")
-const IVY_MATS: Array[Texture2D] = [preload("res://assets/textures/prison/ivy_mat_0.png"),
-	preload("res://assets/textures/prison/ivy_mat_1.png"), preload("res://assets/textures/prison/ivy_mat_2.png")]
+var YARD_GROUND: Texture2D = load("res://assets/textures/prison/yard_ground.png") as Texture2D
+var IVY_MATS: Array[Texture2D] = [load("res://assets/textures/prison/ivy_mat_0.png") as Texture2D,
+	load("res://assets/textures/prison/ivy_mat_1.png") as Texture2D, load("res://assets/textures/prison/ivy_mat_2.png") as Texture2D]
 ## Final world size from the asset bible; this stage applies WORLD_SCALE to its children.
 const GATE_WALL_SIZE := Vector3(17.7, 5.5, 1.1) / Stage.WORLD_SCALE
 ## Measured opening centre in the fitted model, before its width is matched to the bible.

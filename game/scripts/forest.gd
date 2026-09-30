@@ -20,11 +20,13 @@ extends Node3D
 ## Use: set keep_out and keep_out_top, add_tree() for each tree, add_card() and add_core() for the undergrowth, then
 ## build().
 
-const OAK := preload("res://assets/props/forest/oak.glb")
-const LEAVES: Array[Texture2D] = [
-	preload("res://assets/props/forest/leaves_0.png"), preload("res://assets/props/forest/leaves_1.png"),
-	preload("res://assets/props/forest/leaves_2.png"), preload("res://assets/props/forest/leaves_3.png"),
-	preload("res://assets/props/forest/leaves_4.png"), preload("res://assets/props/forest/leaves_5.png")]
+# (this stage's art is loaded when the stage is made, not when the game starts: as const preloads, every stage's art
+# loaded at start, whichever level was played)
+var OAK: PackedScene = load("res://assets/props/forest/oak.glb") as PackedScene
+var LEAVES: Array[Texture2D] = [
+	load("res://assets/props/forest/leaves_0.png") as Texture2D, load("res://assets/props/forest/leaves_1.png") as Texture2D,
+	load("res://assets/props/forest/leaves_2.png") as Texture2D, load("res://assets/props/forest/leaves_3.png") as Texture2D,
+	load("res://assets/props/forest/leaves_4.png") as Texture2D, load("res://assets/props/forest/leaves_5.png") as Texture2D]
 const LEAF_ASPECT: Array[float] = [1.163, 1.088, 1.143, 1.087, 1.074, 1.111]  # width over height (cut_sprites.py)
 
 const CORE_HEX := 0x80885c   # the crown's colour, multiplied: its core, in shade

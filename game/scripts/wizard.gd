@@ -9,11 +9,20 @@ extends Node3D
 
 const ModelH := preload("res://scripts/wanderer_model_h.gd")
 
+signal died
+signal dash_started
+
+var abilities: ElementalAbilities
+
 const RADIUS := 0.45
 const MOVE_SPEED := 5.2
 const CHARGE_MOVE_MUL := 0.32  # walk slowly while charging
 const MOVE_RESPONSE := 12.0    # accel / decel smoothing rate
 const DASH_TIME := 0.2
+## The dodge's sound (the user's Firefly "prolonged whoosh", art/audio/dodge-fwoosh.wav): a soft fwoosh, at its own
+## speed, starting as the dodge does (trimmed so its loudest moment comes mid-dash, its tail trailing after it).
+const DODGE_SOUND := preload("res://assets/audio/dodge/fwoosh.ogg")
+const DODGE_DB := -24.0
 const DASH_SPEED := 19.0
 ## A new dodge can start DASH_COOLDOWN s after the last one started (the user's call). A
 ## press is remembered DASH_BUFFER s (an input buffer), so one made a little early starts
@@ -72,11 +81,17 @@ var caster: Caster
 const START_HEALTH := 100.0
 var max_health := START_HEALTH
 var health := START_HEALTH
+## His mana (the user's calls: a rock push costs Caster.ROCK_COST, 25; it comes back at MANA_REGEN, 4 a second).
+const START_MANA := 100.0
+const MANA_REGEN := 4.0   # mana a second
+var max_mana := START_MANA
+var mana := START_MANA
 var obstacles: Array[Rect2] = []
 var stage: Stage
 var walk_bounds := Rect2(-Stage.HALF, -Stage.HALF, Stage.HALF * 2.0, Stage.HALF * 2.0)
 
 var vel := Vector3.ZERO
+var _dodge_sound: AudioStreamPlayer
 var yaw := 0.0
 var cast_pose := PackedFloat32Array(REST_L)
 
@@ -138,6 +153,10 @@ class Ghost:
 
 
 func _ready() -> void:
+	_dodge_sound = AudioStreamPlayer.new()
+	_dodge_sound.stream = DODGE_SOUND
+	_dodge_sound.volume_db = DODGE_DB
+	add_child(_dodge_sound)
 	_build_body()
 	if _skinned == null:
 		_build_trail()
@@ -393,7 +412,13 @@ func request_swing() -> void:
 ## The pose values at the moment the throw starts (the throw animates from here).
 ## Takes `amount` from his health (not below 0).
 func take_damage(amount: float) -> void:
+	if health <= 0.0:
+		return
+	if abilities != null:
+		amount = abilities.absorb_damage(amount)
 	health = maxf(0.0, health - amount)
+	if health <= 0.0:
+		died.emit()
 
 
 ## Back to full health.
@@ -433,6 +458,7 @@ func _resolve_collisions(p: Vector3) -> Vector3:
 
 
 func tick(dt: float, time: float, aim_point: Vector3) -> void:
+	mana = minf(max_mana, mana + MANA_REGEN * dt)
 	# camera-relative input
 	var fwd := -camera.global_transform.basis.z
 	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized()
@@ -464,8 +490,10 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_dash_from = position
 		_dash_dir0 = _dash_dir
 		_dash_t = DASH_TIME
+		dash_started.emit()
 		_ghost_timer = 0.0
 		_squash = 0.3
+		_dodge_sound.play()
 		if _skinned != null:
 			_skinned.cancel_stop()
 			_skinned.dodge()  # (the combo starts over; a click during it gives the dash attack)

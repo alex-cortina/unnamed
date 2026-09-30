@@ -326,3 +326,41 @@ pickup/casting test, and 129 existing opening-cell / six-stage-cycle checks pass
 Checks include repeated clicks while moving, release-only clicks, paused/dead/inspect
 guards, skipped and claimed crystals, round trips, fresh-run reset and long movement
 at the new room's boundaries. The existing renderer shutdown material warnings remain.
+
+## Elemental reward crystals — September 29, 2026
+
+Target: the existing Earth crystal pickup, with the user's Magicka element reference
+(Screenshot 2026-09-29 192153.png) defining the element identities and colors.
+Reuse the approved faceted crystal mesh and pedestal. All gems are 0.56 m wide,
+1.21 m tall (0.65 players); hover center 1.08 m. Reward position: room center (0,0,0).
+
+| Piece | Size / placement | Construction |
+|---|---|---|
+| Fire crystal | Shared reward size, room center | Existing gem, orange-red emission and sparks |
+| Water crystal | Shared reward size, room center | Existing gem, deep blue emission and drifting motes |
+| Cold crystal | Shared reward size, room center | Existing gem, ice cyan emission and drifting motes |
+| Lightning crystal | Shared reward size, room center | Existing gem, violet emission and sparks |
+| Life crystal | Shared reward size, room center | Existing gem, green emission and drifting motes |
+| Holy crystal | Shared reward size, room center | Existing gem, warm ivory-gold emission and drifting motes |
+
+Spell and enchantment VFX reuse the game's fire particles, faceted motes, and expanding
+rings. These are the first playable effects, sized to the existing 1.85 m player.
+
+The first playable reward pass uses one uniformly random element per cleared room.
+E opens three choices: spell, weapon enchantment, or dash. A choice replaces that slot;
+repeat choices strengthen that ability by 25% per rank. Slots/ranks persist through
+room transitions and reset on Restart. For this first pass, collecting the reward
+unlocks the exit. The original Earth crystal remains at the initial cell spawn.
+
+Definitions and choice text: `game/scripts/element_catalog.gd`. Combat, mana and VFX:
+`game/scripts/elemental_abilities.gd`. Fireball reuses Caster/Effects; other elements
+reuse pooled faceted particles and rings. Wet doubles lightning damage, wet + cold
+freezes, fire burns and thaws, and water extinguishes burning.
+
+Visual checks: `art/low-poly-prison/element-crystal-family.png`, `reward-fire.png`
+and the other five `reward-*.png` menus; `element-fireball-charge.png`,
+`element-flame-blade.png`, `element-flame-dash.png`.
+Native validation passed: 85 elemental reward/ability checks, 14 real-input/VFX
+checks, and the original Earth pickup UI/cast regression. Seven-room progression
+passed 695 checks; Game Over/restart passed 59 headless checks. Existing renderer
+material teardown warnings remain. Balance and effects are the initial playable pass.

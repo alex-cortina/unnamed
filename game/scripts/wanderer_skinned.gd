@@ -54,6 +54,34 @@ const SPINE_SHARE: Array[float] = [0.3, 0.65, 1.0]  # of the body turn, reached 
 const BREATH_RATE := 1.7        # radians per second
 const ARM_BLEND_RATE := 11.0    # how fast the cast pose takes over the left arm (and lets go)
 
+# ----- footsteps (the user's clip, art/audio/running-footsteps.mp3, cut into single steps: assets/audio/footsteps) -----
+## A step plays as a foot lands: at these phases of the shared walk/run cycle (measured on the clips: the foot comes
+## down), blended from the walk's to the run's with the run; and at the run-to-stop's brake step (STOP_LAND).
+const STEP_WALK := Vector2(0.32, 0.82)   # (left, right)
+const STEP_RUN := Vector2(0.28, 0.80)
+const STEP_DB := Vector2(-34.0, -26.0)   # how loud: walking, running (dB; the user: halved three times from the first) ...
+const STEP_DB_JITTER := 1.5              # ... give or take this much
+const STEP_PITCH := 1.06                  # each up to this much higher or lower in pitch (no two alike)
+const STEP_COUNT := 17
+
+# ----- the sword's whoosh (the user's four Firefly clips, art/audio/sword-swing-N.wav, each trimmed to its swing) -----
+## One whoosh per cut (cutting: a swing's strike), its loud part (WHOOSH_SPANS: seconds into the clip) laid over the
+## cut, start to end: it plays at one steady speed for the whole swing, set as the cut begins by how long that cut
+## lasts (a fast swing plays it faster and a little higher, a slow one slower and lower; steady, so its pitch never
+## wobbles: the user heard the live steering's wobble as "so wrong"). Past the cut, its tail plays on.
+## A test of them all (key J picks one, key K turns the steering off: each at its own speed). Each clip, and its loud
+## part (s into it: its rise, peak and fall).
+const WHOOSHES: Array[AudioStream] = [preload("res://assets/audio/sword/whoosh_3.ogg"),
+	preload("res://assets/audio/sword/heavy_swing_3.ogg"),
+	preload("res://assets/audio/sword/swing_1.ogg"), preload("res://assets/audio/sword/swing_2.ogg"),
+	preload("res://assets/audio/sword/swing_3.ogg"), preload("res://assets/audio/sword/swing_4.ogg")]
+const WHOOSH_SPANS: Array[Vector2] = [Vector2(0.04, 0.24), Vector2(0.04, 0.36), Vector2(0.03, 0.36), Vector2(0.03, 0.38),
+	Vector2(0.04, 0.31), Vector2(0.03, 0.33)]
+static var whoosh_pick := 0        # which one plays (key J; 0: the user's "sword swing #3", art/audio/sword-whoosh-3.wav)
+static var whoosh_steered := true  # its speed set by the swing's length (key K), or its own
+const WHOOSH_DB := -34.5   # (the user: a little louder than the footsteps, whose loudest 50 ms it first matched)
+const WHOOSH_PITCH := Vector2(0.85, 1.4)  # the most it slows or speeds up (more sounds squeaky, or dull)
+
 # ----- run to stop -----
 const STOP_CLIP := &"run_stop"              # starts at run phase STOP_ENTRY: the right foot pushing off, the left swinging through
 const STOP_CLIP_RIGHT := &"run_stop_right"  # the same mirrored (braking on the right foot): half a cycle later
@@ -283,6 +311,16 @@ var _hip_in := PackedFloat32Array([1.0, 1.0])   # which way (+1/-1) turns that l
 var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest pose
 
 var _phase := 0.0
+var _step_player: AudioStreamPlayer
+var _whoosh: AudioStreamPlayer
+var _whoosh_from := -1.0   # the cut's progress when it began (-1: no cut)
+var _whoosh_last := 0.0    # its progress a frame ago
+var _whoosh_t := 0.0       # seconds since the cut began
+var _whoosh_id := -1       # which attack (the swing, or DASH_ID): each one's cut ...
+var _cut_seconds: Dictionary[int, float] = {}   # ... lasts this long (measured the last time it played: fixed timing)
+const DASH_ID := 99
+## A foot just landed (its footstep played).
+signal stepped
 var _run_amount := 0.0
 var _move := 0.0
 var _leg_yaw := 0.0
@@ -512,6 +550,21 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 		_hip_in[side] = 1.0 if (Basis(thigh_world, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
 		_foot_in[side] = 1.0 if (Basis(_up, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
 
+	var steps := AudioStreamRandomizer.new()   # (a random step each time, never the one just played)
+	steps.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	steps.random_pitch = STEP_PITCH
+	steps.random_volume_offset_db = STEP_DB_JITTER
+	for i in STEP_COUNT:
+		steps.add_stream(i, load("res://assets/audio/footsteps/step_%02d.ogg" % i) as AudioStream)
+	_whoosh = AudioStreamPlayer.new()
+	_whoosh.stream = WHOOSHES[whoosh_pick]
+	_whoosh.volume_db = WHOOSH_DB
+	add_child(_whoosh)
+	_step_player = AudioStreamPlayer.new()
+	_step_player.stream = steps
+	_step_player.max_polyphony = 3
+	add_child(_step_player)
+
 	left_hand = Node3D.new()
 	left_hand.name = "LeftHand"
 	left_hand.top_level = true
@@ -560,6 +613,7 @@ static func setup_mesh(mi: MeshInstance3D) -> void:
 func animate(dt: float, w: Wizard) -> void:
 	_tick_locomotion(dt, w)
 	_tick_slash(dt)
+	_tick_whoosh(dt)
 	_compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
@@ -622,6 +676,7 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	var s := minf(speed, ANIM_SPEED_MAX)
 	_run_amount = U.damp(_run_amount, clampf((s - run_blend.x) / (run_blend.y - run_blend.x), 0.0, 1.0), 10.0, dt)
 	var stride := lerpf(WALK_SPEED * _walk.length, _run_cycle_length(), _run_amount)
+	var was := _phase
 	if run_on:
 		_phase = fposmod(_phase + dt / _run_cycle, 1.0)  # (on the schedule heavy_tick set: the left foot lands at the plant)
 	else:
@@ -629,6 +684,11 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	# (under a playing run-to-stop he is standing: its end hands over to the idle, and its own
 	# steps must not show the walk)
 	_move = U.damp(_move, 0.0 if _stop == Stop.PLAY else clampf(s / STAND_BELOW, 0.0, 1.0), 10.0, dt)
+	if _stop != Stop.PLAY and _move > 0.3:   # (the run-to-stop plays its own brake step)
+		var plants := STEP_WALK.lerp(STEP_RUN, _run_amount)
+		for side in 2:
+			if _passed(was, _phase, plants[side]):
+				_footstep()
 	_breath += dt * BREATH_RATE
 	if _idle != null:
 		_idle_phase = fposmod(_idle_phase + dt / _idle.length, 1.0)
@@ -817,6 +877,8 @@ func stop_tick(dt: float, w: Wizard, has_input: bool) -> bool:
 		if _idle != null:  # the clip ends in the idle's first frame: the idle clip gets there just then
 			_idle_phase = fposmod(-(_stop_clip.length - _stop_t) / _idle.length, 1.0)
 	var t := minf(_stop_t + dt, _stop_clip.length)
+	if _stop_t < STOP_LAND and t >= STOP_LAND:
+		_footstep()   # (the brake step)
 	var step := (_stop_clip.travel(t) - _stop_clip.travel(_stop_t)) * _stop_scale
 	_stop_t = t
 	_stop_in += dt
@@ -825,6 +887,23 @@ func stop_tick(dt: float, w: Wizard, has_input: bool) -> bool:
 	if _stop_t >= _stop_clip.length:
 		_stop = Stop.NONE
 	return true
+
+
+## True if the cycle's phase went past `at` going from `from` to `to` (either way round: he may walk backward).
+static func _passed(from: float, to: float, at: float) -> bool:
+	var d := wrapf(to - from, -0.5, 0.5)
+	if d > 0.0:
+		return fposmod(at - from, 1.0) > 0.0 and fposmod(at - from, 1.0) <= d
+	if d < 0.0:
+		return fposmod(from - at, 1.0) > 0.0 and fposmod(from - at, 1.0) <= -d
+	return false
+
+
+## One footstep, a little louder running than walking.
+func _footstep() -> void:
+	_step_player.volume_db = lerpf(STEP_DB.x, STEP_DB.y, _run_amount)
+	_step_player.play()
+	stepped.emit()
 
 
 ## Metres per cycle of the run clip.
@@ -1362,6 +1441,51 @@ func request_slash() -> void:
 ## True while the combo's playing swing is the heavy one.
 func _slash_heavy() -> bool:
 	return _heavy_first and _slash_i >= 0 and _slash_i < _heavy_swings.size()
+
+
+## How far through its cut the swing is (0 at the start of the strike, 1 at its end), on the same clock as cutting;
+## -1 when not cutting.
+func cut_progress() -> float:
+	if not cutting():
+		return -1.0
+	if _slash_on and not _slash_heavy():
+		return _slash_t / _slashes[_slash_i].length
+	return inverse_lerp(heavy_strike.x, heavy_strike.y, _heavy_t / heavy_key_rate)
+
+
+## Starts the whoosh as a cut begins, at one steady speed for that swing: its loud part (WHOOSH_SPANS) over the cut's
+## seconds (_cut_seconds_ahead).
+func _tick_whoosh(dt: float) -> void:
+	var p := cut_progress()
+	var new_cut := p >= 0.0 and (_whoosh_from < 0.0 or p < _whoosh_last - 0.2)   # (this one began, or the next swing's)
+	if _whoosh_from >= 0.0 and (p < 0.0 or new_cut):   # (a cut ended: how long it lasted, for next time)
+		_cut_seconds[_whoosh_id] = _whoosh_t
+	if p < 0.0:
+		_whoosh_from = -1.0
+		return
+	_whoosh_t += dt
+	_whoosh_last = p
+	if not new_cut:
+		return
+	_whoosh_from = p
+	_whoosh_t = 0.0
+	_whoosh_id = DASH_ID if dash_swing() else _slash_i
+	var clip_span := WHOOSH_SPANS[whoosh_pick]
+	var seconds := _cut_seconds_ahead()
+	_whoosh.stream = WHOOSHES[whoosh_pick]
+	_whoosh.pitch_scale = clampf((clip_span.y - clip_span.x) / seconds, WHOOSH_PITCH.x, WHOOSH_PITCH.y) \
+		if whoosh_steered and seconds > 0.0 else 1.0
+	_whoosh.play(clip_span.x)
+
+
+## How long the cut now beginning will last, in seconds: as long as it did last time (its timing is fixed); the first
+## time, worked out from its clip (a swing: the rest of its clip at its speed; the heavy swing: its strike at its pace).
+func _cut_seconds_ahead() -> float:
+	if _cut_seconds.has(_whoosh_id):
+		return _cut_seconds[_whoosh_id]
+	if _slash_on and not _slash_heavy():
+		return (_slashes[_slash_i].length - _slash_t) / (slash_key_rate * slash_speed)
+	return (heavy_strike.y - heavy_strike.x) / maxf(_heavy_pace(), 0.01)
 
 
 ## True while the blade cuts, for its trail: a swing that fully has the upper body, or the heavy

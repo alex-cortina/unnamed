@@ -2,9 +2,11 @@ class_name Cloister
 extends Stage
 ## Level 3: the approved Ember Cloister study, with the game's existing player and combat.
 
-const ROOM := preload("res://assets/props/cloister/ember_cloister.glb")
-const PORTAL := preload("res://shaders/cloister_portal.gdshader")
-const LEAF := preload("res://shaders/cloister_leaf.gdshader")
+# (this stage's art is loaded when the stage is made, not when the game starts: as const preloads, every stage's art
+# loaded at start, whichever level was played)
+var ROOM: PackedScene = load("res://assets/props/cloister/ember_cloister.glb") as PackedScene
+var PORTAL: Shader = load("res://shaders/cloister_portal.gdshader") as Shader
+var LEAF: Shader = load("res://shaders/cloister_leaf.gdshader") as Shader
 const ROOM_SCALE := 1.2
 const FLOOR_Y := 0.23
 const BRAZIERS: Array[Vector2] = [Vector2(-0.05, -3.6), Vector2(3.5, -3.6), Vector2(-4.8, 2.0)]

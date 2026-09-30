@@ -2,8 +2,10 @@ class_name LowPolyPrison
 extends Stage
 ## Level 1's square prison and the matching two-gate room used for Level 2.
 
-const ROOM := preload("res://assets/props/low-poly-prison/low_poly_prison.glb")
-const HALL_BLOCKOUT := preload("res://assets/props/low-poly-prison/prison_gate_hall_blockout.glb")
+# (this stage's art is loaded when the stage is made, not when the game starts: as const preloads, every stage's art
+# loaded at start, whichever level was played)
+var ROOM: PackedScene = load("res://assets/props/low-poly-prison/low_poly_prison.glb") as PackedScene
+var HALL_BLOCKOUT: PackedScene = load("res://assets/props/low-poly-prison/prison_gate_hall_blockout.glb") as PackedScene
 const TORCHES: Array[Vector3] = [Vector3(-2.25, 2.35, -6.87), Vector3(2.25, 2.35, -6.87), Vector3(-6.90, 2.1, -0.85), Vector3(-6.90, 2.1, 4.45), Vector3(-10.6, 2.2, 0.38)]
 const PROPS: Array[Rect2] = [Rect2(-6.55, 3.70, 1.5, 1.35), Rect2(5.4, -6.6, 1.3, 1.5), Rect2(-6.25, -6.45, 1.7, 1.25), Rect2(4.95, 5.50, 1.85, 1.10)]
 const CELL_SPAWN := Vector3(-10.75, 0, 2.25)
@@ -74,7 +76,8 @@ func gate_destination(screen_point: Vector2, camera: Camera3D) -> int:
 	var direction := global_basis.inverse() * camera.project_ray_normal(screen_point)
 	if absf(direction.z) < 0.0001:
 		return -1
-	var gate_z := 7.29 if gate_hall else -7.29
+	# A run always travels bottom to top. The old return door remains a dev shortcut.
+	var gate_z := 7.29 if gate_hall and not PrisonRun.active else -7.29
 	var distance := (gate_z - origin.z) / direction.z
 	if distance < 0.0:
 		return -1
@@ -84,7 +87,43 @@ func gate_destination(screen_point: Vector2, camera: Camera3D) -> int:
 	var top := 2.0 + sqrt(maxf(0.0, 2.25 - hit.x * hit.x))
 	if hit.y > top:
 		return -1
-	return InspectCamera.StageKind.SQUARE_PRISON if gate_hall else InspectCamera.StageKind.GATE_HALL
+	return InspectCamera.StageKind.SQUARE_PRISON if gate_hall and not PrisonRun.active else InspectCamera.StageKind.GATE_HALL
+
+
+## Keep the arrival area free; spread even the largest wave across the open floor.
+func encounter_positions(count: int) -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	for column in 5:
+		for row in 6:
+			points.append(Vector3(-4.7 + float(column) * 1.35, 0, -4.5 + float(row) * 1.8))
+	points.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.distance_squared_to(Vector3(-2, 0, 0)) < b.distance_squared_to(Vector3(-2, 0, 0)))
+	points.resize(mini(count, points.size()))
+	return points
+
+
+## Route through the cell doorway instead of chasing straight through its wall.
+func enemy_goal(from: Vector3, goal: Vector3) -> Vector3:
+	if not gate_hall:
+		if from.z < 6.5 and goal.z > 6.5:
+			return Vector3(2.25, 0, 6.7)
+		if from.z > 8.3 and goal.z < 8.3:
+			return Vector3(2.25, 0, 8.0)
+		if from.z >= 6.5 and from.z <= 8.3:
+			return Vector3(2.25, 0, 8.6 if goal.z > 8.3 else 6.2)
+	return goal
+
+
+func constrain_enemy(previous: Vector3, proposed: Vector3) -> Vector3:
+	var resolved := constrain_player(previous, proposed)
+	for box in obstacles:
+		var near := Vector2(clampf(resolved.x, box.position.x, box.end.x), clampf(resolved.z, box.position.y, box.end.y))
+		var offset := Vector2(resolved.x, resolved.z) - near
+		var distance := offset.length()
+		if distance > 0.0001 and distance < 0.35:
+			var push := offset * ((0.35 - distance) / distance)
+			resolved += Vector3(push.x, 0, push.y)
+	return _clip_to_floor(resolved)
 
 
 func movement_bounds() -> Rect2:

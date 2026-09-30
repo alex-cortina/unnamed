@@ -44,6 +44,7 @@ func _capture(suffix: String) -> void:
 
 
 func _run() -> void:
+	root.size = Vector2i(1280, 720)
 	_check(change_scene_to_file("res://main.tscn") == OK, "Scene load failed")
 	await _frames(25)
 	var main := current_scene as Main
@@ -122,7 +123,7 @@ func _run() -> void:
 	main._mouse = main._camera.unproject_position(Vector3(0, 0, -4))
 	await _frames(3)
 	_right_click(main)
-	_check(main._caster.throw_t >= 0.0, "Right-click did not launch existing cast animation")
+	_check(main._caster._rock_pending or main._caster.throw_t >= 0.0, "Right-click did not start Rock Throw's windup")
 	await create_timer(0.20).timeout
 	var active_rocks := 0
 	for rock in main._rocks._rocks:

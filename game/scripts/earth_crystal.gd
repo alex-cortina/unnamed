@@ -4,16 +4,18 @@ extends Node3D
 
 var _gem: Node3D
 var _time := 0.0
+var element: StringName = &"earth"
 
 
 func _ready() -> void:
-	name = "EarthCrystal"
+	name = String(element).capitalize() + "Crystal"
 	var base_material := Mats.lambert(Mats.LIT_ROOM, 0x626953)
 	var base := Mats.mesh(Geo.cylinder(0.47, 0.59, 0.18, 7), base_material, true)
 	base.position.y = 0.10
 	add_child(base)
-	var material := Mats.lambert(Mats.LIT_ROOM, 0xb5a260)
-	material.set_shader_parameter("emissive", Mats.srgb(0xb1a456) * 0.48)
+	var color_hex: int = ElementCatalog.COLORS.get(element, 0xb5a260)
+	var material := Mats.lambert(Mats.LIT_ROOM, color_hex)
+	material.set_shader_parameter("emissive", Mats.srgb(color_hex) * 0.65)
 	_gem = Node3D.new()
 	_gem.position.y = 1.08
 	add_child(_gem)
@@ -30,7 +32,7 @@ func _ready() -> void:
 		_triangle(data, low_a, high_b, low_b)
 		_triangle(data, low_a, low_b, Vector3(0, -0.55, 0))
 	_gem.add_child(Mats.mesh(data, material, true))
-	var light := Lights.omni(0xd5bd75, 5.0, 3.3)
+	var light := Lights.omni(color_hex, 5.0, 3.3)
 	light.position.y = 1.2
 	add_child(light)
 
