@@ -8,8 +8,8 @@ func _initialize() -> void:
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	PrisonRun.begin()
-	InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
+	StageSelect.chosen = true
 	if change_scene_to_file("res://main.tscn") != OK:
 		quit(1)
 		return
@@ -36,7 +36,7 @@ func _run() -> void:
 				return
 			main._room_reward.choose_element(0)
 			main._abilities.burst(Vector3.UP, &"lightning", 64)
-			main._transition_prison(InspectCamera.StageKind.GATE_HALL)
+			main._transition_prison(StageSelect.Kind.GATE_HALL)
 		for frame in 8:
 			await process_frame
 			await RenderingServer.frame_post_draw

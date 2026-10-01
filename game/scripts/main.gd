@@ -50,22 +50,7 @@ func _ready() -> void:
 	_world.add_child(_fire)
 	_world.add_child(_smoke)
 
-	if InspectCamera.use_gate_hall():
-		var hall := LowPolyPrison.new()
-		hall.gate_hall = true
-		_stage = hall
-	elif InspectCamera.use_cell_block():
-		_stage = OpeningCellBlock.new()
-	elif InspectCamera.use_square_prison():
-		_stage = LowPolyPrison.new()
-	elif InspectCamera.use_cloister():
-		_stage = Cloister.new()
-	elif InspectCamera.use_desert():
-		_stage = Desert.new()
-	elif InspectCamera.blockout:
-		_stage = Blockout.new()
-	else:
-		_stage = Room.new()
+	_stage = StageSelect.make()
 	_world.add_child(_stage)
 	_camera.limit_to_yard = _stage.camera_yard_limited()
 
@@ -308,7 +293,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if (interact.keycode == KEY_E or interact.physical_keycode == KEY_E) and interact.pressed and not interact.echo:
 				if _earth_pickup.try_interact():
 					return
-	if InspectCamera.handle_input(event, get_tree()):
+	if InspectCamera.handle_input(event) or StageSelect.handle_input(event, get_tree()):
 		return
 	if event is InputEventMouseButton:
 		var click := event as InputEventMouseButton
@@ -476,8 +461,8 @@ func _restart_run() -> void:
 func _restart_from_cell() -> void:
 	_clear_gameplay_input()
 	PrisonRun.begin()
-	InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
+	StageSelect.chosen = true
 	InspectCamera.active = false
 	CameraRig.old_camera = false
 	Engine.time_scale = 1.0
@@ -501,9 +486,9 @@ func _gate_target(point: Vector2, include_locked: bool = false) -> int:
 func _transition_prison(destination: int) -> void:
 	if _transitioning or InspectCamera.active or get_tree().paused or _wizard.health <= 0.0:
 		return
-	if _encounter != null and (not _encounter.can_exit() or destination != InspectCamera.StageKind.GATE_HALL):
+	if _encounter != null and (not _encounter.can_exit() or destination != StageSelect.Kind.GATE_HALL):
 		return
-	if destination != InspectCamera.StageKind.SQUARE_PRISON and destination != InspectCamera.StageKind.GATE_HALL:
+	if destination != StageSelect.Kind.SQUARE_PRISON and destination != StageSelect.Kind.GATE_HALL:
 		return
 	_transitioning = true
 	if not PrisonRun.active:
@@ -519,19 +504,19 @@ func _transition_prison(destination: int) -> void:
 
 
 func _enter_prison_room(destination: int) -> void:
-	var previous := InspectCamera.stage_kind
+	var previous := StageSelect.kind
 	var previous_room := PrisonRun.room_number
 	var finished := _encounter != null and PrisonRun.room_number == PrisonRun.ENEMY_COUNTS.size()
 	if _encounter != null and not finished:
 		PrisonRun.room_number += 1
-	InspectCamera.stage_kind = destination as InspectCamera.StageKind
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = destination as StageSelect.Kind
+	StageSelect.chosen = true
 	var error := get_tree().change_scene_to_file("res://start_menu.tscn" if finished else "res://main.tscn")
 	if error == OK and finished:
 		PrisonRun.clear()
 	if error != OK:
 		PrisonRun.room_number = previous_room
-		InspectCamera.stage_kind = previous
+		StageSelect.kind = previous
 		PrisonRun.arriving = false
 		_transitioning = false
 		push_error("Could not enter the prison room: %s" % error)

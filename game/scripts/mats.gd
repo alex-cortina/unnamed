@@ -5,19 +5,6 @@ extends RefCounted
 
 const LIT_ROOM := preload("res://shaders/lit_room.gdshader")
 const LIT_ACTOR := preload("res://shaders/lit_actor.gdshader")
-const LIT_CLOTH := preload("res://shaders/lit_cloth.gdshader")
-const LIT_CAPE := preload("res://shaders/lit_cape.gdshader")
-const LIT_ROOM_CUTOUT := preload("res://shaders/lit_room_cutout.gdshader")
-const LIT_ROOM_SMOOTH := preload("res://shaders/lit_room_smooth.gdshader")
-const PAVING := preload("res://shaders/paving.gdshader")
-const GRASS := preload("res://shaders/grass.gdshader")
-const LEAVES := preload("res://shaders/leaves.gdshader")
-const LIT_WALL_FADE := preload("res://shaders/lit_wall_fade.gdshader")
-const LIT_PROP := preload("res://shaders/lit_prop_gltf.gdshader")
-const LIT_TREE := preload("res://shaders/lit_tree_gltf.gdshader")
-const IVY := preload("res://shaders/ivy.gdshader")
-const SHAFT := preload("res://shaders/shaft.gdshader")
-const MIST := preload("res://shaders/mist.gdshader")
 const FX_ADD := preload("res://shaders/fx_add.gdshader")
 const FX_CORE := preload("res://shaders/fx_core.gdshader")
 const RESOLVE := preload("res://shaders/resolve.gdshader")
@@ -35,11 +22,9 @@ const ORDER_RESOLVE := -128
 const ORDER_CORE := -1
 const ORDER_SCORCH_MARK := 2
 const ORDER_SCORCH_HOT := 3
-const ORDER_MIST := 5
 const ORDER_SMOKE := 9
 const ORDER_FIRE := 10
 const ORDER_GLOW := 11
-const ORDER_SHAFT := 4
 const ORDER_TRAIL := 12
 
 
@@ -95,8 +80,3 @@ static func glow_sprite(hex: int, opacity: float) -> MeshInstance3D:
 	mi.extra_cull_margin = 4.0
 	return mi
 
-
-## Gives an imported mesh's materials (made by WandererSkinned.setup_mesh) `shader` instead (same parameters).
-static func use_shader(mi: MeshInstance3D, shader: Shader) -> void:
-	for k in mi.get_surface_override_material_count():
-		(mi.get_surface_override_material(k) as ShaderMaterial).shader = shader

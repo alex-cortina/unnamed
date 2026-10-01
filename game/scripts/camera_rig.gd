@@ -5,7 +5,7 @@ extends Camera3D
 ##  - Hades (the default): orthographic, turned 45 degrees so the room's walls and
 ##    floor tiles run diagonally, looking down at 38 degrees (a square floor tile reads
 ##    as a diamond about 0.62 as tall as it is wide). The camera sits to the south-east,
-##    so the south and east walls face it; the room cuts those down (Room.set_cutaway).
+##    so the south and east walls face it; the stage cuts those down (Stage.set_cutaway).
 ##  - Old: the first perspective camera, straight from the south, 56 degrees down.
 
 # the Hades camera

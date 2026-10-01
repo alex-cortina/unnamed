@@ -109,19 +109,17 @@ func _capture(name: String) -> void:
 			_check(root.get_texture().get_image().save_png(path) == OK, "Screenshot failed: " + path)
 
 
-func _check_stage(main: Main, expected: InspectCamera.StageKind) -> void:
+func _check_stage(main: Main, expected: StageSelect.Kind) -> void:
 	match expected:
-		InspectCamera.StageKind.PRISON:
-			_check(main._stage is Blockout, "Original prison no longer loads")
-		InspectCamera.StageKind.DESERT:
+		StageSelect.Kind.DESERT:
 			_check(main._stage is Desert, "Desert no longer loads")
-		InspectCamera.StageKind.CLOISTER:
+		StageSelect.Kind.CLOISTER:
 			_check(main._stage is Cloister, "Cloister no longer loads")
-		InspectCamera.StageKind.SQUARE_PRISON:
+		StageSelect.Kind.SQUARE_PRISON:
 			_check(main._stage is LowPolyPrison, "Square prison no longer loads")
-		InspectCamera.StageKind.CELL_BLOCK:
+		StageSelect.Kind.CELL_BLOCK:
 			_check(main._stage is OpeningCellBlock, "Opening cell block missing from stage cycle")
-		InspectCamera.StageKind.GATE_HALL:
+		StageSelect.Kind.GATE_HALL:
 			_check(main._stage is LowPolyPrison and (main._stage as LowPolyPrison).gate_hall, "Gate hall missing from stage cycle")
 	if main._stage is LowPolyPrison and not (main._stage as LowPolyPrison).gate_hall:
 		_check(main._earth_pickup != null and not main._caster.rock_unlocked, "Square prison lost its Earth crystal reward")
@@ -142,7 +140,7 @@ func _run() -> void:
 	var stage := main._stage as OpeningCellBlock
 	_check(main._wizard.position.is_equal_approx(SPAWN), "Player did not start inside the open cell")
 	_check(_clear_point(stage, SPAWN), "Starting position intersects the room or furniture")
-	_check_stage(main, InspectCamera.StageKind.CELL_BLOCK)
+	_check_stage(main, StageSelect.Kind.CELL_BLOCK)
 	var player_screen := main._camera.unproject_position(SPAWN + Vector3(0, 0.9, 0))
 	_check(main._camera.get_viewport().get_visible_rect().has_point(player_screen), "Starting player is outside the game camera")
 	await create_timer(0.4).timeout
@@ -197,8 +195,8 @@ func _run() -> void:
 	stage.tick(0.4, 1.2)
 	await _capture("opening-cell-block-hall")
 	main.set_process(true)
-	var expected := InspectCamera.StageKind.CELL_BLOCK
-	for _cycle in 6:
+	var expected := StageSelect.Kind.CELL_BLOCK
+	for _cycle in StageSelect.Kind.size():
 		main = current_scene as Main
 		main.ignore_focus_loss = true
 		main.demo_input_only = true
@@ -213,16 +211,16 @@ func _run() -> void:
 			_action(main, &"swing")
 			_action(main, &"charge")
 		_action(main, &"dash")
-		expected = InspectCamera.next_stage(expected)
+		expected = StageSelect.next(expected)
 		_key(true)
 		await _frames(18)
 		_release_movement()
 		main = current_scene as Main
 		_check(main.get_instance_id() != scene_id, "L failed to switch levels")
-		_check(InspectCamera.current_stage() == expected, "Level sequence changed unexpectedly")
+		_check(StageSelect.current() == expected, "Level sequence changed unexpectedly")
 		_check_stage(main, expected)
 		_check(not paused, "Level switch left the game paused")
-	_check(expected == InspectCamera.StageKind.CELL_BLOCK, "Six switches did not return to the opening cell block")
-	print("OPENING_CELL_BLOCK: %s (%d checks: walk, return, dodge, geometry, flames, six-level cycle)" % ["PASS" if _failures == 0 else "FAIL", _checks])
+	_check(expected == StageSelect.Kind.CELL_BLOCK, "A full cycle of switches did not return to the opening cell block")
+	print("OPENING_CELL_BLOCK: %s (%d checks: walk, return, dodge, geometry, flames, full stage cycle)" % ["PASS" if _failures == 0 else "FAIL", _checks])
 	_release_movement()
 	quit(0 if _failures == 0 else 1)

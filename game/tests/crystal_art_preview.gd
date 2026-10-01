@@ -18,8 +18,8 @@ func _capture(filename: String) -> void:
 func _run() -> void:
 	root.size = Vector2i(1600, 1000)
 	PrisonRun.begin()
-	InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
+	StageSelect.chosen = true
 	_check(change_scene_to_file("res://main.tscn") == OK, "Scene failed")
 	for _i in 20: await process_frame
 	var main := current_scene as Main

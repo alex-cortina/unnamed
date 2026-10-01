@@ -33,8 +33,8 @@ func _run() -> void:
 		PrisonRun.room_number = room
 		PrisonRun.rock_unlocked = room > 1
 		PrisonRun.combat_music_position = 15.0
-		InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON if room == 1 else InspectCamera.StageKind.GATE_HALL
-		InspectCamera.stage_chosen = true
+		StageSelect.kind = StageSelect.Kind.SQUARE_PRISON if room == 1 else StageSelect.Kind.GATE_HALL
+		StageSelect.chosen = true
 		_check(change_scene_to_file("res://main.tscn") == OK, "Room load failed")
 		await _frames(4)
 		var main := current_scene as Main

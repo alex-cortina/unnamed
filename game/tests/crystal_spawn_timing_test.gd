@@ -11,8 +11,8 @@ func _run() -> void:
 		seed(1024 + trial)
 		PrisonRun.begin()
 		PrisonRun.room_number = 7 if trial == 2 else 1
-		InspectCamera.stage_kind = InspectCamera.StageKind.GATE_HALL if trial == 2 else InspectCamera.StageKind.SQUARE_PRISON
-		InspectCamera.stage_chosen = true
+		StageSelect.kind = StageSelect.Kind.GATE_HALL if trial == 2 else StageSelect.Kind.SQUARE_PRISON
+		StageSelect.chosen = true
 		if change_scene_to_file("res://main.tscn") != OK:
 			quit(1)
 			return

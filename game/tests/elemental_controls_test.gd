@@ -38,8 +38,8 @@ func _run() -> void:
 	PrisonRun.begin()
 	PrisonRun.room_number = 2
 	PrisonRun.rock_unlocked = true
-	InspectCamera.stage_kind = InspectCamera.StageKind.GATE_HALL
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.GATE_HALL
+	StageSelect.chosen = true
 	_check(change_scene_to_file("res://main.tscn") == OK, "Scene failed")
 	for _i in 4: await process_frame
 	_main = current_scene as Main

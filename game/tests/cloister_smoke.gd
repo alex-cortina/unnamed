@@ -40,13 +40,13 @@ func _action(action: StringName) -> void:
 
 
 func _run() -> void:
-	var expected := InspectCamera.current_stage()
+	var expected := StageSelect.current()
 	_check(change_scene_to_file("res://main.tscn") == OK, "Main scene failed to load")
 	await _frames(30)
 	var main := current_scene as Main
 	main.ignore_focus_loss = true
 	main.demo_input_only = true
-	_check(main._stage is Cloister if expected == InspectCamera.StageKind.CLOISTER else not main._stage is Cloister, "Launch stage mismatch")
+	_check(main._stage is Cloister if expected == StageSelect.Kind.CLOISTER else not main._stage is Cloister, "Launch stage mismatch")
 	if main._stage is Cloister:
 		var stage := main._stage as Cloister
 		_check(stage._flames.size() == 15, "Expected 15 animated flames")
@@ -131,21 +131,19 @@ func _run() -> void:
 		_action(&"charge")
 		_action(&"dash")
 		await _frames(3)
-		expected = InspectCamera.next_stage(expected)
+		expected = StageSelect.next(expected)
 		_key(true)
 		await _frames(12)
 		main = current_scene as Main
 		_check(main.get_instance_id() != scene_id, "L did not load another scene")
-		_check(InspectCamera.current_stage() == expected, "Stage cycle mismatch")
+		_check(StageSelect.current() == expected, "Stage cycle mismatch")
 		match expected:
-			InspectCamera.StageKind.SQUARE_PRISON:
+			StageSelect.Kind.SQUARE_PRISON:
 				_check(main._stage is LowPolyPrison, "Square prison missing from cycle")
-			InspectCamera.StageKind.CLOISTER:
+			StageSelect.Kind.CLOISTER:
 				_check(main._stage is Cloister, "Cloister missing from cycle")
-			InspectCamera.StageKind.DESERT:
+			StageSelect.Kind.DESERT:
 				_check(main._stage is Desert, "Desert missing from cycle")
-			InspectCamera.StageKind.PRISON:
-				_check(main._stage is Blockout, "Prison blockout selection lost")
 		Input.action_release(&"move_right")
 		_key(false)
 		await _frames(5)

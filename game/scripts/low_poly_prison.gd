@@ -87,7 +87,7 @@ func gate_destination(screen_point: Vector2, camera: Camera3D) -> int:
 	var top := 2.0 + sqrt(maxf(0.0, 2.25 - hit.x * hit.x))
 	if hit.y > top:
 		return -1
-	return InspectCamera.StageKind.SQUARE_PRISON if gate_hall and not PrisonRun.active else InspectCamera.StageKind.GATE_HALL
+	return StageSelect.Kind.SQUARE_PRISON if gate_hall and not PrisonRun.active else StageSelect.Kind.GATE_HALL
 
 
 ## Keep the arrival area free; spread even the largest wave across the open floor.

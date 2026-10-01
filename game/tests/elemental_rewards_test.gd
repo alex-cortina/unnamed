@@ -41,8 +41,8 @@ func _capture(name: String) -> void:
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	PrisonRun.begin()
-	InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
+	StageSelect.chosen = true
 	_check(change_scene_to_file("res://main.tscn") == OK, "Load failed")
 	await _frames(4)
 	_main = current_scene as Main
@@ -196,7 +196,7 @@ func _run() -> void:
 	var saved_spell := ability.spell_element
 	var saved_weapon := ability.weapon_element
 	var saved_dash := ability.dash_element
-	_main._transition_prison(InspectCamera.StageKind.GATE_HALL)
+	_main._transition_prison(StageSelect.Kind.GATE_HALL)
 	await _frames(5)
 	_main = current_scene as Main
 	_check(_main._abilities.spell_element == saved_spell and _main._abilities.weapon_element == saved_weapon and _main._abilities.dash_element == saved_dash, "Loadout lost between rooms")

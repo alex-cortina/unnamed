@@ -204,7 +204,7 @@ func _input(event: InputEvent) -> void:
 		if key.keycode == KEY_ESCAPE and key.pressed and not key.echo:
 			cancel()
 			get_viewport().set_input_as_handled()
-		elif key.keycode in [KEY_E, KEY_L, KEY_B, KEY_TAB]:
+		elif key.keycode in [KEY_E, KEY_L, KEY_TAB]:
 			get_viewport().set_input_as_handled()
 
 

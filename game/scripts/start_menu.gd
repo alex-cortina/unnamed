@@ -121,8 +121,8 @@ func _start_game() -> void:
 	tween.tween_property(_music, "volume_db", -80.0, 0.65)
 	await tween.finished
 	PrisonRun.begin()
-	InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
+	StageSelect.chosen = true
 	InspectCamera.active = false
 	CameraRig.old_camera = false
 	var error := get_tree().change_scene_to_file("res://main.tscn")

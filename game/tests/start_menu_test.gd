@@ -137,7 +137,7 @@ func _run() -> void:
 		game.ignore_focus_loss = true
 		game.demo_input_only = true
 		_check(game._stage is LowPolyPrison and not (game._stage as LowPolyPrison).gate_hall, "Start entered the wrong level")
-		_check(InspectCamera.stage_chosen and InspectCamera.stage_kind == InspectCamera.StageKind.SQUARE_PRISON, "Start did not select Level 1's prison cell")
+		_check(StageSelect.chosen and StageSelect.kind == StageSelect.Kind.SQUARE_PRISON, "Start did not select Level 1's prison cell")
 		_check(game._wizard.position.distance_to(Vector3(2.25, 0, 10.75)) < 0.1, "Start did not spawn in the exterior cell")
 		_check(game._earth_pickup != null and not game._caster.rock_unlocked, "Level 1 did not start with its spell reward")
 		_check(not InspectCamera.active, "Start left the inspection camera active")

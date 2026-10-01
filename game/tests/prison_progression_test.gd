@@ -44,8 +44,8 @@ func _capture(main: Main, filename: String) -> void:
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	PrisonRun.begin()
-	InspectCamera.stage_kind = InspectCamera.StageKind.SQUARE_PRISON
-	InspectCamera.stage_chosen = true
+	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
+	StageSelect.chosen = true
 	_check(change_scene_to_file("res://main.tscn") == OK, "Initial scene failed")
 	await _frames(3)
 	for room in range(1, 8):
@@ -99,7 +99,7 @@ func _run() -> void:
 			var fade_before := encounter._elapsed
 			await _frames(5)
 			_check(is_equal_approx(first._spawn_left, before) and is_equal_approx(encounter._elapsed, fade_before), "Spawn/fade advanced through menu")
-			main._transition_prison(InspectCamera.StageKind.GATE_HALL)
+			main._transition_prison(StageSelect.Kind.GATE_HALL)
 			_check(not main._transitioning, "Paused gate used")
 			first.set_process(false)
 			encounter.set_process(false)
@@ -168,7 +168,7 @@ func _run() -> void:
 			extra._hurt(1000.0, Vector3.RIGHT)
 			_check(encounter.can_exit() and not encounter._music.playing, "Extra enemy did not clear correctly")
 		gate_point = main._camera.unproject_position(stage.to_global(Vector3(0, 1.4, -7.29)))
-		_check(main._gate_target(gate_point) == InspectCamera.StageKind.GATE_HALL, "Top gate not unlocked")
+		_check(main._gate_target(gate_point) == StageSelect.Kind.GATE_HALL, "Top gate not unlocked")
 		InspectCamera.active = true
 		_check(main._gate_target(gate_point) == -1, "Inspection allowed door")
 		InspectCamera.active = false
