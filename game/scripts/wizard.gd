@@ -23,6 +23,14 @@ const DASH_TIME := 0.2
 ## speed, starting as the dodge does (trimmed so its loudest moment comes mid-dash, its tail trailing after it).
 const DODGE_SOUND := preload("res://assets/audio/dodge/fwoosh.ogg")
 const DODGE_DB := -24.0
+## A sword hit's sound (the user's "sword blade slicing flesh", art/audio/sword-slicing-flesh.mp3, trimmed to start on
+## the impact): played as the blade lands (Zombie._start_hit, also the special's hits), louder than the swing's whoosh.
+## The finisher deeper, the dash attack sharper, the others each a little different.
+const HIT_SOUND := preload("res://assets/audio/hits/sword_flesh.ogg")
+const HIT_DB := -18.0
+const HIT_PITCH_FINISHER := 0.86
+const HIT_PITCH_DASH := 1.1
+const HIT_VARY := 0.04
 const DASH_SPEED := 19.0
 ## A new dodge can start DASH_COOLDOWN s after the last one started (the user's call). A
 ## press is remembered DASH_BUFFER s (an input buffer), so one made a little early starts
@@ -92,6 +100,7 @@ var walk_bounds := Rect2(-Stage.HALF, -Stage.HALF, Stage.HALF * 2.0, Stage.HALF 
 
 var vel := Vector3.ZERO
 var _dodge_sound: AudioStreamPlayer
+var _hit_sound: AudioStreamPlayer
 var yaw := 0.0
 var cast_pose := PackedFloat32Array(REST_L)
 
@@ -153,6 +162,11 @@ class Ghost:
 
 
 func _ready() -> void:
+	_hit_sound = AudioStreamPlayer.new()
+	_hit_sound.stream = HIT_SOUND
+	_hit_sound.volume_db = HIT_DB
+	_hit_sound.max_polyphony = 4   # (one swing may hit several)
+	add_child(_hit_sound)
 	_dodge_sound = AudioStreamPlayer.new()
 	_dodge_sound.stream = DODGE_SOUND
 	_dodge_sound.volume_db = DODGE_DB
@@ -165,6 +179,7 @@ func _ready() -> void:
 		_build_skinned_ghosts()
 		if _skinned.has_sword():
 			_build_trail()
+		_skinned.special_struck.connect(_special_strike)
 
 
 # =====================================================================
@@ -227,7 +242,7 @@ func request_dash() -> void:
 ## The sword's blade in world space, [base, tip], while it cuts (its trail glows); empty
 ## otherwise. Enemies test it for sword hits (zombie.gd).
 func sword_cut() -> PackedVector3Array:
-	if _skinned == null or not _skinned.sword_out() or not _skinned.cutting():
+	if _skinned == null or not _skinned.sword_out() or not _skinned.cutting() or _skinned.special_swing():  # (the special hits by its wave)
 		return PackedVector3Array()
 	return _skinned.blade_points()
 
@@ -398,6 +413,69 @@ func sword_hitstop() -> int:
 	return HITSTOP_COMBO[clampi(_skinned.swing_index(), 0, HITSTOP_COMBO.size() - 1)]
 
 
+## The sword special (key Q; the user's call: like Hades' special, spammable, lower damage, with a use): a wide
+## crouched slash that sends a crescent of force out in front (SpecialWave). Every enemy within SPECIAL_REACH and
+## SPECIAL_CONE of his facing takes Zombie.SPECIAL_DAMAGE and is staggered (his attack cut short; no knockback).
+## No mana: only SPECIAL_COOLDOWN between, and not during a dodge.
+const SPECIAL_REACH := 4.0
+const SPECIAL_CONE := deg_to_rad(60.0)   # each side of his facing
+const SPECIAL_COOLDOWN := 0.6
+var _special_since := INF
+const SPECIAL_DASH_REACH := 1.0   # m: an enemy this near his path as he dashes is cut (once a special)
+var _special_cut: Dictionary[int, bool] = {}   # (the enemies its dash has cut, this special)
+
+
+func request_special() -> void:
+	if _skinned == null or dodging() or _special_since < SPECIAL_COOLDOWN:
+		return
+	if _skinned.request_special():
+		_special_since = 0.0
+		_special_cut.clear()
+
+
+## The special's dash: every enemy within SPECIAL_DASH_REACH of his path from `from` to here is cut (once a special),
+## Zombie.SPECIAL_DASH_DAMAGE and a stagger.
+func _special_dash_hits(from: Vector3) -> void:
+	for n in get_tree().get_nodes_in_group(&"enemies"):
+		if not n is Zombie:
+			continue
+		var z := n as Zombie
+		var id := z.get_instance_id()
+		if _special_cut.has(id):
+			continue
+		var p := Geometry3D.get_closest_point_to_segment(Vector3(z.position.x, 0, z.position.z),
+				Vector3(from.x, 0, from.z), Vector3(position.x, 0, position.z))
+		if p.distance_to(Vector3(z.position.x, 0, z.position.z)) <= SPECIAL_DASH_REACH:
+			_special_cut[id] = true
+			z.special_hit(from, Zombie.SPECIAL_DASH_DAMAGE)
+
+
+## The special's strike: its wave goes out, and hits every enemy in its cone.
+func _special_strike() -> void:
+	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+	get_parent().add_child(SpecialWave.new(position + Vector3.UP * 1.0, yaw, SPECIAL_REACH))
+	for n in get_tree().get_nodes_in_group(&"enemies"):
+		if not n is Zombie:
+			continue
+		var z := n as Zombie
+		var to := z.position - position
+		to.y = 0.0
+		if to.length() > SPECIAL_REACH or (to.length() > 0.3 and fwd.angle_to(to) > SPECIAL_CONE):
+			continue
+		z.special_hit(position)
+
+
+## A sword hit lands (`swing`: the combo's 0, 1, 2; -1 the dash attack): its sound.
+func play_hit(swing: int) -> void:
+	var pitch := randf_range(1.0 - HIT_VARY, 1.0 + HIT_VARY)
+	if swing == 2:
+		pitch *= HIT_PITCH_FINISHER
+	elif swing < 0:
+		pitch *= HIT_PITCH_DASH
+	_hit_sound.pitch_scale = pitch
+	_hit_sound.play()
+
+
 func request_swing() -> void:
 	if _skinned != null:
 		_skinned.request_slash()  # (a skinned model without a sword ignores it)
@@ -459,6 +537,7 @@ func _resolve_collisions(p: Vector3) -> Vector3:
 
 func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	mana = minf(max_mana, mana + MANA_REGEN * dt)
+	_special_since += dt
 	# camera-relative input
 	var fwd := -camera.global_transform.basis.z
 	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized()
@@ -538,7 +617,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		var ahead := Vector3(sin(yaw), 0.0, cos(yaw))
 		if _dash_homing():
 			vel = _home_dash(dt)  # locked on (also clicked just after the dodge): slide and turn to him
-		elif _dash_blocked(ahead) if _skinned.dash_swing() else _enemy_ahead(ahead):
+		elif not _skinned.special_swing() and (_dash_blocked(ahead) if _skinned.dash_swing() else _enemy_ahead(ahead)):  # (the special dashes through)
 			vel = Vector3.ZERO  # an enemy in reach: the swing roots him and hits in place (as in Hades)
 	elif _skinned != null and _skinned.stop_tick(dt, self, has_input):
 		vel = _skinned.stop_velocity  # the run-to-stop clip's own steps set the pace
@@ -548,7 +627,10 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		vel.x = U.damp(vel.x, target.x, rate, dt)
 		vel.z = U.damp(vel.z, target.z, rate, dt)
 
+	var was := position
 	position = _resolve_collisions(position + vel * dt)
+	if _skinned != null and _skinned.special_dashing():
+		_special_dash_hits(was)
 
 	# body motion: lean into velocity, walk bob, squash
 	var speed := Vector2(vel.x, vel.z).length()

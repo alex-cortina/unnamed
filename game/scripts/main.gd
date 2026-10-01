@@ -260,8 +260,9 @@ func _update_hint() -> void:
 		return
 	var cam := "old" if CameraRig.old_camera else "Hades"
 	_hint.text = HINT + "\n1 zombie  ·  2 hurt, 3 heal  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam \
-		+ "  ·  J swing sound (%d of 6)  ·  K its speed (%s)" % [WandererSkinned.whoosh_pick + 1,
-		"set by the swing" if WandererSkinned.whoosh_steered else "its own"]
+		+ "  ·  J swing sound (%d of 8)  ·  K its speed (%s)" % [WandererSkinned.whoosh_pick + 1,
+		"set by the swing" if WandererSkinned.whoosh_steered else "its own"] \
+		+ "  ·  O steel layer (%s)" % ("on" if WandererSkinned.slice_on else "off")
 
 
 ## Key 1 (dev tool): stands a new zombie in front of the player; each press adds one.
@@ -321,6 +322,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_J:   # (a test: the four swing sounds)
 			WandererSkinned.whoosh_pick = (WandererSkinned.whoosh_pick + 1) % WandererSkinned.WHOOSHES.size()
 			_update_hint()
+		if key.pressed and not key.echo and key.keycode == KEY_O:   # (a test: the steel layer on the swings)
+			WandererSkinned.slice_on = not WandererSkinned.slice_on
+			_update_hint()
 		if key.pressed and not key.echo and key.keycode == KEY_K:
 			WandererSkinned.whoosh_steered = not WandererSkinned.whoosh_steered
 			_update_hint()
@@ -342,6 +346,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("swing"):
 		_wizard.request_swing()
+	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_Q and (event as InputEventKey).pressed \
+			and not (event as InputEventKey).echo and not InspectCamera.active:   # (Q orbits the inspect camera)
+		_wizard.request_special()
 	elif event.is_action_pressed("charge"):
 		_abilities.press_cast()
 	elif event.is_action_released("charge"):

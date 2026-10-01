@@ -109,6 +109,12 @@ const ROCK_DAMAGE := 90.0
 ## this hitstun (seconds), the muted head snap (`hit_light`), sped to end with it.
 const ROCK_HITSTOP := 3
 const ROCK_HITSTUN := 0.4
+## The sword special (Wizard.special): its dash through him (SPECIAL_DASH_DAMAGE, the user's call), its wave
+## (SPECIAL_DAMAGE): each with a short hitstop and a stagger (his attack cut short).
+const SPECIAL_DASH_DAMAGE := 35.0
+const SPECIAL_DAMAGE := 15.0
+const SPECIAL_HITSTOP := 2
+const SPECIAL_HITSTUN := 0.45
 
 ## The blade moves far in one frame at a swing's peak: test it at this many places between
 ## last frame's and this frame's, so it cannot pass through him unseen.
@@ -515,6 +521,18 @@ func rock_hit(a: Vector3, b: Vector3, radius: float) -> bool:
 	return true
 
 
+## The sword special reaches him (from `from`, his place): once he stands, he takes `damage` (SPECIAL_DAMAGE, the
+## wave's; SPECIAL_DASH_DAMAGE, its dash's) and is staggered (whatever he was doing, his attack too, cut short).
+func special_hit(from: Vector3, damage: float = SPECIAL_DAMAGE) -> void:
+	if _dead or _state == State.SPAWN or _state == State.CRAWL or _state == State.STAND or _state == State.FALL:
+		return
+	_hitstop(SPECIAL_HITSTOP)
+	if target is Wizard:
+		(target as Wizard).play_hit(1)
+	if not _hurt(damage, position - from):
+		_react(1, SPECIAL_HITSTUN, false)
+
+
 ## True when segment a..b comes within `radius` of segment c..d.
 func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> bool:
 	var p := Geometry3D.get_closest_points_between_segments(a, b, c, d)
@@ -528,6 +546,8 @@ func _start_hit() -> void:
 	# snap, 2 a muted head snap, 3 (the finisher) the double-over; the dash attack (-1) the
 	# double-over too
 	var swing := (target as Wizard).sword_swing() if target is Wizard else -1
+	if target is Wizard:
+		(target as Wizard).play_hit(swing)
 	var dash := swing < 0 and target is Wizard
 	var from := target.position if target != null else position - Vector3.FORWARD
 	var killed := _hurt(DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)], position - from)

@@ -107,6 +107,17 @@ const HEAVY_3_STARTUP := 0.4  # (its own is 0.18: slowed, the finisher's wind-up
 ## Seconds into its clip: move input cuts it short from DASH_FREE; the trail glows over DASH_STRIKE; full reach at
 ## DASH_PEAK, at DASH_SPEED times its own pace: 0.3 s after the click (the wind-up, WandererSkinned.WINDUP_*, coils
 ## first).
+## The sword special (key Q; heavy.py on ActionForge's "Sword Dash", in place: a deep crouch and a wide slash, its
+## hand fastest at 0.333 s, held low, then up): seconds into its clip at its own pace. Move input (or another Q) cuts
+## it short from SPECIAL_FREE; the trail glows over SPECIAL_STRIKE; its wave goes out at SPECIAL_PEAK.
+const SPECIAL_FREE := 0.6
+const SPECIAL_STRIKE := Vector2(0.2, 0.43)
+const SPECIAL_PEAK := 0.333
+const SPECIAL_SPEED := 1.0
+## ... and its dash forward (the user's calls): SPECIAL_LUNGE m, eased over SPECIAL_LUNGE_T (its crouch, before the
+## slash), straight through enemies (it does not stop at them, as the other sword attacks' lunges do)
+const SPECIAL_LUNGE := 4.0
+const SPECIAL_LUNGE_T := Vector2(0.02, 0.3)
 const DASH_FREE := 0.6
 const DASH_STRIKE := Vector2(0.28, 0.44)  # (up to full reach: not over the hold)
 const DASH_PEAK := 0.45
@@ -148,6 +159,7 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.add_heavy_swing(HEAVY_2_START, HEAVY_2_FREE, HEAVY_2_CHAIN, HEAVY_2_FREEZE, HEAVY_2_HOLD, HEAVY_2_STRIKE, HEAVY_2_PEAK, HEAVY_2_STARTUP)
 	body.add_heavy_swing(HEAVY_3_START, HEAVY_3_FREE, HEAVY_3_CHAIN, HEAVY_3_FREEZE, HEAVY_3_HOLD, HEAVY_3_STRIKE, HEAVY_3_PEAK, HEAVY_3_STARTUP)
 	body.add_dash_swing(DASH_FREE, DASH_STRIKE, DASH_PEAK, DASH_STARTUP, DASH_LUNGE, DASH_LUNGE_T, DASH_SPEED, DASH_HOLD, DASH_RECOVER)
+	body.add_special_swing(SPECIAL_FREE, SPECIAL_STRIKE, SPECIAL_PEAK, SPECIAL_SPEED, SPECIAL_LUNGE, SPECIAL_LUNGE_T)
 	facing.add_child(body)
 	var rig := WandererModel.Rig.new()
 	rig.skinned = body

@@ -71,16 +71,32 @@ const STEP_COUNT := 17
 ## wobbles: the user heard the live steering's wobble as "so wrong"). Past the cut, its tail plays on.
 ## A test of them all (key J picks one, key K turns the steering off: each at its own speed). Each clip, and its loud
 ## part (s into it: its rise, peak and fall).
-const WHOOSHES: Array[AudioStream] = [preload("res://assets/audio/sword/whoosh_3.ogg"),
+const WHOOSHES: Array[AudioStream] = [preload("res://assets/audio/sword/light_whoosh_full.ogg"),
+	preload("res://assets/audio/sword/light_whoosh.ogg"),
+	preload("res://assets/audio/sword/whoosh_3.ogg"),
 	preload("res://assets/audio/sword/heavy_swing_3.ogg"),
 	preload("res://assets/audio/sword/swing_1.ogg"), preload("res://assets/audio/sword/swing_2.ogg"),
 	preload("res://assets/audio/sword/swing_3.ogg"), preload("res://assets/audio/sword/swing_4.ogg")]
-const WHOOSH_SPANS: Array[Vector2] = [Vector2(0.04, 0.24), Vector2(0.04, 0.36), Vector2(0.03, 0.36), Vector2(0.03, 0.38),
+const WHOOSH_SPANS: Array[Vector2] = [Vector2(0.04, 0.34), Vector2(0.04, 0.34), Vector2(0.04, 0.24), Vector2(0.04, 0.36), Vector2(0.03, 0.36), Vector2(0.03, 0.38),
 	Vector2(0.04, 0.31), Vector2(0.03, 0.33)]
-static var whoosh_pick := 0        # which one plays (key J; 0: the user's "sword swing #3", art/audio/sword-whoosh-3.wav)
+## ... and each one's peak (s into the clip): at its own speed, it is started so this lands mid-cut
+const WHOOSH_PEAKS: Array[float] = [0.19, 0.19, 0.14, 0.18, 0.18, 0.15, 0.15, 0.15]
+static var whoosh_pick := 0        # which one plays (key J; 0: the user's "minimalist light whoosh", made fuller: its
+                                   # high hiss cut, its body (100-600 Hz) raised, its sub rumble cut; 1: as it was)
 static var whoosh_steered := true  # its speed set by the swing's length (key K), or its own
-const WHOOSH_DB := -34.5   # (the user: a little louder than the footsteps, whose loudest 50 ms it first matched)
-const WHOOSH_PITCH := Vector2(0.85, 1.4)  # the most it slows or speeds up (more sounds squeaky, or dull)
+## Set by the swing's length: a cut WHOOSH_REF s long plays it at its own speed; shorter ones faster (and higher),
+## longer ones slower (the user: "the same sound every time" felt wrong), within WHOOSH_PITCH; its peak mid-cut.
+const WHOOSH_REF := 0.19
+## The steel layer (the user's "knife slice", art/audio/knife-slice.mp3, trimmed): played with every whoosh, at the
+## same speed, its peak (SLICE_PEAK, s into it) at the same moment, a little quieter, so a slash is air and blade
+## (the whoosh alone sounded "too airy"). Key O turns it on and off.
+const SLICE := preload("res://assets/audio/sword/blade_slice.ogg")
+const SLICE_PEAK := 0.13
+const SLICE_DB := -27.0
+static var slice_on := true
+const WHOOSH_VARY := 0.03          # at its own speed, each swing a little higher or lower (no two alike)
+const WHOOSH_DB := -26.5   # (the user could not hear the light whoosh at -34.5, under the music: up 8 dB)
+const WHOOSH_PITCH := Vector2(0.75, 1.6)  # the most it slows or speeds up (more sounds squeaky, or dull)
 
 # ----- run to stop -----
 const STOP_CLIP := &"run_stop"              # starts at run phase STOP_ENTRY: the right foot pushing off, the left swinging through
@@ -175,6 +191,7 @@ const HEAVY_IN_MOVING := 0.14   # ... or this long when he was moving (from the 
 const HEAVY_MOVING := 1.0       # m/s: faster than this at the click, he was moving
 const HEAVY_CHAIN_IN := 0.08    # s: a heavy swing going on from the one before blends in from that one's pose
 const HEAVY_NEXT := "slash_heavy_%d"  # the combo's next heavy swings: slash_heavy_2, slash_heavy_3, ...
+const SPECIAL_CLIP := &"slash_special"  # the sword special (key Q): see add_special_swing
 const DASH_CLIP := &"slash_dash"  # the dash attack (a click during a dodge or just after): see add_dash_swing
 const COMBO_KEEP := 1.0         # s after moving cut a swing short: a click still goes on with the combo
 const HEAVY_OUT := 0.12         # s of the clip's end: it eases into the idle clip there
@@ -313,6 +330,7 @@ var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest p
 var _phase := 0.0
 var _step_player: AudioStreamPlayer
 var _whoosh: AudioStreamPlayer
+var _slice: AudioStreamPlayer
 var _whoosh_from := -1.0   # the cut's progress when it began (-1: no cut)
 var _whoosh_last := 0.0    # its progress a frame ago
 var _whoosh_t := 0.0       # seconds since the cut began
@@ -321,6 +339,8 @@ var _cut_seconds: Dictionary[int, float] = {}   # ... lasts this long (measured 
 const DASH_ID := 99
 ## A foot just landed (its footstep played).
 signal stepped
+## The sword special's strike (its peak): its wave goes out now (wizard.gd).
+signal special_struck
 var _run_amount := 0.0
 var _move := 0.0
 var _leg_yaw := 0.0
@@ -413,6 +433,9 @@ class HeavySwing:
 var _heavy_swings: Array[HeavySwing] = []  # add_heavy, then add_heavy_swing: the combo's first swings
 var _heavy_next: Array[Clip] = []  # the slash_heavy_2, ... clips, for add_heavy_swing
 var _dash_clip: Clip              # the dash attack's clip (DASH_CLIP), for add_dash_swing
+var _special_clip: Clip           # the sword special's clip (SPECIAL_CLIP), for add_special_swing
+var _special_i := -1              # its place in _heavy_swings, or -1: none
+var _special_struck := false      # its strike (its peak) has come, this time it plays
 var _dash_i := -1                 # the dash attack's place in _heavy_swings (after the combo's), or -1: none
 var _heavy_chained := false  # it went on from the heavy swing before: blending in from that one's pose
 var _heavy_goes_on := false  # the pending swing goes on with the combo (else it starts it over)
@@ -496,6 +519,8 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 		_heavy = Clip.new(player.get_animation(HEAVY_CLIP), _skeleton)
 		if player.has_animation(DASH_CLIP):
 			_dash_clip = Clip.new(player.get_animation(DASH_CLIP), _skeleton)
+		if player.has_animation(SPECIAL_CLIP):
+			_special_clip = Clip.new(player.get_animation(SPECIAL_CLIP), _skeleton)
 		while player.has_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))):
 			_heavy_next.append(Clip.new(player.get_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))), _skeleton))
 	player.queue_free()  # the clips are sampled by hand (see animate)
@@ -560,6 +585,10 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 	_whoosh.stream = WHOOSHES[whoosh_pick]
 	_whoosh.volume_db = WHOOSH_DB
 	add_child(_whoosh)
+	_slice = AudioStreamPlayer.new()
+	_slice.stream = SLICE
+	_slice.volume_db = SLICE_DB
+	add_child(_slice)
 	_step_player = AudioStreamPlayer.new()
 	_step_player.stream = steps
 	_step_player.max_polyphony = 3
@@ -1355,6 +1384,59 @@ func add_dash_swing(free: float, strike: Vector2, peak: float, startup: float, l
 	_heavy_swings.append(swing)
 
 
+## Adds the sword special (the SPECIAL_CLIP clip, on the whole body, like the heavy swings; key Q, request_special):
+## a dash forward into a crouched wide slash. Timings as add_heavy_swing's, in seconds into its clip. After it the combo starts
+## over (a click once it is free goes on into swing 1). After the combo's swings.
+func add_special_swing(free: float, strike: Vector2, peak: float, speed: float, lunge: float, lunge_t: Vector2) -> void:
+	if _special_clip == null or not _heavy_first:
+		push_error("%s: no %s clip (or no add_heavy before)" % [_body.scene_file_path, SPECIAL_CLIP])
+		return
+	var swing := HeavySwing.new()
+	swing.clip = _special_clip
+	swing.free = free
+	swing.chain = free
+	swing.strike = strike
+	swing.peak = peak
+	swing.speed = speed
+	swing.lunge = lunge   # (a dash forward: `lunge` m over `lunge_t`, seconds into its clip)
+	swing.lunge_t = lunge_t
+	_special_i = _heavy_swings.size()
+	_heavy_swings.append(swing)
+
+
+## The sword special (key Q): plays now, from whatever he is doing (it cuts a swing short, as the dash attack does);
+## not while it plays already, until it is free. True if it started.
+func request_special() -> bool:
+	if _sword == null or _special_i < 0:
+		return false
+	if _slash_on and _slash_i == _special_i and _heavy_t / heavy_key_rate < heavy_free:
+		return false
+	if _sword_state == 0 or _sword_state == 3:
+		_sword_state = 1  # draw it: it appears with the special
+		_sword_t = 0.0
+	if _heavy_on:
+		cancel_heavy()
+	_slash_i = _special_i
+	_slash_t = 0.0
+	_slash_on = true
+	_slash_queued = false
+	_heavy_pending = true
+	_heavy_goes_on = false
+	_special_struck = false
+	_kept = -1
+	return true
+
+
+## True while the sword special dashes him forward (its lunge, before its strike).
+func special_dashing() -> bool:
+	return special_swing() and _heavy_on and not _special_struck and _heavy_t / heavy_key_rate <= _heavy_lunge_t.y
+
+
+## True while the swing playing is the sword special.
+func special_swing() -> bool:
+	return _special_i >= 0 and _slash_i == _special_i
+
+
 ## The swing playing (or last played): 0, 1, 2 the combo's, in order; -1 none. The dash
 ## attack is dash_swing().
 func swing_index() -> int:
@@ -1424,13 +1506,13 @@ func request_slash() -> void:
 	# pose it was cut to go on from); cut short by moving, or played out, it starts over
 	var go_on := _slash_i >= 0 and _slash_since <= SLASH_GRACE
 	if _heavy_first:
-		go_on = _slash_i >= 0 and _slash_i != _dash_i and _heavy_on and heavy_freeze > 0.0 and _heavy_t <= heavy_freeze * heavy_key_rate
+		go_on = _slash_i >= 0 and _slash_i != _dash_i and _slash_i != _special_i and _heavy_on and heavy_freeze > 0.0 and _heavy_t <= heavy_freeze * heavy_key_rate
 		if _kept >= 0:  # a dodge cut the combo short: it goes on from there
 			go_on = true
 			_slash_i = _kept
 		_kept = -1
 	_heavy_goes_on = go_on
-	_slash_i = (0 if _slash_i == _dash_i else (_slash_i + 1) % _slashes.size()) if go_on else 0  # (after the dash attack: swing 1)
+	_slash_i = (0 if _slash_i == _dash_i or _slash_i == _special_i else (_slash_i + 1) % _slashes.size()) if go_on else 0  # (after the dash attack or the special: swing 1)
 	_slash_t = 0.0
 	_slash_on = true
 	_slash_queued = false
@@ -1470,12 +1552,21 @@ func _tick_whoosh(dt: float) -> void:
 	_whoosh_from = p
 	_whoosh_t = 0.0
 	_whoosh_id = DASH_ID if dash_swing() else _slash_i
-	var clip_span := WHOOSH_SPANS[whoosh_pick]
 	var seconds := _cut_seconds_ahead()
 	_whoosh.stream = WHOOSHES[whoosh_pick]
-	_whoosh.pitch_scale = clampf((clip_span.y - clip_span.x) / seconds, WHOOSH_PITCH.x, WHOOSH_PITCH.y) \
-		if whoosh_steered and seconds > 0.0 else 1.0
-	_whoosh.play(clip_span.x)
+	if whoosh_steered:
+		var speed := clampf(WHOOSH_REF / seconds, WHOOSH_PITCH.x, WHOOSH_PITCH.y) if seconds > 0.0 else 1.0
+		_whoosh.pitch_scale = speed * randf_range(1.0 - WHOOSH_VARY, 1.0 + WHOOSH_VARY)
+		_whoosh.play(maxf(0.0, WHOOSH_PEAKS[whoosh_pick] - seconds * 0.5 * speed))   # (its peak mid-cut, at this speed)
+		if slice_on:
+			_slice.pitch_scale = _whoosh.pitch_scale
+			_slice.play(maxf(0.0, SLICE_PEAK - seconds * 0.5 * speed))
+	else:   # (its own speed: its peak mid-cut)
+		_whoosh.pitch_scale = randf_range(1.0 - WHOOSH_VARY, 1.0 + WHOOSH_VARY)
+		_whoosh.play(maxf(0.0, WHOOSH_PEAKS[whoosh_pick] - seconds * 0.5))
+		if slice_on:
+			_slice.pitch_scale = _whoosh.pitch_scale
+			_slice.play(maxf(0.0, SLICE_PEAK - seconds * 0.5))
 
 
 ## How long the cut now beginning will last, in seconds: as long as it did last time (its timing is fixed); the first
@@ -1603,6 +1694,9 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 	var step := _heavy.travel(t) - _heavy.travel(_heavy_t)
 	var lunge_step := _heavy_lunge * (smoothstep(_heavy_lunge_t.x * heavy_key_rate, _heavy_lunge_t.y * heavy_key_rate, t)
 		- smoothstep(_heavy_lunge_t.x * heavy_key_rate, _heavy_lunge_t.y * heavy_key_rate, _heavy_t)) if _heavy_lunge > 0.0 else 0.0
+	if special_swing() and not _special_struck and t >= heavy_peak * heavy_key_rate:
+		_special_struck = true
+		special_struck.emit()
 	_heavy_t = t
 	_heavy_in += dt
 	var clip_vel := Basis(Vector3.UP, heavy_yaw) * (step / dt) if dt > 0.0 else Vector3.ZERO
@@ -1824,7 +1918,7 @@ func _tick_slash(dt: float) -> void:
 		if not _heavy_pending and (not _heavy_on or _heavy_t >= heavy_chain * heavy_key_rate):
 			if _slash_queued:
 				_slash_queued = false
-				var from_dash := _slash_i == _dash_i
+				var from_dash := _slash_i == _dash_i or _slash_i == _special_i
 				_slash_i = 0 if from_dash else (_slash_i + 1) % _slashes.size()
 				_slash_t = 0.0
 				if _slash_heavy():
