@@ -105,7 +105,7 @@ const HEAVY_3_STARTUP := 0.4  # (its own is 0.18: slowed, the finisher's wind-up
 ## thrusting up and forward (heavy.py "slash_dash", from its step to full reach, then a gather into the idle; its
 ## raised guard hand calmed as swing 1's). It plays along the dodge, which carries him the rest of its way.
 ## Seconds into its clip: move input cuts it short from DASH_FREE; the trail glows over DASH_STRIKE; full reach at
-## DASH_PEAK, at DASH_SPEED times its own pace: 0.3 s after the click (the wind-up, WandererSkinned.WINDUP_*, coils
+## DASH_PEAK, at DASH_SPEED times its own pace: 0.3 s after the click (the wind-up, WandererSword.WINDUP_*, coils
 ## first).
 ## The sword special (key Q; heavy.py on ActionForge's "Sword Dash", in place: a deep crouch and a wide slash, its
 ## hand fastest at 0.333 s, held low, then up): seconds into its clip at its own pace. Move input (or another Q) cuts

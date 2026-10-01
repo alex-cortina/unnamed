@@ -32,6 +32,11 @@ extends Node3D
 ## The poses are computed here rather than by an AnimationTree, so the hand is final
 ## when the caster reads it in the same frame (left_hand).
 ##
+## Its parts: WandererRig (the skeleton and this frame's pose, shared), AnimClip (one clip, sampled by hand),
+## HeavySwing (one whole-body swing's timings), WandererSword (the sword: its coming and going, the carry pose, the
+## dash attack's arm) and WandererSounds (footsteps and the sword's whoosh). This file keeps locomotion, the
+## run-to-stop, the fire arm, and the swings' timing (the combo, the heavy swings, the dash attack, the special).
+##
 ## He faces +Z; his left side (the fire arm) is +X.
 
 const SHADER := preload("res://shaders/lit_actor_gltf.gdshader")
@@ -39,7 +44,6 @@ const SHADER := preload("res://shaders/lit_actor_gltf.gdshader")
 # ----- locomotion -----
 const WALK_CLIP := &"walking"
 const RUN_CLIP := &"running"
-const CLIP_START := 1.0 / 24.0  # each loop's first key repeats its second: a cycle starts here
 const WALK_SPEED := 1.45        # m/s: how fast the walk clip's feet pass under him at 1x
 const RUN_SPEED := 4.5          # (G's run; a model with another run sets run_stride)
 const WALK_DROP := 0.028        # G's clips hold the feet a little above the ground: lower him
@@ -53,50 +57,6 @@ const BACK_LEAVE := deg_to_rad(80.0)
 const SPINE_SHARE: Array[float] = [0.3, 0.65, 1.0]  # of the body turn, reached by Spine, Spine1, Spine2
 const BREATH_RATE := 1.7        # radians per second
 const ARM_BLEND_RATE := 11.0    # how fast the cast pose takes over the left arm (and lets go)
-
-# ----- footsteps (the user's clip, art/audio/running-footsteps.mp3, cut into single steps: assets/audio/footsteps) -----
-## A step plays as a foot lands: at these phases of the shared walk/run cycle (measured on the clips: the foot comes
-## down), blended from the walk's to the run's with the run; and at the run-to-stop's brake step (STOP_LAND).
-const STEP_WALK := Vector2(0.32, 0.82)   # (left, right)
-const STEP_RUN := Vector2(0.28, 0.80)
-const STEP_DB := Vector2(-34.0, -26.0)   # how loud: walking, running (dB; the user: halved three times from the first) ...
-const STEP_DB_JITTER := 1.5              # ... give or take this much
-const STEP_PITCH := 1.06                  # each up to this much higher or lower in pitch (no two alike)
-const STEP_COUNT := 17
-
-# ----- the sword's whoosh (the user's four Firefly clips, art/audio/sword-swing-N.wav, each trimmed to its swing) -----
-## One whoosh per cut (cutting: a swing's strike), its loud part (WHOOSH_SPANS: seconds into the clip) laid over the
-## cut, start to end: it plays at one steady speed for the whole swing, set as the cut begins by how long that cut
-## lasts (a fast swing plays it faster and a little higher, a slow one slower and lower; steady, so its pitch never
-## wobbles: the user heard the live steering's wobble as "so wrong"). Past the cut, its tail plays on.
-## A test of them all (key J picks one, key K turns the steering off: each at its own speed). Each clip, and its loud
-## part (s into it: its rise, peak and fall).
-const WHOOSHES: Array[AudioStream] = [preload("res://assets/audio/sword/light_whoosh_full.ogg"),
-	preload("res://assets/audio/sword/light_whoosh.ogg"),
-	preload("res://assets/audio/sword/whoosh_3.ogg"),
-	preload("res://assets/audio/sword/heavy_swing_3.ogg"),
-	preload("res://assets/audio/sword/swing_1.ogg"), preload("res://assets/audio/sword/swing_2.ogg"),
-	preload("res://assets/audio/sword/swing_3.ogg"), preload("res://assets/audio/sword/swing_4.ogg")]
-const WHOOSH_SPANS: Array[Vector2] = [Vector2(0.04, 0.34), Vector2(0.04, 0.34), Vector2(0.04, 0.24), Vector2(0.04, 0.36), Vector2(0.03, 0.36), Vector2(0.03, 0.38),
-	Vector2(0.04, 0.31), Vector2(0.03, 0.33)]
-## ... and each one's peak (s into the clip): at its own speed, it is started so this lands mid-cut
-const WHOOSH_PEAKS: Array[float] = [0.19, 0.19, 0.14, 0.18, 0.18, 0.15, 0.15, 0.15]
-static var whoosh_pick := 0        # which one plays (key J; 0: the user's "minimalist light whoosh", made fuller: its
-                                   # high hiss cut, its body (100-600 Hz) raised, its sub rumble cut; 1: as it was)
-static var whoosh_steered := true  # its speed set by the swing's length (key K), or its own
-## Set by the swing's length: a cut WHOOSH_REF s long plays it at its own speed; shorter ones faster (and higher),
-## longer ones slower (the user: "the same sound every time" felt wrong), within WHOOSH_PITCH; its peak mid-cut.
-const WHOOSH_REF := 0.19
-## The steel layer (the user's "knife slice", art/audio/knife-slice.mp3, trimmed): played with every whoosh, at the
-## same speed, its peak (SLICE_PEAK, s into it) at the same moment, a little quieter, so a slash is air and blade
-## (the whoosh alone sounded "too airy"). Key O turns it on and off.
-const SLICE := preload("res://assets/audio/sword/blade_slice.ogg")
-const SLICE_PEAK := 0.13
-const SLICE_DB := -27.0
-static var slice_on := true
-const WHOOSH_VARY := 0.03          # at its own speed, each swing a little higher or lower (no two alike)
-const WHOOSH_DB := -26.5   # (the user could not hear the light whoosh at -34.5, under the music: up 8 dB)
-const WHOOSH_PITCH := Vector2(0.75, 1.6)  # the most it slows or speeds up (more sounds squeaky, or dull)
 
 # ----- run to stop -----
 const STOP_CLIP := &"run_stop"              # starts at run phase STOP_ENTRY: the right foot pushing off, the left swinging through
@@ -127,62 +87,9 @@ const SLASH_QUEUE_FROM := 0.0   # of a swing: a click from here on queues the ne
                                 # click while it plays, as in Hades: the input is buffered)
 const SLASH_GRACE := 0.25       # s after a swing ends: a click still goes on to the next swing; later, back to the first
                                 # (the upper-body swings; a heavy combo goes on while its swing still plays)
-# the sword is only out while he fights, like Zagreus's: it appears with the first click, stays
-# SWORD_HOLD seconds after the last swing ends, then vanishes and he is unarmed again
-const SWORD_HOLD := 1.25
-const SWORD_STILL := 0.3  # below this much of locomotion's move (standing) for SWORD_STILL_T s, a sword no swing holds
-const SWORD_STILL_T := 0.2  # vanishes (he carries it only while he moves)
-const SWORD_APPEAR := 0.08      # s: it grows into the hand, with a flash of glow
-const SWORD_VANISH := 0.35      # s: it fades away as a glowing afterimage
-const SWORD_FLASH := 0.22       # s: the glow of its appearing lingers this long (it grows in faster)
-const SWORD_FLASH_GLOW := 0.9   # opacity of the appearing flash, and of the vanishing afterimage
-const SWORD_FADE_GLOW := 0.75
-const SWORD_GLOW := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow
-const SWORD_GLOW_NODE := "SwordGlow"
 ## The bones a swing drives (the legs, hips and left arm stay locomotion's).
 const SLASH_BONES: Array[String] = ["Spine", "Spine1", "Spine2", "Neck", "Head", "RightShoulder", "RightArm", "RightForeArm", "RightHand"]
-## The sword hand's fist: these bones curl about the axes of the slash clip's own fist, by add_sword's angles.
-const FIST_BONES: Array[String] = ["RightHandThumb1", "RightHandThumb2", "RightHandThumb3", "RightHandIndex1", "RightHandIndex2", "RightHandIndex3"]
-## Carried between swings, held low and loose (an anime swordsman's): the arm hangs, and the blade points down, a
-## little out and back (CARRY_STAND: out, down, back), trailing further behind him as he runs (CARRY_RUN), its tip
-## CARRY_TIP_CLEAR above the floor at the lowest. The wrist bends at most CARRY_WRIST_MAX toward that; the loose fist
-## lets the sword pivot the rest (at most CARRY_PIVOT_MAX), and turn about the blade to put its edge down and back
-## (at most CARRY_ROLL_MAX).
-const CARRY_STAND := Vector3(0.6, 0.75, 0.85)
-const CARRY_RUN := Vector3(0.55, 0.55, 1.0)
-const CARRY_TIP_CLEAR := 0.08
-const CARRY_WRIST_MAX := deg_to_rad(60.0)
-const CARRY_PIVOT_MAX := deg_to_rad(90.0)
-const CARRY_ROLL_MAX := deg_to_rad(60.0)
-## ... and the sword arm keeps only this much of locomotion's swing (the sprint's pump would raise the blade past his
-## head): the rest goes toward the idle's hanging arm.
-const CARRY_ARM_KEEP := 0.3
-## ... held straight (the elbow as at rest), reaching this far back from hanging, and this far out to his side.
-const CARRY_REACH_BACK := deg_to_rad(45.0)
-const CARRY_REACH_OUT := deg_to_rad(28.0)
-## The dash attack's wind-up (a coil before its thrust): the sword arm pulls back (the upper arm down, back and a
-## little out; the forearm forward, the hand by the ribs), the blade level at the target; over WINDUP_IN s from the
-## click, held, then let go over WINDUP_OUT (seconds after the click) as the thrust speeds up.
-const WINDUP_UPPER := Vector3(0.3, 0.7, 0.85)  # out, down, back
-const WINDUP_FORE := Vector3(0.05, -0.1, -0.95)  # out, down (up: negative), back (forward: negative)
-const WINDUP_IN := 0.06
-const WINDUP_OUT := Vector2(0.14, 0.22)
-const WINDUP_WRIST_MAX := deg_to_rad(90.0)
-## ... then its thrust, straight at the target: the arm reaching out ahead of him (a little down to the forearm,
-## level from there), the blade level along the lunge; from THRUST_IN.x to .y s after the click it takes the arm
-## over from the wind-up, holds (through the swing's held stance, heavy_freeze / heavy_hold), then lets go over
-## THRUST_OUT (seconds into its clip, after the hold) as the clip's recovery brings the arm back down.
-const THRUST_UPPER := Vector3(0.1, 0.2, -1.0)  # out, down, back (forward: negative)
-const THRUST_FORE := Vector3(0.0, 0.05, -1.0)
-const THRUST_IN := Vector2(0.1, 0.2)
-const THRUST_OUT := Vector2(0.46, 0.86)
-## ... the left arm with it: straight out behind him (a fencer's counterweight), out, down, back.
-const THRUST_LEFT := Vector3(0.3, 0.45, 0.85)
-const CARRY_MOVING := Vector2(0.15, 0.5)  # locomotion's move over which the carry pose comes in (none standing)
-const ARM_FREE := 0.3  # s: after the sword has vanished, the arm comes back from holding it (the fist opens)
 const GRIP_BLEND := 0.1  # s: the sword goes over between the swing's grip and the carry (either way) at least this long
-const BLADE_BASE := -0.19  # the sword's local y (WandererModel.build_sword) where the trail starts (below the guard) ...
-const BLADE_TIP := -0.97   # ... and ends
 
 # ----- the heavy first swing (whole body, with a lunge) -----
 const HEAVY_CLIP := &"slash_heavy"  # ends in the idle's first frame, held still for its last moment
@@ -216,57 +123,6 @@ const HEAVY_REACH_LIFT := 0.4   # see _tick_locomotion: the front foot's height 
 const HEAVY_UNLEAN := Vector2(0.17, 0.05)  # s before the plant: his running lean goes, between these (see heavy_blend)
 
 
-## One looping clip, sampled into local bone poses.
-class Clip:
-	var anim: Animation
-	var start: float
-	var length: float
-	var tracks := PackedInt32Array()
-	var bones := PackedInt32Array()
-	var is_rot: Array[bool] = []
-	var root_track := -1  # the rig node's own position: how far the clip moves him (run_stop)
-
-	func _init(a: Animation, skeleton: Skeleton3D) -> void:
-		anim = a
-		start = CLIP_START
-		length = a.length - CLIP_START
-		for t in a.get_track_count():
-			var type := a.track_get_type(t)
-			if type != Animation.TYPE_POSITION_3D and type != Animation.TYPE_ROTATION_3D:
-				continue
-			if type == Animation.TYPE_POSITION_3D and a.track_get_path(t).get_subname_count() == 0:
-				root_track = t
-				continue
-			var bone := skeleton.find_bone(String(a.track_get_path(t).get_concatenated_subnames()))
-			if bone < 0:
-				continue
-			tracks.append(t)
-			bones.append(bone)
-			is_rot.append(type == Animation.TYPE_ROTATION_3D)
-
-	## Writes the pose at `phase` (0..1 through one cycle) over the given arrays.
-	func sample(phase: float, pos: Array[Vector3], rot: Array[Quaternion]) -> void:
-		sample_at(fposmod(phase, 1.0) * length, pos, rot)
-
-	## Writes the pose `time` seconds into the clip (clamped to its ends).
-	func sample_at(time: float, pos: Array[Vector3], rot: Array[Quaternion]) -> void:
-		var t := start + clampf(time, 0.0, length)
-		for i in tracks.size():
-			if is_rot[i]:
-				rot[bones[i]] = anim.rotation_track_interpolate(tracks[i], t)
-			else:
-				pos[bones[i]] = anim.position_track_interpolate(tracks[i], t)
-
-	## Where the clip has carried him `time` seconds in, in his own frame (x: his left, z: forward;
-	## zero without a root track).
-	func travel(time: float) -> Vector3:
-		if root_track < 0:
-			return Vector3.ZERO
-		var t := start + clampf(time, 0.0, length)
-		var d := anim.position_track_interpolate(root_track, t) - anim.position_track_interpolate(root_track, start)
-		return Vector3(d.x, 0.0, d.z)
-
-
 ## Where the flame sits: his left wrist, moved every frame (the caster reads it).
 var left_hand: Node3D
 ## Metres he covers in one cycle of the run clip (its planted foot stays put); 0: RUN_SPEED
@@ -290,54 +146,22 @@ const TUCK_BEND := Vector2(45.0, 120.0)  # degrees of knee bend over which swing
 var swing_tuck := Vector2.ZERO
 
 var _body: Node3D  # the glb instance; turns with the legs
-var _skeleton: Skeleton3D
-var _walk: Clip
-var _run: Clip
-var _idle: Clip  # null: he stands in the rest pose and breathes
-var _stops: Array[Clip] = []  # run_stop and run_stop_right, or empty
+var rig: WandererRig  # the skeleton, its rest pose, this frame's pose (wanderer_rig.gd)
+var _walk: AnimClip
+var _run: AnimClip
+var _idle: AnimClip  # null: he stands in the rest pose and breathes
+var _stops: Array[AnimClip] = []  # run_stop and run_stop_right, or empty
 var _walk_drop := WALK_DROP
 var _run_drop := RUN_DROP
-var _n := 0
 
-var _rest_pos: Array[Vector3] = []
-var _rest_rot: Array[Quaternion] = []
-var _rest_global: Array[Transform3D] = []
-var _hang: Array[Basis] = []  # each bone's rest basis turned so it points straight down (arms)
-var _parent := PackedInt32Array()
-
-# pose buffers
-var _pos: Array[Vector3] = []
-var _rot: Array[Quaternion] = []
-var _pos_b: Array[Vector3] = []
-var _rot_b: Array[Quaternion] = []
-var _pos_c: Array[Vector3] = []
-var _rot_c: Array[Quaternion] = []
-var _global: Array[Transform3D] = []
-
-var _hips := -1
-var _spine: Array[int] = []
-var _spine2 := -1
-var _left: Array[int] = []   # shoulder, arm, forearm, hand
-var _right: Array[int] = []
-var _legs: Array[PackedInt32Array] = []  # left, right: thigh, shin, foot, toe
-var _up := Vector3.UP        # skeleton space: straight up, and ...
-var _to_left := Vector3.RIGHT  # ... toward his left, from the rest pose
-var _fwd := Vector3.BACK     # ... and forward
 var _thigh_axis: Array[Vector3] = []  # left, right: each thigh's own long axis (its local space)
 var _hip_in := PackedFloat32Array([1.0, 1.0])   # which way (+1/-1) turns that leg's toes in, ...
 var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest pose
 
 var _phase := 0.0
-var _step_player: AudioStreamPlayer
 var _balance_on := false   # the right arm out to balance the left's cast (_pose_right_arm)
-var _whoosh: AudioStreamPlayer
-var _slice: AudioStreamPlayer
-var _whoosh_from := -1.0   # the cut's progress when it began (-1: no cut)
-var _whoosh_last := 0.0    # its progress a frame ago
-var _whoosh_t := 0.0       # seconds since the cut began
-var _whoosh_id := -1       # which attack (the swing, or DASH_ID): each one's cut ...
-var _cut_seconds: Dictionary[int, float] = {}   # ... lasts this long (measured the last time it played: fixed timing)
-const DASH_ID := 99
+var _sounds: WandererSounds  # his footsteps and the sword's whoosh
+const DASH_ID := 99   # the dash attack's id for the whoosh (the combo's swings: their index)
 ## A foot just landed (its footstep played).
 signal stepped
 ## The sword special's strike (its peak): its wave goes out now (wizard.gd).
@@ -354,7 +178,7 @@ enum Stop { NONE, WAIT, PLAY }
 ## Set by stop_tick while the run-to-stop moves him: the velocity to use this frame.
 var stop_velocity := Vector3.ZERO
 var _stop := Stop.NONE
-var _stop_clip: Clip
+var _stop_clip: AnimClip
 var _stop_t := 0.0      # seconds into _stop_clip
 var _stop_in := 0.0     # seconds since _stop_clip started
 var _stop_in_len := STOP_IN  # how long its blend in takes (shorter when it starts late)
@@ -369,7 +193,7 @@ var slash_speed := 1.0
 ## The slash clips' keys are stored this many times slower than the source clip ran (slash.py:
 ## one key per source frame, at the blend's 24 fps). A model sets it.
 var slash_key_rate := 1.0
-var _slashes: Array[Clip] = []  # slash_1, slash_2, ... or empty (no combo)
+var _slashes: Array[AnimClip] = []  # slash_1, slash_2, ... or empty (no combo)
 var _slash_bones := PackedInt32Array()
 var _slash_i := -1         # the swing playing (or last played)
 var _slash_t := 0.0        # seconds into its clip (clip time: slash_key_rate times slower than real)
@@ -378,22 +202,8 @@ var _slash_queued := false # the next swing starts where this one ends
 var _slash_since := 0.0    # seconds since the last swing ended
 var _slash_amount := 0.0   # 0..1, linear: how far the upper body has gone over to the swing ...
 var _slash_w := 0.0        # ... and eased: the weight of the swing's pose
-var _fist := PackedInt32Array()
-var _fist_curl: Array[Quaternion] = []
-var _hand_bone := -1
-var _grip := Transform3D.IDENTITY   # the sword in the hand bone's space while swinging ...
-var _carry := Transform3D.IDENTITY  # ... and between swings
-var _sword: Node3D
-var _sword_glow: Node3D           # a copy of the sword in the glow material: its flash and fade
-var _carry_w := 1.0               # how much the arm carries the sword (no swing has it): the carry's arm and wrist
-var _still_t := 0.0               # s he has stood still with the sword out and no swing
+var _sword: WandererSword        # the sword in his hand, or null (add_sword)
 var _heavy_arm_s := 0.0           # how much the heavy swing has the sword arm, eased (GRIP_BLEND)
-var _idle_arm: Array[Quaternion] = []  # the idle's first frame: the sword arm's shoulder, upper arm, forearm
-var _sword_glow_mat: ShaderMaterial
-var _sword_state := 0             # 0 away, 1 appearing, 2 held, 3 vanishing
-var _sword_t := 0.0               # seconds in the state
-var _armed := 0.0                 # 0..1: how much the fist is closed around it
-var _flash := 99.0                # seconds since it appeared (its flash fades over SWORD_FLASH)
 
 ## The heavy swing's pace: 1 plays it at the source clip's own speed (a model sets these).
 var heavy_speed := 1.0
@@ -414,27 +224,10 @@ var _heavy_lunge := 0.0
 var _heavy_lunge_t := Vector2.ZERO
 ## The world yaw he lunges and faces along (the aim at the click), while heavy_holds_aim().
 var heavy_yaw := 0.0
-## One of the combo's heavy swings (whole body): its clip, and its timings (the heavy_* vars while it plays).
-class HeavySwing:
-	var clip: Clip
-	var start := 0.0
-	var free := 0.0
-	var chain := 0.0
-	var freeze := 0.0
-	var hold := 0.0
-	var strike := Vector2.ZERO
-	var peak := 0.0
-	var startup := 0.0
-	var speed := 1.0              # how fast its clip plays (against its own pace) ...
-	var recover := 0.0            # ... and after its held stance (0: as fast)
-	var lunge := 0.0              # m it pushes him forward (on top of its clip's own steps) ...
-	var lunge_t := Vector2.ZERO   # ... eased over these seconds into its clip
-
-
 var _heavy_swings: Array[HeavySwing] = []  # add_heavy, then add_heavy_swing: the combo's first swings
-var _heavy_next: Array[Clip] = []  # the slash_heavy_2, ... clips, for add_heavy_swing
-var _dash_clip: Clip              # the dash attack's clip (DASH_CLIP), for add_dash_swing
-var _special_clip: Clip           # the sword special's clip (SPECIAL_CLIP), for add_special_swing
+var _heavy_next: Array[AnimClip] = []  # the slash_heavy_2, ... clips, for add_heavy_swing
+var _dash_clip: AnimClip              # the dash attack's clip (DASH_CLIP), for add_dash_swing
+var _special_clip: AnimClip           # the sword special's clip (SPECIAL_CLIP), for add_special_swing
 var _special_i := -1              # its place in _heavy_swings, or -1: none
 var _special_struck := false      # its strike (its peak) has come, this time it plays
 var _dash_i := -1                 # the dash attack's place in _heavy_swings (after the combo's), or -1: none
@@ -449,8 +242,7 @@ var _kept := -1          # the combo's swing a dodge cut short (the next one may
 var _kept_since := 0.0   # s since that dodge ended
 var _heavy_out_pos: Array[Vector3] = []  # the heavy swing's pose this frame (what the next one blends in from)
 var _heavy_out_rot: Array[Quaternion] = []
-var _heavy: Clip                  # null: no heavy swing (the combo starts with slash_1); the playing one's
-var _heavy_grip := Transform3D.IDENTITY  # the sword in the hand bone's space during it
+var _heavy: AnimClip                  # null: no heavy swing (the combo starts with slash_1); the playing one's
 var _heavy_first := false         # add_heavy: the combo's first swing is the heavy one
 var _heavy_pending := false       # a click asked for it; heavy_tick starts it
 var _heavy_on := false            # the clip plays (and its root motion moves him)
@@ -503,97 +295,56 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 	_run_drop = run_drop
 	_body = scene.instantiate() as Node3D
 	add_child(_body)
+	var skeleton: Skeleton3D = null
 	for n in _body.find_children("*", "Skeleton3D", true, false):
-		_skeleton = n as Skeleton3D
+		skeleton = n as Skeleton3D
+	rig = WandererRig.new(skeleton, _body.scene_file_path)
 	var player: AnimationPlayer = null
 	for n in _body.find_children("*", "AnimationPlayer", true, false):
 		player = n as AnimationPlayer
-	_walk = Clip.new(player.get_animation(WALK_CLIP), _skeleton)
-	_run = Clip.new(player.get_animation(RUN_CLIP), _skeleton)
+	_walk = AnimClip.new(player.get_animation(WALK_CLIP), rig.skeleton)
+	_run = AnimClip.new(player.get_animation(RUN_CLIP), rig.skeleton)
 	if idle_clip != &"":
-		_idle = Clip.new(player.get_animation(idle_clip), _skeleton)
+		_idle = AnimClip.new(player.get_animation(idle_clip), rig.skeleton)
 	if player.has_animation(STOP_CLIP) and player.has_animation(STOP_CLIP_RIGHT):
-		_stops = [Clip.new(player.get_animation(STOP_CLIP), _skeleton), Clip.new(player.get_animation(STOP_CLIP_RIGHT), _skeleton)]
+		_stops = [AnimClip.new(player.get_animation(STOP_CLIP), rig.skeleton), AnimClip.new(player.get_animation(STOP_CLIP_RIGHT), rig.skeleton)]
 	while player.has_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))):
-		_slashes.append(Clip.new(player.get_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))), _skeleton))
+		_slashes.append(AnimClip.new(player.get_animation(StringName(SLASH_CLIP % (_slashes.size() + 1))), rig.skeleton))
 	if player.has_animation(HEAVY_CLIP):
-		_heavy = Clip.new(player.get_animation(HEAVY_CLIP), _skeleton)
+		_heavy = AnimClip.new(player.get_animation(HEAVY_CLIP), rig.skeleton)
 		if player.has_animation(DASH_CLIP):
-			_dash_clip = Clip.new(player.get_animation(DASH_CLIP), _skeleton)
+			_dash_clip = AnimClip.new(player.get_animation(DASH_CLIP), rig.skeleton)
 		if player.has_animation(SPECIAL_CLIP):
-			_special_clip = Clip.new(player.get_animation(SPECIAL_CLIP), _skeleton)
+			_special_clip = AnimClip.new(player.get_animation(SPECIAL_CLIP), rig.skeleton)
 		while player.has_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))):
-			_heavy_next.append(Clip.new(player.get_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))), _skeleton))
+			_heavy_next.append(AnimClip.new(player.get_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))), rig.skeleton))
 	player.queue_free()  # the clips are sampled by hand (see animate)
 
-	for n in _skeleton.find_children("*", "MeshInstance3D", true, false):
+	for n in rig.skeleton.find_children("*", "MeshInstance3D", true, false):
 		setup_mesh(n as MeshInstance3D)
 
-	_n = _skeleton.get_bone_count()
-	for i in _n:
-		var rest := _skeleton.get_bone_rest(i)
-		_rest_pos.append(rest.origin)
-		_rest_rot.append(rest.basis.get_rotation_quaternion())
-		_rest_global.append(_skeleton.get_bone_global_rest(i))
-		var g := _rest_global[i].basis.orthonormalized()
-		_hang.append(Basis(Quaternion(g.y.normalized(), Vector3.DOWN)) * g)
-		_parent.append(_skeleton.get_bone_parent(i))
-	_pos = _rest_pos.duplicate()
-	_rot = _rest_rot.duplicate()
-	_pos_b = _rest_pos.duplicate()
-	_rot_b = _rest_rot.duplicate()
-	_from_pos = _rest_pos.duplicate()
-	_from_rot = _rest_rot.duplicate()
-	_heavy_out_pos = _rest_pos.duplicate()
-	_heavy_out_rot = _rest_rot.duplicate()
-	_pos_c = _rest_pos.duplicate()
-	_rot_c = _rest_rot.duplicate()
-	_global = _rest_global.duplicate()
+	_from_pos = rig.rest_pos.duplicate()
+	_from_rot = rig.rest_rot.duplicate()
+	_heavy_out_pos = rig.rest_pos.duplicate()
+	_heavy_out_rot = rig.rest_rot.duplicate()
 
-	_hips = _bone("Hips")
-	_spine = [_bone("Spine"), _bone("Spine1"), _bone("Spine2")]
-	_spine2 = _spine[2]
-	_left = [_bone("LeftShoulder"), _bone("LeftArm"), _bone("LeftForeArm"), _bone("LeftHand")]
-	_right = [_bone("RightShoulder"), _bone("RightArm"), _bone("RightForeArm"), _bone("RightHand")]
-	for side: String in ["Left", "Right"]:
-		_legs.append(PackedInt32Array([_bone(side + "UpLeg"), _bone(side + "Leg"), _bone(side + "Foot"), _bone(side + "ToeBase")]))
-	_up = (_rest_global[_bone("Head")].origin - _rest_global[_hips].origin).normalized()
-	var across := _rest_global[_legs[0][0]].origin - _rest_global[_legs[1][0]].origin
-	_to_left = (across - _up * across.dot(_up)).normalized()
-	_fwd = _to_left.cross(_up).normalized()
-	_back_leg.resize(_n)
-	for i in _n:
+	_back_leg.resize(rig.n)
+	for i in rig.n:
 		var b := i
-		while b >= 0 and b != _legs[1][0]:
-			b = _parent[b]
+		while b >= 0 and b != rig.legs[1][0]:
+			b = rig.parent[b]
 		_back_leg[i] = 1 if b >= 0 else 0
 	for side in 2:
-		var leg := _legs[side]
-		var inward := -_to_left if side == 0 else _to_left
-		var toe_rest := _rest_global[leg[3]].origin - _rest_global[leg[2]].origin
-		_thigh_axis.append(_rest_pos[leg[1]].normalized())
-		var thigh_world := (_rest_global[leg[0]].basis * _thigh_axis[side]).normalized()
+		var leg := rig.legs[side]
+		var inward := -rig.to_left if side == 0 else rig.to_left
+		var toe_rest := rig.rest_global[leg[3]].origin - rig.rest_global[leg[2]].origin
+		_thigh_axis.append(rig.rest_pos[leg[1]].normalized())
+		var thigh_world := (rig.rest_global[leg[0]].basis * _thigh_axis[side]).normalized()
 		_hip_in[side] = 1.0 if (Basis(thigh_world, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
-		_foot_in[side] = 1.0 if (Basis(_up, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
+		_foot_in[side] = 1.0 if (Basis(rig.up, 0.1) * toe_rest).dot(inward) > toe_rest.dot(inward) else -1.0
 
-	var steps := AudioStreamRandomizer.new()   # (a random step each time, never the one just played)
-	steps.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
-	steps.random_pitch = STEP_PITCH
-	steps.random_volume_offset_db = STEP_DB_JITTER
-	for i in STEP_COUNT:
-		steps.add_stream(i, load("res://assets/audio/footsteps/step_%02d.ogg" % i) as AudioStream)
-	_whoosh = AudioStreamPlayer.new()
-	_whoosh.stream = WHOOSHES[whoosh_pick]
-	_whoosh.volume_db = WHOOSH_DB
-	add_child(_whoosh)
-	_slice = AudioStreamPlayer.new()
-	_slice.stream = SLICE
-	_slice.volume_db = SLICE_DB
-	add_child(_slice)
-	_step_player = AudioStreamPlayer.new()
-	_step_player.stream = steps
-	_step_player.max_polyphony = 3
-	add_child(_step_player)
+	_sounds = WandererSounds.new()
+	add_child(_sounds)
 
 	left_hand = Node3D.new()
 	left_hand.name = "LeftHand"
@@ -601,17 +352,7 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 	add_child(left_hand)
 	if not _slashes.is_empty():
 		for b in SLASH_BONES:
-			_slash_bones.append(_bone(b))
-
-
-## Mixamo bone names; the glTF importer turns "mixamorig:Hips" into "mixamorig_Hips".
-func _bone(short: String) -> int:
-	for prefix: String in ["mixamorig_", "mixamorig:", ""]:
-		var i := _skeleton.find_bone(prefix + short)
-		if i >= 0:
-			return i
-	push_error("%s: no bone named %s" % [_body.scene_file_path, short])
-	return 0
+			_slash_bones.append(rig.bone(b))
 
 
 ## The model's material, as the project's lit actor material (see GLTF in
@@ -643,8 +384,9 @@ static func setup_mesh(mi: MeshInstance3D) -> void:
 func animate(dt: float, w: Wizard) -> void:
 	_tick_locomotion(dt, w)
 	_tick_slash(dt)
-	_tick_whoosh(dt)
-	_compute_globals()
+	var cut := cut_progress()
+	_sounds.swing_tick(dt, cut, DASH_ID if dash_swing() else _slash_i, _cut_seconds_guess() if cut >= 0.0 else 0.0)
+	rig.compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
 	var arm_on := w.caster.charging or w.caster.rock_holding or w.caster.throw_t >= 0.0
@@ -652,25 +394,19 @@ func animate(dt: float, w: Wizard) -> void:
 	                                 # leaves it down, as the walk has it; the user's call)
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
 	_turn_spine(cp)
-	_compute_globals()
+	rig.compute_globals()
 	_pose_left_arm(cp)
 	_pose_right_arm(cp)
-	if _armed > 0.001:
-		for k in _fist.size():
-			_rot[_fist[k]] = _rot[_fist[k]].slerp(_rest_rot[_fist[k]] * _fist_curl[k], _armed).normalized()
-	_compute_globals()
-	if _carry_arm():
-		_compute_globals()
-		_carry_reach()
-		_compute_globals()
-	if _carry_wrist():
-		_compute_globals()
-	if _dash_windup(dt):  # (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
-		_compute_globals()
-	for i in _n:
-		_skeleton.set_bone_pose_position(i, _pos[i])
-		_skeleton.set_bone_pose_rotation(i, _rot[i])
-	left_hand.global_position = _skeleton.global_transform * _global[_left[3]].origin
+	if _sword != null:
+		_sword.pose_fist()
+	rig.compute_globals()
+	if _sword != null:
+		_sword.pose_carry(_move, _run_amount)
+		# (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
+		_sword.dash_arm(dt, _heavy_on and _dash_i >= 0 and _slash_i == _dash_i, _heavy_in, _heavy_t / heavy_key_rate,
+			_arm_w, dash_aim_on, dash_aim)
+	rig.apply()
+	left_hand.global_position = rig.skeleton.global_transform * rig.global[rig.left[3]].origin
 
 
 func _tick_locomotion(dt: float, w: Wizard) -> void:
@@ -717,7 +453,7 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	# steps must not show the walk)
 	_move = U.damp(_move, 0.0 if _stop == Stop.PLAY else clampf(s / STAND_BELOW, 0.0, 1.0), 10.0, dt)
 	if _stop != Stop.PLAY and _move > 0.3:   # (the run-to-stop plays its own brake step)
-		var plants := STEP_WALK.lerp(STEP_RUN, _run_amount)
+		var plants := WandererSounds.STEP_WALK.lerp(WandererSounds.STEP_RUN, _run_amount)
 		for side in 2:
 			if _passed(was, _phase, plants[side]):
 				_footstep()
@@ -726,24 +462,24 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 		_idle_phase = fposmod(_idle_phase + dt / _idle.length, 1.0)
 
 	# walk, blended toward run
-	for i in _n:
-		_pos[i] = _rest_pos[i]
-		_rot[i] = _rest_rot[i]
-		_pos_b[i] = _rest_pos[i]
-		_rot_b[i] = _rest_rot[i]
-	_walk.sample(_phase, _pos, _rot)
+	for i in rig.n:
+		rig.pos[i] = rig.rest_pos[i]
+		rig.rot[i] = rig.rest_rot[i]
+		rig.pos_b[i] = rig.rest_pos[i]
+		rig.rot_b[i] = rig.rest_rot[i]
+	_walk.sample(_phase, rig.pos, rig.rot)
 	if _run_amount > 0.001:
-		_run.sample(_phase, _pos_b, _rot_b)
-		for i in _n:
-			_pos[i] = _pos[i].lerp(_pos_b[i], _run_amount)
-			_rot[i] = _rot[i].slerp(_rot_b[i], _run_amount)
-	_pos[_hips].y -= lerpf(_walk_drop, _run_drop, _run_amount)
+		_run.sample(_phase, rig.pos_b, rig.rot_b)
+		for i in rig.n:
+			rig.pos[i] = rig.pos[i].lerp(rig.pos_b[i], _run_amount)
+			rig.rot[i] = rig.rot[i].slerp(rig.rot_b[i], _run_amount)
+	rig.pos[rig.hips].y -= lerpf(_walk_drop, _run_drop, _run_amount)
 	# ... and toward standing (the rest pose, breathing) when slow
 	if _move < 0.999:
 		_stand_pose()
-		for i in _n:
-			_pos[i] = _pos_b[i].lerp(_pos[i], _move)
-			_rot[i] = _rot_b[i].slerp(_rot[i], _move)
+		for i in rig.n:
+			rig.pos[i] = rig.pos_b[i].lerp(rig.pos[i], _move)
+			rig.rot[i] = rig.rot_b[i].slerp(rig.rot[i], _move)
 	# ... and toward the run-to-stop clip while it plays (and while it lets go)
 	if _stop == Stop.PLAY:
 		var fade := clampf((_stop_clip.length - _stop_t) / STOP_OUT, 0.0, 1.0)
@@ -751,22 +487,20 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	else:
 		_stop_w = U.damp(_stop_w, 0.0, STOP_CANCEL_RATE, dt)
 	if _stop_w > 0.001 and _stop_clip != null:
-		for i in _n:
-			_pos_c[i] = _rest_pos[i]
-			_rot_c[i] = _rest_rot[i]
-		_stop_clip.sample_at(_stop_t, _pos_c, _rot_c)
-		for i in _n:
-			_pos[i] = _pos[i].lerp(_pos_c[i], _stop_w)
-			_rot[i] = _rot[i].slerp(_rot_c[i], _stop_w)
+		rig.to_rest(rig.pos_c, rig.rot_c)
+		_stop_clip.sample_at(_stop_t, rig.pos_c, rig.rot_c)
+		for i in rig.n:
+			rig.pos[i] = rig.pos[i].lerp(rig.pos_c[i], _stop_w)
+			rig.rot[i] = rig.rot[i].slerp(rig.rot_c[i], _stop_w)
 	# ... and toward the heavy swing, on the whole body (in the aim's frame: the legs turn to it as it comes in).
 	# From a sprint, its wind-up first plays on the upper body alone (as swings 2 and 3 do) while the legs run
 	# on; the whole body goes over to it just before its plant, as the sprint's same foot lands.
 	if _heavy == null:
 		return
 	if not _heavy_on:
-		for i in _n:  # (kept: the pose it blends in from)
-			_from_pos[i] = _pos[i]
-			_from_rot[i] = _rot[i]
+		for i in rig.n:  # (kept: the pose it blends in from)
+			_from_pos[i] = rig.pos[i]
+			_from_rot[i] = rig.rot[i]
 	var held := false  # blending in from the held pose
 	var mix := 0.0     # ... by this much (else from locomotion's, by _heavy_w)
 	if _heavy_on:
@@ -787,76 +521,63 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 	_body.rotation.y = _body_yaw()
 	if _heavy_w <= 0.001 and _heavy_u <= 0.001:
 		return
-	for i in _n:
-		_pos_c[i] = _rest_pos[i]
-		_rot_c[i] = _rest_rot[i]
-	_heavy.sample_at(_heavy_t, _pos_c, _rot_c)
+	rig.to_rest(rig.pos_c, rig.rot_c)
+	_heavy.sample_at(_heavy_t, rig.pos_c, rig.rot_c)
 	if _heavy_run and _heavy_t < heavy_back_lift * heavy_key_rate:
 		# from the run, the back (right) leg does not stand behind him as in the clip's wind-up (it was off the
 		# ground, running): it is already where the clip lifts it to come through
-		for i in _n:
-			_pos_b[i] = _rest_pos[i]
-			_rot_b[i] = _rest_rot[i]
-		_heavy.sample_at(heavy_back_lift * heavy_key_rate, _pos_b, _rot_b)
-		for i in _n:
+		rig.to_rest(rig.pos_b, rig.rot_b)
+		_heavy.sample_at(heavy_back_lift * heavy_key_rate, rig.pos_b, rig.rot_b)
+		for i in rig.n:
 			if _back_leg[i]:
-				_pos_c[i] = _pos_b[i]
-				_rot_c[i] = _rot_b[i]
-	var hips_fwd := (_rot_c[_hips] * _rest_rot[_hips].inverse()) * _fwd
-	hips_fwd -= _up * hips_fwd.dot(_up)
-	_heavy_hips_yaw = _fwd.signed_angle_to(hips_fwd, _up) if hips_fwd.length_squared() > 1e-6 else 0.0
+				rig.pos_c[i] = rig.pos_b[i]
+				rig.rot_c[i] = rig.rot_b[i]
+	var hips_fwd := (rig.rot_c[rig.hips] * rig.rest_rot[rig.hips].inverse()) * rig.fwd
+	hips_fwd -= rig.up * hips_fwd.dot(rig.up)
+	_heavy_hips_yaw = rig.fwd.signed_angle_to(hips_fwd, rig.up) if hips_fwd.length_squared() > 1e-6 else 0.0
 	if _heavy_u > 0.001:
 		# the upper body only: the lowest spine bone takes the clip's hips turn and undoes the run's own (its lean,
 		# bob and sway), so the upper body stands as it does in the swing from a standstill and does not jump
 		# at the hand-over. The left arm goes over too: left running, it pumps on the wound-up body and then
 		# jumps to the clip's at the plant
-		var spine_q := _rot[_hips].inverse() * _rot_c[_hips] * _rot_c[_spine[0]]
+		var spine_q := rig.rot[rig.hips].inverse() * rig.rot_c[rig.hips] * rig.rot_c[rig.spine[0]]
 		for b in _slash_bones:
-			_rot[b] = _rot[b].slerp(spine_q if b == _spine[0] else _rot_c[b], _heavy_u).normalized()
-		for b in _left:
-			_rot[b] = _rot[b].slerp(_rot_c[b], _heavy_u).normalized()
+			rig.rot[b] = rig.rot[b].slerp(spine_q if b == rig.spine[0] else rig.rot_c[b], _heavy_u).normalized()
+		for b in rig.left:
+			rig.rot[b] = rig.rot[b].slerp(rig.rot_c[b], _heavy_u).normalized()
 	if _heavy_w <= 0.001:
 		return
 	if held:
 		# it blends in from the pose he had at the click, held still (a running stride does not go on under it)
-		for i in _n:
-			_pos[i] = _from_pos[i]
-			_rot[i] = _from_rot[i]
+		for i in rig.n:
+			rig.pos[i] = _from_pos[i]
+			rig.rot[i] = _from_rot[i]
 	var mw := mix if held else _heavy_w
-	for i in _n:
-		_pos[i] = _pos[i].lerp(_pos_c[i], mw)
-		_rot[i] = _rot[i].slerp(_rot_c[i], mw)
-	for i in _n:  # (the pose shown, the heavy swing in it: what the next one blends in from)
-		_heavy_out_pos[i] = _pos[i]
-		_heavy_out_rot[i] = _rot[i]
+	for i in rig.n:
+		rig.pos[i] = rig.pos[i].lerp(rig.pos_c[i], mw)
+		rig.rot[i] = rig.rot[i].slerp(rig.rot_c[i], mw)
+	for i in rig.n:  # (the pose shown, the heavy swing in it: what the next one blends in from)
+		_heavy_out_pos[i] = rig.pos[i]
+		_heavy_out_rot[i] = rig.rot[i]
 	if _heavy_w < 0.999:
 		# half way between its low lunge and straighter legs, the blend can sink the feet into the
 		# floor: lift the hips so the lowest toe stays at its standing height. From the run, the hips drop
 		# into the lunge as the front foot reaches out for its plant: that foot must not land before it, so
 		# it stays at least as high as the clip holds it there, and higher while it is still short of the
 		# clip's place for it (by HEAVY_REACH_LIFT of the way it still has to go)
-		_compute_globals()
-		var floor_h := _rest_global[_legs[0][3]].origin.dot(_up)
+		rig.compute_globals()
+		var floor_h := rig.rest_global[rig.legs[0][3]].origin.dot(rig.up)
 		var sink := 0.0
 		for side in 2:
 			var need := floor_h
 			if side == 0 and run_on:
-				var clip_toe := _toe_origin(_legs[0], _pos_c, _rot_c)
-				var gap := _global[_legs[0][3]].origin - clip_toe
-				gap -= _up * gap.dot(_up)
-				need = maxf(need, clip_toe.dot(_up) + HEAVY_REACH_LIFT * gap.length())
-			sink = maxf(sink, need - _global[_legs[side][3]].origin.dot(_up))
+				var clip_toe := rig.toe_origin(rig.legs[0], rig.pos_c, rig.rot_c)
+				var gap := rig.global[rig.legs[0][3]].origin - clip_toe
+				gap -= rig.up * gap.dot(rig.up)
+				need = maxf(need, clip_toe.dot(rig.up) + HEAVY_REACH_LIFT * gap.length())
+			sink = maxf(sink, need - rig.global[rig.legs[side][3]].origin.dot(rig.up))
 		if sink > 0.0:
-			_pos[_hips] += _up * sink  # (the hips are the root bone: skeleton space)
-
-
-## Where a leg's toe bone is (skeleton space) in a pose (`leg`: thigh, shin, foot, toe; the thigh a
-## child of the hips, the root bone).
-func _toe_origin(leg: PackedInt32Array, pos: Array[Vector3], rot: Array[Quaternion]) -> Vector3:
-	var t := Transform3D(Basis(rot[_hips]), pos[_hips])
-	for b in leg:
-		t = t * Transform3D(Basis(rot[b]), pos[b])
-	return t.origin
+			rig.pos[rig.hips] += rig.up * sink  # (the hips are the root bone: skeleton space)
 
 
 ## The legs' turn toward the way he moves (the body node's yaw); none under the heavy swing.
@@ -933,8 +654,7 @@ static func _passed(from: float, to: float, at: float) -> bool:
 
 ## One footstep, a little louder running than walking.
 func _footstep() -> void:
-	_step_player.volume_db = lerpf(STEP_DB.x, STEP_DB.y, _run_amount)
-	_step_player.play()
+	_sounds.step(_run_amount)
 	stepped.emit()
 
 
@@ -956,15 +676,13 @@ func stop_blend() -> float:
 ## The standing pose into the b buffers: the idle clip, or the rest pose with a slow
 ## breath in the chest.
 func _stand_pose() -> void:
-	for i in _n:
-		_pos_b[i] = _rest_pos[i]
-		_rot_b[i] = _rest_rot[i]
+	rig.to_rest(rig.pos_b, rig.rot_b)
 	if _idle != null:
-		_idle.sample(_idle_phase, _pos_b, _rot_b)
+		_idle.sample(_idle_phase, rig.pos_b, rig.rot_b)
 		return
 	var breath := sin(_breath) * 0.012
-	var chest := _spine[1]
-	_rot_b[chest] = _rot_b[chest] * Quaternion(Vector3.RIGHT, breath)
+	var chest := rig.spine[1]
+	rig.rot_b[chest] = rig.rot_b[chest] * Quaternion(Vector3.RIGHT, breath)
 
 
 ## Turns the feet forward while running (see toe_in_hip / toe_in_foot): each thigh twists
@@ -976,34 +694,26 @@ func _toe_in() -> void:
 	if k <= 0.001 or (toe_in_hip == Vector2.ZERO and toe_in_foot == Vector2.ZERO):
 		return
 	for side in 2:
-		var leg := _legs[side]
+		var leg := rig.legs[side]
 		var hip_deg := toe_in_hip.x if side == 0 else toe_in_hip.y
 		var foot_deg := toe_in_foot.x if side == 0 else toe_in_foot.y
 		var tuck_deg := swing_tuck.x if side == 0 else swing_tuck.y
 		if hip_deg != 0.0 or tuck_deg != 0.0:
 			# only while the leg is fairly straight: twisting a bent leg's thigh swings the
 			# foot out sideways (the swing's flail), so it fades out as the knee bends
-			var thigh := _global[leg[1]].origin - _global[leg[0]].origin
-			var shin := _global[leg[2]].origin - _global[leg[1]].origin
+			var thigh := rig.global[leg[1]].origin - rig.global[leg[0]].origin
+			var shin := rig.global[leg[2]].origin - rig.global[leg[1]].origin
 			var bend := rad_to_deg(thigh.angle_to(shin))
 			var straight := 1.0 - smoothstep(KNEE_FADE.x, KNEE_FADE.y, bend)
 			var tuck := smoothstep(TUCK_BEND.x, TUCK_BEND.y, bend)
 			var twist := deg_to_rad(hip_deg) * straight - deg_to_rad(tuck_deg) * tuck
-			_rot[leg[0]] = _rot[leg[0]] * Quaternion(_thigh_axis[side], _hip_in[side] * twist * k)
-			_compute_globals()
+			rig.rot[leg[0]] = rig.rot[leg[0]] * Quaternion(_thigh_axis[side], _hip_in[side] * twist * k)
+			rig.compute_globals()
 		if foot_deg != 0.0:
 			var foot := leg[2]
-			var turned := Basis(_up, _foot_in[side] * deg_to_rad(foot_deg) * k) * _global[foot].basis
-			_rot[foot] = (_global[_parent[foot]].basis.inverse() * turned).get_rotation_quaternion()
-			_compute_globals()
-
-
-## Local poses -> skeleton-space transforms (parents come before children).
-func _compute_globals() -> void:
-	for i in _n:
-		var local := Transform3D(Basis(_rot[i]), _pos[i])
-		var p := _parent[i]
-		_global[i] = local if p < 0 else _global[p] * local
+			var turned := Basis(rig.up, _foot_in[side] * deg_to_rad(foot_deg) * k) * rig.global[foot].basis
+			rig.rot[foot] = (rig.global[rig.parent[foot]].basis.inverse() * turned).get_rotation_quaternion()
+			rig.compute_globals()
 
 
 ## The chest faces the aim again after the legs turned (spread down the spine), plus
@@ -1014,63 +724,14 @@ func _turn_spine(cp: PackedFloat32Array) -> void:
 	var back := clampf(_body_yaw(), -CHEST_TURN_MAX, CHEST_TURN_MAX) + _heavy_hips_yaw * _heavy_w * _slash_w
 	var turn := (Basis(Vector3.UP, -back) * tw).get_rotation_quaternion()
 	var prev := Quaternion.IDENTITY
-	for k in _spine.size():
-		var b := _spine[k]
+	for k in rig.spine.size():
+		var b := rig.spine[k]
 		var d := Quaternion.IDENTITY.slerp(turn, SPINE_SHARE[k])
 		# new global = d * global; new local = (prev * parent)^-1 * d * global
-		var parent_q := _global[_parent[b]].basis.get_rotation_quaternion()
-		var own_q := _global[b].basis.get_rotation_quaternion()
-		_rot[b] = ((prev * parent_q).inverse() * d * own_q).normalized()
+		var parent_q := rig.global[rig.parent[b]].basis.get_rotation_quaternion()
+		var own_q := rig.global[b].basis.get_rotation_quaternion()
+		rig.rot[b] = ((prev * parent_q).inverse() * d * own_q).normalized()
 		prev = d
-
-
-## The upper body's turn from its rest pose to now (clip, legs and twist included).
-## How much of the carry pose shows: all while he moves, none standing (the arm hangs at his side as the sword goes).
-func _carry_moving() -> float:
-	return smoothstep(CARRY_MOVING.x, CARRY_MOVING.y, _move)
-
-
-## Carried (the sword out, no swing has the arm; a cast leaves it be: it throws with the left): the sword arm swings
-## less (CARRY_ARM_KEEP of locomotion's), nearer the idle's hanging arm. True if it moved.
-func _carry_arm() -> bool:
-	var w := _armed * _carry_w * _carry_moving() * (1.0 - CARRY_ARM_KEEP)
-	if _sword == null or _idle == null or w <= 0.001:
-		return false
-	if _idle_arm.is_empty():
-		for i in _n:
-			_pos_b[i] = _rest_pos[i]
-			_rot_b[i] = _rest_rot[i]
-		_idle.sample_at(0.0, _pos_b, _rot_b)
-		for k in 3:
-			_idle_arm.append(_rot_b[_right[k]])
-	for k in 3:
-		var b := _right[k]
-		_rot[b] = _rot[b].slerp(_idle_arm[k], w).normalized()
-	return true
-
-
-## When the dash attack ends (say, into the combo's swing 1), its arm pose (laid over the
-## clip) fades out over DASH_ARM_OUT s instead of dropping in one frame: the arm eases into
-## what comes next. The arms' last dash pose, and how much of it still shows.
-const DASH_ARM_OUT := 0.14
-var _dash_arm_rot: Array[Quaternion] = []  # (in _dash_arm_bones' order)
-var _dash_arm_w := 0.0
-
-
-func _dash_arm_bones() -> Array[int]:
-	return [_right[1], _right[2], _hand_bone, _left[1], _left[2], _left[3]]
-
-
-## After the dash attack: its last arm pose, fading out (DASH_ARM_OUT). True if it moved.
-func _dash_arm_fade(dt: float) -> bool:
-	if _dash_arm_w <= 0.0:
-		return false
-	_dash_arm_w = maxf(0.0, _dash_arm_w - dt / DASH_ARM_OUT)
-	var w := smoothstep(0.0, 1.0, _dash_arm_w)
-	var bones := _dash_arm_bones()
-	for k in mini(bones.size(), _dash_arm_rot.size()):
-		_rot[bones[k]] = _rot[bones[k]].slerp(_dash_arm_rot[k], w).normalized()
-	return true
 
 
 ## Where the dash attack stabs, in world space, while dash_aim_on (wizard.gd sets it when the
@@ -1079,166 +740,18 @@ var dash_aim := Vector3.ZERO
 var dash_aim_on := false
 
 
-## The dash attack's arm (see WINDUP_UPPER, THRUST_UPPER): coiled back, then thrust straight out at the target, the
-## blade level along the lunge, or, locked on (dash_aim_on), the arm and blade aimed into dash_aim. True if it moved.
-func _dash_windup(dt: float) -> bool:
-	if not (_heavy_on and _dash_i >= 0 and _slash_i == _dash_i):
-		return _dash_arm_fade(dt)
-	var tau := _heavy_in
-	var clip_t := _heavy_t / heavy_key_rate
-	var release := 1.0 - smoothstep(THRUST_OUT.x, THRUST_OUT.y, clip_t)
-	var coil := smoothstep(0.0, WINDUP_IN, tau) * (1.0 - smoothstep(WINDUP_OUT.x, WINDUP_OUT.y, tau))
-	var thrust := smoothstep(THRUST_IN.x, THRUST_IN.y, tau) * release
-	var w := maxf(coil, thrust)
-	if w <= 0.001:
-		return false
-	var share := thrust / maxf(coil + thrust, 1e-6)  # (how much of the pose is the thrust's, against the coil's)
-	var fwd := _fwd  # (the stab's way: the body faces it; the fighting stance turns his chest aside)
-	var arm := _right[1]
-	var fore := _right[2]
-	var aim_l := Vector3.ZERO
-	if dash_aim_on:  # locked on: the stab's way is from the shoulder into the target (tipped up or down to it)
-		aim_l = _skeleton.global_transform.affine_inverse() * dash_aim
-		var to := aim_l - _global[arm].origin
-		if to.length() > 0.05:
-			fwd = to.normalized()
-	var out := fwd.cross(_up).normalized()
-	var up_t := (out * WINDUP_UPPER.x - _up * WINDUP_UPPER.y - fwd * WINDUP_UPPER.z).normalized().slerp(
-		(out * THRUST_UPPER.x - _up * THRUST_UPPER.y - fwd * THRUST_UPPER.z).normalized(), share)
-	var fore_t := (out * WINDUP_FORE.x - _up * WINDUP_FORE.y - fwd * WINDUP_FORE.z).normalized().slerp(
-		(out * THRUST_FORE.x - _up * THRUST_FORE.y - fwd * THRUST_FORE.z).normalized(), share)
-	var targets: Array[Vector3] = [up_t, fore_t]
-	var bones: Array[int] = [arm, fore]
-	var ends: Array[int] = [fore, _hand_bone]
-	for k in 2:
-		var b := bones[k]
-		var cur := (_global[ends[k]].origin - _global[b].origin).normalized()
-		var q := Quaternion.IDENTITY.slerp(Quaternion(cur, targets[k]), w)
-		var parent_g := _global[_skeleton.get_bone_parent(b)].basis.orthonormalized()
-		_rot[b] = (parent_g.inverse() * (Basis(q) * _global[b].basis.orthonormalized())).get_rotation_quaternion().normalized()
-		_compute_globals()
-	# the blade level at the target
-	var hand_g := _global[_hand_bone].basis.orthonormalized()
-	var blade := (hand_g * _sword.transform.basis.orthonormalized() * Vector3.DOWN).normalized()
-	var blade_to := fwd
-	if dash_aim_on:  # the blade from the hand into the target
-		var to_h := aim_l - _global[_hand_bone].origin
-		if to_h.length() > 0.05:
-			blade_to = to_h.normalized()
-	var qb := Quaternion(blade, blade_to)
-	if qb.get_angle() > WINDUP_WRIST_MAX:
-		qb = Quaternion(qb.get_axis().normalized(), WINDUP_WRIST_MAX)
-	var wb := smoothstep(0.0, 0.05, tau) * release  # (at the target at once)
-	qb = Quaternion.IDENTITY.slerp(qb, maxf(w, wb))
-	var hand_parent := _global[_skeleton.get_bone_parent(_hand_bone)].basis.orthonormalized()
-	_rot[_hand_bone] = (hand_parent.inverse() * (Basis(qb) * hand_g)).get_rotation_quaternion().normalized()
-	_compute_globals()
-	# the left arm straight out behind him (not over a fire cast, which has that arm)
-	var wl := thrust * (1.0 - _arm_w)
-	if wl > 0.001:
-		var back := (-out * THRUST_LEFT.x - _up * THRUST_LEFT.y - fwd * THRUST_LEFT.z).normalized()
-		_rot[_left[2]] = _rot[_left[2]].slerp(_rest_rot[_left[2]], wl).normalized()  # (the elbow straight ...
-		_rot[_left[3]] = _rot[_left[3]].slerp(_rest_rot[_left[3]], wl).normalized()  # ... and the wrist: the hand in line)
-		_compute_globals()
-		var la := _left[1]
-		var cur := (_global[_left[2]].origin - _global[la].origin).normalized()
-		var q := Quaternion.IDENTITY.slerp(Quaternion(cur, back), wl)
-		var parent_g := _global[_skeleton.get_bone_parent(la)].basis.orthonormalized()
-		_rot[la] = (parent_g.inverse() * (Basis(q) * _global[la].basis.orthonormalized())).get_rotation_quaternion().normalized()
-	_dash_arm_rot.clear()
-	for b in _dash_arm_bones():
-		_dash_arm_rot.append(_rot[b])
-	_dash_arm_w = 1.0
-	return true
-
-
-## Carried: the sword arm straight (the elbow as at rest) and reaching back from hanging (CARRY_REACH_BACK, _OUT).
-func _carry_reach() -> void:
-	var w := _armed * _carry_w * _carry_moving()
-	if w <= 0.001:
-		return
-	var arm := _right[1]
-	var fore := _right[2]
-	_rot[fore] = _rot[fore].slerp(_rest_rot[fore], w).normalized()
-	var fwd := _chest_frame() * _fwd
-	fwd = (fwd - _up * fwd.dot(_up)).normalized()
-	var out := fwd.cross(_up).normalized()
-	var want := (-_up * cos(CARRY_REACH_BACK) - fwd * sin(CARRY_REACH_BACK)).normalized()
-	want = (want * cos(CARRY_REACH_OUT) + out * sin(CARRY_REACH_OUT)).normalized()
-	var cur := (_global[fore].origin - _global[arm].origin).normalized()
-	var q := Quaternion.IDENTITY.slerp(Quaternion(cur, want), w)
-	var parent_g := _global[_skeleton.get_bone_parent(arm)].basis.orthonormalized()
-	_rot[arm] = (parent_g.inverse() * (Basis(q) * _global[arm].basis.orthonormalized())).get_rotation_quaternion().normalized()
-
-
-## Carried: the blade hangs low and loose (see CARRY_STAND): the wrist bends toward it, then the sword pivots in
-## the fist the rest of the way and turns its edge down and back. True if the hand bent.
-func _carry_wrist() -> bool:
-	var w := _armed * _carry_w * _carry_moving()
-	if _sword == null or w <= 0.001:
-		return false
-	var hand_t := _global[_hand_bone]
-	var hand_g := hand_t.basis.orthonormalized()
-	var sword_b := _sword.transform.basis.orthonormalized()
-	var blade := (hand_g * sword_b * Vector3.DOWN).normalized()
-	# where it should point: out (his right), down, back, in his chest's frame; running, further back
-	var fwd := _chest_frame() * _fwd
-	fwd = (fwd - _up * fwd.dot(_up)).normalized()
-	var out := fwd.cross(_up).normalized()
-	var mix := CARRY_STAND.lerp(CARRY_RUN, clampf(_run_amount, 0.0, 1.0))
-	var want := (out * mix.x - _up * mix.y - fwd * mix.z).normalized()
-	# ... with its tip clear of the floor
-	var grip := hand_t * _sword.transform.origin
-	var floor_y := _rest_global[_legs[0][3]].origin.dot(_up) + CARRY_TIP_CLEAR
-	var reach := -BLADE_TIP
-	var lowest := (floor_y - grip.dot(_up)) / reach  # the most the blade may point down (as its up component)
-	if want.dot(_up) < lowest and lowest > -1.0:
-		var flat := want - _up * want.dot(_up)
-		var h := sqrt(maxf(0.0, 1.0 - lowest * lowest))
-		want = (flat.normalized() * h + _up * lowest).normalized() if flat.length_squared() > 1e-8 else want
-	# the wrist, as far as it bends
-	var q := Quaternion(blade, want)
-	if q.get_angle() > CARRY_WRIST_MAX:
-		q = Quaternion(q.get_axis().normalized(), CARRY_WRIST_MAX)
-	q = Quaternion.IDENTITY.slerp(q, w)
-	var hand_new := Basis(q) * hand_g
-	var parent_g := _global[_skeleton.get_bone_parent(_hand_bone)].basis.orthonormalized()
-	_rot[_hand_bone] = (parent_g.inverse() * hand_new).get_rotation_quaternion().normalized()
-	# the loose fist: the sword pivots the rest of the way, then turns its edge down and back
-	var blade2 := (hand_new * sword_b * Vector3.DOWN).normalized()
-	var p := Quaternion(blade2, want)
-	if p.get_angle() > CARRY_PIVOT_MAX:
-		p = Quaternion(p.get_axis().normalized(), CARRY_PIVOT_MAX)
-	var along := (Basis(p) * blade2).normalized()
-	var edge := (Basis(p) * hand_new * sword_b * Vector3.RIGHT).normalized()
-	var edge_want := -_up - fwd
-	edge_want -= along * edge_want.dot(along)
-	if edge_want.length_squared() > 1e-6:
-		var roll := clampf(edge.signed_angle_to(edge_want.normalized(), along), -CARRY_ROLL_MAX, CARRY_ROLL_MAX)
-		p = Quaternion(along, roll) * p
-	p = Quaternion.IDENTITY.slerp(p, w)
-	var in_hand := hand_new.inverse() * Basis(p) * hand_new  # (the pivot, in the hand's own frame)
-	_sword.transform = Transform3D(in_hand * _sword.transform.basis, _sword.transform.origin)
-	_sword_glow.transform = _sword.transform.scaled_local(Vector3.ONE * 1.04)  # (its halo, carried too)
-	return true
-
-
-func _chest_frame() -> Basis:
-	return _global[_spine2].basis.orthonormalized() * _rest_global[_spine2].basis.orthonormalized().inverse()
-
-
 ## The fire arm in wizard.gd's pose: the shoulder turned by (pitch, yaw), the elbow
 ## bent, the wrist bent back as the elbow cocks, all from the arm hanging straight
 ## down; laid over the clip by the charge / throw blend.
 func _pose_left_arm(cp: PackedFloat32Array) -> void:
 	if _arm_w <= 0.001:
 		return
-	var chest := _chest_frame()
+	var chest := rig.chest_frame()
 	var sh := chest * Basis.from_euler(Vector3(cp[Wizard.P.PITCH], cp[Wizard.P.YAW], 0.0), EULER_ORDER_YXZ)
 	var elbow := sh * Basis(Vector3.RIGHT, cp[Wizard.P.ELBOW])
 	var cock := clampf(cp[Wizard.P.ELBOW] / Wizard.COCK_L[Wizard.P.ELBOW], 0.0, 1.0)
 	var wrist := elbow * Basis(Vector3.RIGHT, WRIST_COCK * cock)
-	_override_chain(_left, [sh * _hang[_left[1]], elbow * _hang[_left[2]], wrist * _hang[_left[3]]], _arm_w)
+	rig.override_chain(rig.left, [sh * rig.hang[rig.left[1]], elbow * rig.hang[rig.left[2]], wrist * rig.hang[rig.left[3]]], _arm_w)
 
 
 ## The right arm reaches toward the target while charging / throwing (the pose's BAL); not while it holds the sword
@@ -1246,25 +759,13 @@ func _pose_left_arm(cp: PackedFloat32Array) -> void:
 func _pose_right_arm(cp: PackedFloat32Array) -> void:
 	if not _balance_on:
 		return
-	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_arm_w())) * (1.0 - _armed)
+	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_arm_w())) * (1.0 - (_sword.armed if _sword != null else 0.0))
 	if bal <= 0.001:
 		return
-	var chest := _chest_frame()
+	var chest := rig.chest_frame()
 	var sh := chest * Basis.from_euler(Vector3(BAL_PITCH, BAL_YAW, 0.0), EULER_ORDER_YXZ)
 	var elbow := sh * Basis(Vector3.RIGHT, BAL_ELBOW)
-	_override_chain(_right, [sh * _hang[_right[1]], elbow * _hang[_right[2]], elbow * _hang[_right[3]]], clampf(bal, 0.0, 1.0))
-
-
-## Blends an arm (upper arm, forearm, hand) toward target skeleton-space bases.
-## chain[0] is the shoulder (collarbone), which keeps the clip's pose.
-func _override_chain(chain: Array[int], targets: Array[Basis], weight: float) -> void:
-	var parent_basis := _global[chain[0]].basis
-	for k in 3:
-		var b := chain[k + 1]
-		var target := targets[k].orthonormalized()
-		var local_target := (parent_basis.orthonormalized().inverse() * target).get_rotation_quaternion()
-		_rot[b] = _rot[b].slerp(local_target, weight).normalized()
-		parent_basis = target
+	rig.override_chain(rig.right, [sh * rig.hang[rig.right[1]], elbow * rig.hang[rig.right[2]], elbow * rig.hang[rig.right[3]]], clampf(bal, 0.0, 1.0))
 
 
 # =====================================================================
@@ -1280,36 +781,7 @@ func add_sword(grip: Transform3D, carry: Transform3D, fist_deg: PackedFloat32Arr
 	if _slashes.is_empty():
 		push_error("%s: no %s clips for a sword" % [_body.scene_file_path, SLASH_CLIP % 1])
 		return
-	_hand_bone = _right[3]
-	_grip = grip
-	_carry = carry
-	var attach := BoneAttachment3D.new()
-	attach.name = "Sword"
-	_skeleton.add_child(attach)
-	attach.bone_name = _skeleton.get_bone_name(_hand_bone)  # (set once it knows its skeleton)
-	_sword = WandererModel.build_sword(attach)
-	_sword.name = "Blade"
-	_sword.transform = carry
-	_sword.visible = false
-	_sword_glow_mat = Mats.additive(SWORD_GLOW, 0.0)
-	_sword_glow = WandererModel.build_sword(attach)
-	_sword_glow.name = SWORD_GLOW_NODE
-	for n in _sword_glow.find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D
-		mi.material_override = _sword_glow_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_sword_glow.visible = false
-	# the fist: each finger bone turns from its rest about the axis the clip's fist turns it
-	for i in _n:
-		_pos_c[i] = _rest_pos[i]
-		_rot_c[i] = _rest_rot[i]
-	_slashes[0].sample_at(0.0, _pos_c, _rot_c)
-	for k in FIST_BONES.size():
-		var b := _bone(FIST_BONES[k])
-		var q := (_rest_rot[b].inverse() * _rot_c[b]).normalized()
-		var axis := q.get_axis() if q.w >= 0.0 else -q.get_axis()
-		_fist.append(b)
-		_fist_curl.append(Quaternion(axis.normalized(), deg_to_rad(fist_deg[k])))
+	_sword = WandererSword.new(rig, grip, carry, fist_deg, _slashes[0], _idle)
 
 
 func has_sword() -> bool:
@@ -1322,7 +794,7 @@ func add_heavy(grip: Transform3D) -> void:
 	if _heavy == null or _sword == null:
 		push_error("%s: no %s clip or no sword for a heavy swing" % [_body.scene_file_path, HEAVY_CLIP])
 		return
-	_heavy_grip = grip
+	_sword.heavy_grip = grip
 	_heavy_first = true
 	var first := HeavySwing.new()
 	first.clip = _heavy
@@ -1416,9 +888,7 @@ func request_special() -> bool:
 		return false
 	if _slash_on and _slash_i == _special_i and _heavy_t / heavy_key_rate < heavy_free:
 		return false
-	if _sword_state == 0 or _sword_state == 3:
-		_sword_state = 1  # draw it: it appears with the special
-		_sword_t = 0.0
+	_sword.draw()  # (it appears with the special)
 	if _heavy_on:
 		cancel_heavy()
 	_slash_i = _special_i
@@ -1489,9 +959,7 @@ func _use_heavy(i: int) -> void:
 func request_slash() -> void:
 	if _sword == null:
 		return
-	if _sword_state == 0 or _sword_state == 3:
-		_sword_state = 1  # draw it: it appears with this click's swing
-		_sword_t = 0.0
+	_sword.draw()  # (it appears with this click's swing)
 	if _dash_i >= 0 and (dodging or dash_window) and not (_slash_on and _slash_i == _dash_i):
 		_slash_i = _dash_i  # (dodging, or just after: the dash attack, not the combo)
 		_slash_t = 0.0
@@ -1540,45 +1008,10 @@ func cut_progress() -> float:
 	return inverse_lerp(heavy_strike.x, heavy_strike.y, _heavy_t / heavy_key_rate)
 
 
-## Starts the whoosh as a cut begins, at one steady speed for that swing: its loud part (WHOOSH_SPANS) over the cut's
-## seconds (_cut_seconds_ahead).
-func _tick_whoosh(dt: float) -> void:
-	var p := cut_progress()
-	var new_cut := p >= 0.0 and (_whoosh_from < 0.0 or p < _whoosh_last - 0.2)   # (this one began, or the next swing's)
-	if _whoosh_from >= 0.0 and (p < 0.0 or new_cut):   # (a cut ended: how long it lasted, for next time)
-		_cut_seconds[_whoosh_id] = _whoosh_t
-	if p < 0.0:
-		_whoosh_from = -1.0
-		return
-	_whoosh_t += dt
-	_whoosh_last = p
-	if not new_cut:
-		return
-	_whoosh_from = p
-	_whoosh_t = 0.0
-	_whoosh_id = DASH_ID if dash_swing() else _slash_i
-	var seconds := _cut_seconds_ahead()
-	_whoosh.stream = WHOOSHES[whoosh_pick]
-	if whoosh_steered:
-		var speed := clampf(WHOOSH_REF / seconds, WHOOSH_PITCH.x, WHOOSH_PITCH.y) if seconds > 0.0 else 1.0
-		_whoosh.pitch_scale = speed * randf_range(1.0 - WHOOSH_VARY, 1.0 + WHOOSH_VARY)
-		_whoosh.play(maxf(0.0, WHOOSH_PEAKS[whoosh_pick] - seconds * 0.5 * speed))   # (its peak mid-cut, at this speed)
-		if slice_on:
-			_slice.pitch_scale = _whoosh.pitch_scale
-			_slice.play(maxf(0.0, SLICE_PEAK - seconds * 0.5 * speed))
-	else:   # (its own speed: its peak mid-cut)
-		_whoosh.pitch_scale = randf_range(1.0 - WHOOSH_VARY, 1.0 + WHOOSH_VARY)
-		_whoosh.play(maxf(0.0, WHOOSH_PEAKS[whoosh_pick] - seconds * 0.5))
-		if slice_on:
-			_slice.pitch_scale = _whoosh.pitch_scale
-			_slice.play(maxf(0.0, SLICE_PEAK - seconds * 0.5))
-
-
-## How long the cut now beginning will last, in seconds: as long as it did last time (its timing is fixed); the first
-## time, worked out from its clip (a swing: the rest of its clip at its speed; the heavy swing: its strike at its pace).
-func _cut_seconds_ahead() -> float:
-	if _cut_seconds.has(_whoosh_id):
-		return _cut_seconds[_whoosh_id]
+## How long the cut now going on lasts, in seconds, worked out from its clip (a swing: the rest of its clip at its
+## speed; the heavy swing: its strike at its pace). The whoosh uses it the first time each attack cuts; after that,
+## how long it really lasted (its timing is fixed).
+func _cut_seconds_guess() -> float:
 	if _slash_on and not _slash_heavy():
 		return (_slashes[_slash_i].length - _slash_t) / (slash_key_rate * slash_speed)
 	return (heavy_strike.y - heavy_strike.x) / maxf(_heavy_pace(), 0.01)
@@ -1640,7 +1073,7 @@ func heavy_tick(dt: float, aim_yaw: float, vel: Vector3, has_input: bool) -> boo
 		_heavy_chained = _heavy_goes_on and _heavy_on and _heavy_w > 0.5
 		var over_heavy := _heavy_w > 0.001  # (playing, or still fading out after a cut)
 		if over_heavy:
-			for i in _n:
+			for i in rig.n:
 				_from_pos[i] = _heavy_out_pos[i]
 				_from_rot[i] = _heavy_out_rot[i]
 		# where it starts: going on from the swing before, at the same moment of the combo (its clips hold the same
@@ -1851,67 +1284,17 @@ func cancel_heavy() -> void:
 	_heavy_on = false
 
 
-## The sword comes and goes: appearing (a quick grow and a flash of glow), held while he fights
-## and for SWORD_HOLD seconds after the last swing, then vanishing (it fades as a glowing
-## afterimage) so he runs and stands unarmed again. The fist closes and opens with it.
-func _tick_sword_state(dt: float) -> void:
-	_sword_t += dt
-	_flash += dt
-	var glow := 0.0
-	var grow := 1.0
-	if _flash < SWORD_FLASH and (_sword_state == 1 or _sword_state == 2):
-		var f := _flash / SWORD_FLASH
-		glow = SWORD_FLASH_GLOW * (1.0 - f) * (1.0 - f)
-	match _sword_state:
-		1:
-			if _sword_t <= dt:
-				_flash = 0.0
-				glow = SWORD_FLASH_GLOW
-			var k := minf(_sword_t / SWORD_APPEAR, 1.0)
-			_sword.visible = true
-			grow = lerpf(0.55, 1.0, U.ease_out_cubic(k))
-			if k >= 1.0:
-				_sword_state = 2
-				_sword_t = 0.0
-		2:
-			_still_t = _still_t + dt if _move < SWORD_STILL else 0.0
-			# the dash attack's thrust done (its arm coming back) and no move key held: it goes at once, standing
-			var dash_done := _heavy_on and _dash_i >= 0 and _slash_i == _dash_i and not _had_input 				and _heavy_t / heavy_key_rate >= THRUST_OUT.x
-			if (_slash_on or _heavy_on) and not dash_done:
-				_sword_t = 0.0  # the hold counts from the last swing's end
-				_still_t = 0.0
-			elif _sword_t >= SWORD_HOLD or _still_t >= SWORD_STILL_T or dash_done:  # (standing still, it goes: he carries it only moving)
-				_sword_state = 3
-				_sword_t = 0.0
-		3:
-			var k := minf(_sword_t / SWORD_VANISH, 1.0)
-			_sword.visible = false
-			grow = lerpf(1.0, 1.2, U.ease_out_cubic(k))
-			glow = SWORD_FADE_GLOW * (1.0 - k) * (1.0 - k)
-			if k >= 1.0:
-				_sword_state = 0
-	# the fist and the carry pose hold while the sword is out and while it vanishes (its glowing afterimage still in
-	# the hand); once it is gone the arm comes back (ARM_FREE)
-	var holding := _sword_state == 1 or _sword_state == 2 or _sword_state == 3
-	_armed = move_toward(_armed, 1.0 if holding else 0.0, dt / (0.12 if holding else ARM_FREE))
-	_sword.scale = Vector3.ONE * grow
-	_sword_glow.transform = _sword.transform.scaled_local(Vector3.ONE * (grow * 1.04))  # a hair bigger: a halo
-	_sword_glow.visible = glow > 0.001
-	_sword_glow_mat.set_shader_parameter("opacity", glow)
-
-
 ## True while the sword is in his hand (for the trail and the afterimages).
 func sword_out() -> bool:
-	return _sword != null and _sword.visible
+	return _sword != null and _sword.out()
 
 
 ## The sword's blade, where the trail runs, in world space: [base, tip] (from this frame's pose).
 func blade_points() -> PackedVector3Array:
-	var t := _skeleton.global_transform * _global[_hand_bone] * _sword.transform
-	return PackedVector3Array([t * Vector3(0.0, BLADE_BASE, 0.0), t * Vector3(0.0, BLADE_TIP, 0.0)])
+	return _sword.blade_points()
 
 
-## Plays the combo and lays the playing swing's upper body over locomotion (in _rot). The
+## Plays the combo and lays the playing swing's upper body over locomotion (in rig.rot). The
 ## clip's hips turn (from their rest) goes into the lowest spine bone, so the chest turns and
 ## leans as in the clip while the legs and hips stay locomotion's.
 func _tick_slash(dt: float) -> void:
@@ -1970,23 +1353,18 @@ func _tick_slash(dt: float) -> void:
 	# one frame)
 	_heavy_arm_s = move_toward(_heavy_arm_s, heavy_arm, dt / GRIP_BLEND)
 	heavy_arm = _heavy_arm_s
-	var arm := maxf(_slash_w, heavy_arm)
-	var grip := _grip
-	if arm > 0.001:
-		grip = _grip.interpolate_with(_heavy_grip, heavy_arm * (1.0 - _slash_w) / arm)
-	_sword.transform = grip  # (in the fist as a hand holds it; carried, the wrist and the loose fist point it: _carry_wrist)
-	_carry_w = 1.0 - arm
-	_tick_sword_state(dt)
+	# the dash attack's thrust done (its arm coming back) and no move key held: the sword goes at once, standing
+	var dash_done := _heavy_on and _dash_i >= 0 and _slash_i == _dash_i and not _had_input \
+		and _heavy_t / heavy_key_rate >= WandererSword.THRUST_OUT.x
+	_sword.tick(dt, _slash_w, heavy_arm, _slash_on or _heavy_on, dash_done, _move)
 	if _slash_w <= 0.001 or _slash_i < 0:
 		return
 	var clip := _slashes[_slash_i]
-	for i in _n:
-		_pos_c[i] = _rest_pos[i]
-		_rot_c[i] = _rest_rot[i]
-	clip.sample_at(_slash_t, _pos_c, _rot_c)
-	_rot_c[_spine[0]] = _rest_rot[_hips].inverse() * _rot_c[_hips] * _rot_c[_spine[0]]
+	rig.to_rest(rig.pos_c, rig.rot_c)
+	clip.sample_at(_slash_t, rig.pos_c, rig.rot_c)
+	rig.rot_c[rig.spine[0]] = rig.rest_rot[rig.hips].inverse() * rig.rot_c[rig.hips] * rig.rot_c[rig.spine[0]]
 	for b in _slash_bones:
-		_rot[b] = _rot[b].slerp(_rot_c[b], _slash_w).normalized()
+		rig.rot[b] = rig.rot[b].slerp(rig.rot_c[b], _slash_w).normalized()
 
 
 # =====================================================================
@@ -1998,18 +1376,18 @@ func _tick_slash(dt: float) -> void:
 ## bone, in metres: x toward his left, y up, z forward) and `radii` place an ellipsoid just
 ## behind the hood's opening. Measured on a 1.85 m model; scales with the model's size.
 func add_face_void(offset: Vector3, radii: Vector3) -> void:
-	var head := _bone("Head")
+	var head := rig.bone("Head")
 	var fwd := Vector3.ZERO
-	for leg in _legs:
-		fwd += _rest_global[leg[3]].origin - _rest_global[leg[2]].origin
-	fwd = (fwd - _up * fwd.dot(_up)).normalized()
-	var size := (_rest_global[head].origin - _rest_global[_hips].origin).length() / HIPS_TO_HEAD
-	var center := _rest_global[head].origin + (_to_left * offset.x + _up * offset.y + fwd * offset.z) * size
-	var shape := Basis(_to_left * radii.x, _up * radii.y, fwd * radii.z) * size
+	for leg in rig.legs:
+		fwd += rig.rest_global[leg[3]].origin - rig.rest_global[leg[2]].origin
+	fwd = (fwd - rig.up * fwd.dot(rig.up)).normalized()
+	var size := (rig.rest_global[head].origin - rig.rest_global[rig.hips].origin).length() / HIPS_TO_HEAD
+	var center := rig.rest_global[head].origin + (rig.to_left * offset.x + rig.up * offset.y + fwd * offset.z) * size
+	var shape := Basis(rig.to_left * radii.x, rig.up * radii.y, fwd * radii.z) * size
 	var attach := BoneAttachment3D.new()
 	attach.name = FACE_VOID
-	_skeleton.add_child(attach)
-	attach.bone_name = _skeleton.get_bone_name(head)  # (set once it knows its skeleton)
+	rig.skeleton.add_child(attach)
+	attach.bone_name = rig.skeleton.get_bone_name(head)  # (set once it knows its skeleton)
 	var mat := ShaderMaterial.new()
 	mat.shader = Mats.VOID
 	var sphere := SphereMesh.new()
@@ -2022,18 +1400,18 @@ func add_face_void(offset: Vector3, radii: Vector3) -> void:
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# the attachment follows the head bone's pose: place the shape in the bone's own space
-	mi.transform = _rest_global[head].affine_inverse() * Transform3D(shape, center)
+	mi.transform = rig.rest_global[head].affine_inverse() * Transform3D(shape, center)
 	attach.add_child(mi)
 
 
 ## A copy of the skeleton and its skinned mesh in `material`, for an afterimage.
 func make_ghost(material: Material) -> Skeleton3D:
-	var ghost := _skeleton.duplicate() as Skeleton3D
+	var ghost := rig.skeleton.duplicate() as Skeleton3D
 	var void_copy := ghost.get_node_or_null(NodePath(FACE_VOID))
 	if void_copy != null:
 		ghost.remove_child(void_copy)
 		void_copy.free()  # afterimages glow as one silhouette: no void
-	for glow in ghost.find_children(SWORD_GLOW_NODE, "", true, false):
+	for glow in ghost.find_children(WandererSword.GLOW_NODE, "", true, false):
 		glow.get_parent().remove_child(glow)
 		glow.free()
 	for n in ghost.find_children("*", "MeshInstance3D", true, false):
@@ -2047,13 +1425,9 @@ func make_ghost(material: Material) -> Skeleton3D:
 
 ## Freezes a ghost (from make_ghost, under the top-level `root`) in the current pose.
 func pose_ghost(ghost: Skeleton3D, root: Node3D) -> void:
-	for i in _n:
-		ghost.set_bone_pose_position(i, _pos[i])
-		ghost.set_bone_pose_rotation(i, _rot[i])
-	root.global_transform = _skeleton.global_transform
+	for i in rig.n:
+		ghost.set_bone_pose_position(i, rig.pos[i])
+		ghost.set_bone_pose_rotation(i, rig.rot[i])
+	root.global_transform = rig.skeleton.global_transform
 	if _sword != null:
-		var copy := ghost.get_node_or_null(NodePath("Sword/" + String(_sword.name)))
-		if copy is Node3D:
-			var sword_copy := copy as Node3D
-			sword_copy.transform = _sword.transform
-			sword_copy.visible = _sword.visible
+		_sword.pose_ghost(ghost)

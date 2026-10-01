@@ -1,0 +1,142 @@
+class_name WandererRig
+extends RefCounted
+## The wanderer's skeleton as plain data, shared by the parts that pose it (WandererSkinned: locomotion and the
+## swings; WandererSword: the sword arm): the rest pose, this frame's pose buffers, the named bones, and the
+## skeleton's own axes. A Mixamo skeleton (its bone names). The pose is built in `pos` / `rot` (each bone's local
+## pose), with `global` (skeleton space) refreshed by compute_globals; the `_b` and `_c` buffers are scratch space
+## for blending clips.
+
+var skeleton: Skeleton3D
+var n := 0
+
+var rest_pos: Array[Vector3] = []
+var rest_rot: Array[Quaternion] = []
+var rest_global: Array[Transform3D] = []
+var hang: Array[Basis] = []  # each bone's rest basis turned so it points straight down (arms)
+var parent := PackedInt32Array()
+
+# pose buffers
+var pos: Array[Vector3] = []
+var rot: Array[Quaternion] = []
+var pos_b: Array[Vector3] = []
+var rot_b: Array[Quaternion] = []
+var pos_c: Array[Vector3] = []
+var rot_c: Array[Quaternion] = []
+var global: Array[Transform3D] = []
+
+var hips := -1
+var spine: Array[int] = []
+var spine2 := -1
+var left: Array[int] = []   # shoulder, arm, forearm, hand
+var right: Array[int] = []
+var legs: Array[PackedInt32Array] = []  # left, right: thigh, shin, foot, toe
+var up := Vector3.UP        # skeleton space: straight up, and ...
+var to_left := Vector3.RIGHT  # ... toward his left, from the rest pose
+var fwd := Vector3.BACK     # ... and forward
+
+var _source := ""  # the model's file, for error messages
+
+
+func _init(skel: Skeleton3D, source: String) -> void:
+	skeleton = skel
+	_source = source
+	n = skeleton.get_bone_count()
+	for i in n:
+		var rest := skeleton.get_bone_rest(i)
+		rest_pos.append(rest.origin)
+		rest_rot.append(rest.basis.get_rotation_quaternion())
+		rest_global.append(skeleton.get_bone_global_rest(i))
+		var g := rest_global[i].basis.orthonormalized()
+		hang.append(Basis(Quaternion(g.y.normalized(), Vector3.DOWN)) * g)
+		parent.append(skeleton.get_bone_parent(i))
+	pos = rest_pos.duplicate()
+	rot = rest_rot.duplicate()
+	pos_b = rest_pos.duplicate()
+	rot_b = rest_rot.duplicate()
+	pos_c = rest_pos.duplicate()
+	rot_c = rest_rot.duplicate()
+	global = rest_global.duplicate()
+
+	hips = bone("Hips")
+	spine = [bone("Spine"), bone("Spine1"), bone("Spine2")]
+	spine2 = spine[2]
+	left = [bone("LeftShoulder"), bone("LeftArm"), bone("LeftForeArm"), bone("LeftHand")]
+	right = [bone("RightShoulder"), bone("RightArm"), bone("RightForeArm"), bone("RightHand")]
+	for side: String in ["Left", "Right"]:
+		legs.append(PackedInt32Array([bone(side + "UpLeg"), bone(side + "Leg"), bone(side + "Foot"), bone(side + "ToeBase")]))
+	up = (rest_global[bone("Head")].origin - rest_global[hips].origin).normalized()
+	var across := rest_global[legs[0][0]].origin - rest_global[legs[1][0]].origin
+	to_left = (across - up * across.dot(up)).normalized()
+	fwd = to_left.cross(up).normalized()
+
+
+## Mixamo bone names; the glTF importer turns "mixamorig:Hips" into "mixamorig_Hips".
+func bone(short: String) -> int:
+	for prefix: String in ["mixamorig_", "mixamorig:", ""]:
+		var i := skeleton.find_bone(prefix + short)
+		if i >= 0:
+			return i
+	push_error("%s: no bone named %s" % [_source, short])
+	return 0
+
+
+## Every bone back to its rest pose, in the given buffers.
+func to_rest(p: Array[Vector3], r: Array[Quaternion]) -> void:
+	for i in n:
+		p[i] = rest_pos[i]
+		r[i] = rest_rot[i]
+
+
+## Local poses -> skeleton-space transforms (parents come before children).
+func compute_globals() -> void:
+	for i in n:
+		var local := Transform3D(Basis(rot[i]), pos[i])
+		var p := parent[i]
+		global[i] = local if p < 0 else global[p] * local
+
+
+## Writes this frame's pose to the skeleton.
+func apply() -> void:
+	for i in n:
+		skeleton.set_bone_pose_position(i, pos[i])
+		skeleton.set_bone_pose_rotation(i, rot[i])
+
+
+## Where a leg's toe bone is (skeleton space) in a pose (`leg`: thigh, shin, foot, toe; the thigh a
+## child of the hips, the root bone).
+func toe_origin(leg: PackedInt32Array, p: Array[Vector3], r: Array[Quaternion]) -> Vector3:
+	var t := Transform3D(Basis(r[hips]), p[hips])
+	for b in leg:
+		t = t * Transform3D(Basis(r[b]), p[b])
+	return t.origin
+
+
+## The upper body's turn from its rest pose to now (clip, legs and twist included).
+func chest_frame() -> Basis:
+	return global[spine2].basis.orthonormalized() * rest_global[spine2].basis.orthonormalized().inverse()
+
+
+## Turns bone `b` (by `weight` of the way) so the line from it to its child bone `end` points along `dir`
+## (skeleton space). Needs fresh globals.
+func aim_bone(b: int, end: int, dir: Vector3, weight: float) -> void:
+	var cur := (global[end].origin - global[b].origin).normalized()
+	var q := Quaternion.IDENTITY.slerp(Quaternion(cur, dir), weight)
+	turn_bone(b, q)
+
+
+## Turns bone `b` by `q` in skeleton space (about its own origin). Needs fresh globals.
+func turn_bone(b: int, q: Quaternion) -> void:
+	var parent_g := global[skeleton.get_bone_parent(b)].basis.orthonormalized()
+	rot[b] = (parent_g.inverse() * (Basis(q) * global[b].basis.orthonormalized())).get_rotation_quaternion().normalized()
+
+
+## Blends an arm (upper arm, forearm, hand) toward target skeleton-space bases.
+## chain[0] is the shoulder (collarbone), which keeps the clip's pose.
+func override_chain(chain: Array[int], targets: Array[Basis], weight: float) -> void:
+	var parent_basis := global[chain[0]].basis
+	for k in 3:
+		var b := chain[k + 1]
+		var target := targets[k].orthonormalized()
+		var local_target := (parent_basis.orthonormalized().inverse() * target).get_rotation_quaternion()
+		rot[b] = rot[b].slerp(local_target, weight).normalized()
+		parent_basis = target

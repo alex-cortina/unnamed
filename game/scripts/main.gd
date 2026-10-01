@@ -249,9 +249,9 @@ func _update_hint() -> void:
 		return
 	var cam := "old" if CameraRig.old_camera else "Hades"
 	_hint.text = HINT + "\n1 zombie  ·  2 hurt, 3 heal  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam \
-		+ "  ·  F1 abilities  ·  J swing sound (%d of 8)  ·  K its speed (%s)" % [WandererSkinned.whoosh_pick + 1,
-		"set by the swing" if WandererSkinned.whoosh_steered else "its own"] \
-		+ "  ·  O steel layer (%s)" % ("on" if WandererSkinned.slice_on else "off")
+		+ "  ·  F1 abilities  ·  J swing sound (%d of 8)  ·  K its speed (%s)" % [WandererSounds.whoosh_pick + 1,
+		"set by the swing" if WandererSounds.whoosh_steered else "its own"] \
+		+ "  ·  O steel layer (%s)" % ("on" if WandererSounds.slice_on else "off")
 
 
 ## Key 1 (dev tool): stands a new zombie in front of the player; each press adds one.
@@ -309,13 +309,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_camera()
 			return
 		if key.pressed and not key.echo and key.keycode == KEY_J:   # (a test: the four swing sounds)
-			WandererSkinned.whoosh_pick = (WandererSkinned.whoosh_pick + 1) % WandererSkinned.WHOOSHES.size()
+			WandererSounds.whoosh_pick = (WandererSounds.whoosh_pick + 1) % WandererSounds.WHOOSHES.size()
 			_update_hint()
 		if key.pressed and not key.echo and key.keycode == KEY_O:   # (a test: the steel layer on the swings)
-			WandererSkinned.slice_on = not WandererSkinned.slice_on
+			WandererSounds.slice_on = not WandererSounds.slice_on
 			_update_hint()
 		if key.pressed and not key.echo and key.keycode == KEY_K:
-			WandererSkinned.whoosh_steered = not WandererSkinned.whoosh_steered
+			WandererSounds.whoosh_steered = not WandererSounds.whoosh_steered
 			_update_hint()
 		if key.pressed and not key.echo and key.keycode == KEY_1:
 			_spawn_zombie()

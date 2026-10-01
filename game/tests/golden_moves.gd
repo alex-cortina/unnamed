@@ -92,8 +92,7 @@ func _process(_delta: float) -> bool:
 			_press(action, pressed)
 	var sv: Variant = w.get("_skinned")
 	var s: WandererSkinned = sv
-	var skv: Variant = s.get("_skeleton")
-	var sk: Skeleton3D = skv
+	var sk: Skeleton3D = s.rig.skeleton
 	var pose := 0.0
 	for b in sk.get_bone_count():
 		var q := sk.get_bone_pose_rotation(b)
