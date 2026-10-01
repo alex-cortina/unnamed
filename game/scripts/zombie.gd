@@ -99,11 +99,11 @@ const HIT_2_IMPACT := 0.317
 ## every hit of one kind freezes exactly as long. Hits during a freeze do not add to it.
 
 ## His health (the user's call: 100), and what each hit takes from it (the user's calls: the combo's swings 33, 25
-## and 50, the dash attack 40; a rock push 90). At 0 he dies: he bursts into his bones (BoneBurst).
+## and 50, the dash attack 40; a boulder 100). At 0 he dies: he bursts into his bones (BoneBurst).
 const MAX_HEALTH := 100.0
 const SWING_DAMAGE: Array[float] = [33.0, 25.0, 50.0]
 const DASH_DAMAGE := 40.0
-const ROCK_DAMAGE := 90.0
+const ROCK_DAMAGE := 100.0
 
 ## A rock (Rocks, the player's right click) makes him flinch as a sword hit does: this many frames of hitstop,
 ## this hitstun (seconds), the muted head snap (`hit_light`), sped to end with it.

@@ -8,11 +8,17 @@ extends Node3D
 ## The fireball (unlocked by the Fire crystal): the flame in the open hand (a real light, the only shadow caster), the
 ## charge -> throw state machine, and the charging ball that grows in the hand.
 
-const ROCK_COOLDOWN := 0.45  # seconds from one rock push to the next
+const ROCK_COOLDOWN := 1.2   # seconds from one throw to the next (the hold, and a little)
 const ROCK_COST := 25.0     # mana
-const ROCK_HOLD := 0.2      # seconds from the click to the push: the rock forms, then hangs
-const ROCK_AHEAD := 1.3     # metres in front of him it forms (toward the aim) ...
-const ROCK_UP := 1.15       # ... and this high
+const ROCK_HOLD := 1.0      # seconds from the click to the throw (the user's: lift it, hold it a second, fire it)
+const ROCK_AHEAD := 1.4     # metres in front of him it is held (toward the aim) ...
+const ROCK_UP := 1.7        # ... and this high (about his head)
+const ROCK_WALK := 0.4      # of his speed, walking while he holds it (the user's call: he can walk slowly)
+## Its sounds (the user's "earth magic", art/audio/earth-magic.mp3, trimmed): from the click, as it tears up out of
+## the ground (its peak, ROCK_SOUND_PEAK s into it, as it comes free); and again, from its peak, as he hurls it.
+const ROCK_SOUND := preload("res://assets/audio/spells/earth_magic.ogg")
+const ROCK_SOUND_PEAK := 0.24
+const ROCK_SOUND_DB := -23.0
 const ROCK_BUFFER := 0.3    # seconds a click too early (in the cooldown, or a dodge) is remembered
 
 const CHARGE_TIME := 1.5  # seconds to full charge
@@ -47,8 +53,11 @@ var _rock_since := INF   # seconds since the last rock throw began
 var _rock_buffer := 0.0   # seconds a remembered click still counts
 var _rock_pending := false  # summoned, but not pushed yet
 var _rock_arm := false      # the arm's push has begun
+## True while he holds a boulder (lifted, not thrown yet): he walks slowly (ROCK_WALK), his arm up (wizard.gd).
+var rock_holding := false
 var _flame: FireballVisual
 var _light: OmniLight3D
+var _rock_sound: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -61,6 +70,11 @@ func _ready() -> void:
 	_light.shadow_normal_bias = 1.0
 	_light.shadow_blur = 1.5
 	add_child(_light)
+	_rock_sound = AudioStreamPlayer.new()
+	_rock_sound.stream = ROCK_SOUND
+	_rock_sound.volume_db = ROCK_SOUND_DB
+	_rock_sound.max_polyphony = 2
+	add_child(_rock_sound)
 
 
 ## A right click: throws a rock now if it may (no cooldown, no dodge), else remembers the click (ROCK_BUFFER).
@@ -86,8 +100,14 @@ func _try_rock() -> void:
 	_rock_since = 0.0
 	_rock_pending = true
 	_rock_arm = false
-	var dir := _aim_dir(wizard.position)
-	rocks.summon(wizard.position + dir * ROCK_AHEAD + Vector3.UP * ROCK_UP)
+	rocks.summon(_held_at())
+	rock_holding = true
+	_rock_sound.play(maxf(0.0, ROCK_SOUND_PEAK - Rocks.LIFT_TIME))
+
+
+## Where he holds the boulder: in front of him toward the aim, about his head's height.
+func _held_at() -> Vector3:
+	return wizard.position + _aim_dir(wizard.position) * ROCK_AHEAD + Vector3.UP * ROCK_UP
 
 
 ## Flat, unit: from `from` toward the aim point (his facing when the aim is right on top of it).
@@ -100,6 +120,8 @@ func _aim_dir(from: Vector3) -> Vector3:
 
 func _launch_rock() -> void:
 	_rock_pending = false
+	rock_holding = false
+	_rock_sound.play(ROCK_SOUND_PEAK - 0.05)   # (the throw: its sound again, from its peak)
 	rocks.push(_aim_dir(rocks.held_position()), wizard.position + Vector3.UP * ROCK_UP)
 
 
@@ -152,6 +174,12 @@ func tick(dt: float, time: float) -> void:
 	_rock_since += dt
 	_rock_buffer -= dt
 	_try_rock()
+	if _rock_pending and wizard.dodging():   # (a dodge cuts the throw short: the boulder crumbles, the mana is spent)
+		_rock_pending = false
+		rock_holding = false
+		rocks.crumble()
+	if _rock_pending:
+		rocks.move_held(_held_at())
 	if _rock_pending and not _rock_arm and _rock_since >= ROCK_HOLD - Wizard.THROW_RELEASE - 1e-4:
 		_rock_arm = true   # (the arm's push starts so it lands on the push)
 		throw_t = 0.0

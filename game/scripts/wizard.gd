@@ -582,7 +582,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		# after that goes on into the combo, not into a second stab
 		_skinned.dash_window = _dash_since < DASH_TIME + DASH_ATTACK_GRACE and not _dash_locked
 
-	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else 1.0)
+	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else (Caster.ROCK_WALK if caster.rock_holding else 1.0))
 	if _dash_t > 0.0:
 		_dash_t -= dt
 		if not _dash_locked and _skinned != null and _skinned.dash_attack_active():
@@ -686,7 +686,7 @@ func _tick_fire_arm(dt: float, time: float) -> void:
 	else:
 		var c := caster.charge if caster.charging else 0.0  # pull a touch further back as the charge grows
 		for k in POSE_N:
-			var target: float = COCK_L[k] + PULL_L[k] * c if caster.charging else REST_L[k]
+			var target: float = COCK_L[k] + PULL_L[k] * c if caster.charging else (COCK_L[k] if caster.rock_holding else REST_L[k])
 			if k == P.PITCH:
 				target += sin(time * 1.9) * 0.03
 			_spring_pose(k, target, dt)

@@ -1,18 +1,20 @@
 class_name Rocks
 extends Node3D
-## The rock push (right click, Caster.throw_rock): a chunk of stone forms out of thin air in front of him (summon:
-## it grows in over GROW_TIME with dust drawn in, then hangs, bobbing and turning slowly, held by his magic), then is
-## slammed forward (push), level and fast (a standing enemy's chest), tumbling, up to RANGE. It hits the first enemy it
+## The boulder throw (right click, Caster.throw_rock; the user's design): a boulder is torn up out of the ground in
+## front of him (summon: it rises from the floor over LIFT_TIME, growing, with dust bursting up), held there by his
+## magic, rumbling and turning slowly, following in front of him as he walks (move_held), then hurled forward (push),
+## level and fast (a standing enemy's chest), tumbling, up to RANGE. It hits the first enemy it
 ## passes within RADIUS of (Zombie.rock_hit: his reaction, no knockback; the camera shakes), or a wall, or the end of
 ## its flight, and bursts into chips and dust there.
 ## The rock is placeholder art: a lumpy, flat-shaded stone in the walls' sandstone colour.
 
 const SPEED := 30.0      # metres per second
 const RANGE := 14.0      # metres it flies at most
-const RADIUS := 0.22     # metres: its size (half across), and how near it passes an enemy to hit him
+const RADIUS := 0.4      # metres: its size (half across: a boulder), and how near it passes an enemy to hit him
 const HIT_HEIGHT := 1.1  # metres up it flies at
-const DROP_TIME := 0.06  # seconds from where it hung to HIT_HEIGHT
-const GROW_TIME := 0.12  # seconds it takes to form
+const DROP_TIME := 0.12  # seconds from where it was held to HIT_HEIGHT
+const LIFT_TIME := 0.35  # seconds it takes to rise out of the ground
+const RUMBLE := 0.02     # metres it shakes while held
 const HIT_SHAKE := 0.28  # the camera's shake when it smashes into an enemy
 const SPIN := 14.0       # radians per second it tumbles
 const STONE_HEX := 0xa08e72
@@ -24,6 +26,14 @@ const CHIP_LIFE := 0.7   # seconds a chip lasts
 var smoke: ParticlePool
 var stage: Stage
 var camera: CameraRig
+
+## Its smash (the user's "boulder impact", art/audio/boulder-impact.mp3, trimmed to start on the crack): as it bursts,
+## full on an enemy, quieter on a wall or at the end of its flight.
+const IMPACT := preload("res://assets/audio/spells/boulder_impact.ogg")
+const IMPACT_DB := -27.0
+const IMPACT_MISS_DB := -6.0   # (on top: a wall, or nothing)
+const IMPACT_VARY := 0.05
+var _impact: AudioStreamPlayer
 
 
 class Rock:
@@ -51,6 +61,10 @@ var _chip_next := 0
 
 
 func _ready() -> void:
+	_impact = AudioStreamPlayer.new()
+	_impact.stream = IMPACT
+	_impact.max_polyphony = 3
+	add_child(_impact)
 	var mat := Mats.lambert(Mats.LIT_ACTOR, STONE_HEX)
 	for i in POOL:
 		var r := Rock.new()
@@ -85,17 +99,36 @@ func summon(at: Vector3) -> void:
 	r.active = true
 	r.held = true
 	r.at = at
-	r.pos = at
+	r.pos = Vector3(at.x, 0.0, at.z)
 	r.t = 0.0
 	r.axis = U.random_unit()
-	r.node.position = at
-	r.node.scale = Vector3.ONE * 0.01
+	r.node.position = r.pos
+	r.node.scale = Vector3.ONE * 0.3
 	r.node.visible = true
 	_held = r
-	if smoke != null:   # (dust drawn in to where it forms)
-		for i in 10:
+	if smoke != null:   # (dust bursting up off the floor where it tears free)
+		for i in 14:
 			var v := U.random_unit()
-			smoke.spawn(at + v * 0.7, -v * 5.0, 0.14, 0.05, 0.16, ParticlePool.Ramp.SMOKE, 0.0, 0.0, 0.55)
+			v.y = absf(v.y) * 1.5
+			smoke.spawn(Vector3(at.x, 0.1, at.z) + Vector3(v.x, 0.0, v.z) * 0.4, v * 2.5, U.rand(0.4, 0.7), 0.15, 0.45,
+				ParticlePool.Ramp.SMOKE, -0.5, 3.0, 0.7)
+
+
+## The held boulder follows him: it is held at `at` now.
+func move_held(at: Vector3) -> void:
+	if _held != null:
+		_held.at = at
+
+
+## The held boulder crumbles (a dodge cut the throw short): it bursts where it is, without its smash.
+func crumble() -> void:
+	if _held != null:
+		var r := _held
+		_held = null
+		r.dir = Vector3.ZERO
+		r.active = true
+		r.held = true   # (still held: no smash sound)
+		_burst(r)
 
 
 ## Where the held rock hangs (else the origin).
@@ -129,7 +162,8 @@ func push(dir: Vector3, from: Vector3 = Vector3.INF) -> void:
 		return
 	if from != Vector3.INF and _hits(from, r.pos):
 		r.dir = Vector3(dir.x, 0.0, dir.z).normalized()
-		_burst(r)
+		r.held = false
+		_burst(r, true)
 		return
 	r.held = false
 	r.y0 = r.pos.y
@@ -163,15 +197,17 @@ func tick(dt: float) -> void:
 			c.node.visible = false
 
 
-## Held: it grows in (a little past full, then settles), then hangs, bobbing and turning slowly.
+## Held: it rises out of the floor to where he holds it (growing to full size as it comes free), then hangs there,
+## rumbling and turning slowly, following him (its `at`).
 func _hang(r: Rock, dt: float) -> void:
 	r.t += dt
-	var k := clampf(r.t / GROW_TIME, 0.0, 1.0)
-	var s := 1.0 + 0.25 * sin(k * PI) if k < 1.0 else 1.0
-	r.node.scale = Vector3.ONE * maxf(0.01, k * s)
-	r.pos = r.at + Vector3.UP * sin(r.t * 18.0) * 0.025
+	var k := U.ease_out_cubic(clampf(r.t / LIFT_TIME, 0.0, 1.0))
+	r.node.scale = Vector3.ONE * lerpf(0.3, 1.0, k)
+	var floor_at := Vector3(r.at.x, 0.0, r.at.z)
+	var rumble := U.random_unit() * RUMBLE * (1.0 if k >= 1.0 else 0.5)
+	r.pos = floor_at.lerp(r.at, k) + rumble + Vector3.UP * sin(r.t * 4.0) * 0.03 * k
 	r.node.position = r.pos
-	r.node.rotate(r.axis, 3.0 * dt)
+	r.node.rotate(r.axis, 1.5 * dt)
 
 
 func _fly(r: Rock, dt: float) -> void:
@@ -182,7 +218,7 @@ func _fly(r: Rock, dt: float) -> void:
 	r.node.position = r.pos
 	r.node.rotate(r.axis, SPIN * dt)
 	if _hits(last, r.pos):
-		_burst(r)
+		_burst(r, true)
 		return
 	var lim := Stage.HALF - RADIUS
 	var outside := not stage.contains_projectile(r.pos, RADIUS) if stage != null else absf(r.pos.x) > lim or absf(r.pos.z) > lim
@@ -191,9 +227,13 @@ func _fly(r: Rock, dt: float) -> void:
 
 
 ## The rock bursts where it is: chips flying off, a puff of dust.
-func _burst(r: Rock) -> void:
+func _burst(r: Rock, on_enemy: bool = false) -> void:
 	if r == _held:
 		_held = null
+	if r.active and not r.held:   # (a rock in flight: its smash; not one evicted while it forms)
+		_impact.volume_db = IMPACT_DB + (0.0 if on_enemy else IMPACT_MISS_DB)
+		_impact.pitch_scale = randf_range(1.0 - IMPACT_VARY, 1.0 + IMPACT_VARY)
+		_impact.play()
 	r.active = false
 	r.held = false
 	r.node.scale = Vector3.ONE

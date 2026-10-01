@@ -329,6 +329,7 @@ var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest p
 
 var _phase := 0.0
 var _step_player: AudioStreamPlayer
+var _balance_on := false   # the right arm out to balance the left's cast (_pose_right_arm)
 var _whoosh: AudioStreamPlayer
 var _slice: AudioStreamPlayer
 var _whoosh_from := -1.0   # the cut's progress when it began (-1: no cut)
@@ -646,7 +647,9 @@ func animate(dt: float, w: Wizard) -> void:
 	_compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
-	var arm_on := w.caster.charging or w.caster.throw_t >= 0.0
+	var arm_on := w.caster.charging or w.caster.rock_holding or w.caster.throw_t >= 0.0
+	_balance_on = w.caster.charging  # (the right arm's balancing pose only for the charged fireball: the boulder throw
+	                                 # leaves it down, as the walk has it; the user's call)
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
 	_turn_spine(cp)
 	_compute_globals()
@@ -1241,6 +1244,8 @@ func _pose_left_arm(cp: PackedFloat32Array) -> void:
 ## The right arm reaches toward the target while charging / throwing (the pose's BAL); not while it holds the sword
 ## (it keeps the sword where it is: carried, or hanging at his side).
 func _pose_right_arm(cp: PackedFloat32Array) -> void:
+	if not _balance_on:
+		return
 	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_arm_w())) * (1.0 - _armed)
 	if bal <= 0.001:
 		return

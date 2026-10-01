@@ -85,7 +85,7 @@ func _ready() -> void:
 	if _stage is LowPolyPrison and PrisonRun.active:
 		_wizard.health = PrisonRun.health
 		_wizard.max_health = PrisonRun.max_health
-		_wizard.mana = PrisonRun.mana
+		_wizard.mana = _wizard.max_mana   # (full in every new room: the user's call)
 		_caster.rock_unlocked = PrisonRun.rock_unlocked
 		if PrisonRun.arriving and not (_stage as LowPolyPrison).gate_hall:
 			_wizard.position = Vector3(-5.5, 0, 0)
@@ -113,6 +113,10 @@ func _ready() -> void:
 	_abilities.fire = _fire
 	_wizard.abilities = _abilities
 	_world.add_child(_abilities)
+	var debug_menu := DebugAbilities.new()   # (dev tool, key F1: every ability, click to take it)
+	debug_menu.abilities = _abilities
+	debug_menu.caster = _caster
+	add_child(debug_menu)
 	if _stage is LowPolyPrison and not (_stage as LowPolyPrison).gate_hall and not _caster.rock_unlocked:
 		var crystal := EarthCrystal.new()
 		crystal.position = (_stage as LowPolyPrison).crystal_spawn()
@@ -260,7 +264,7 @@ func _update_hint() -> void:
 		return
 	var cam := "old" if CameraRig.old_camera else "Hades"
 	_hint.text = HINT + "\n1 zombie  ·  2 hurt, 3 heal  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam \
-		+ "  ·  J swing sound (%d of 8)  ·  K its speed (%s)" % [WandererSkinned.whoosh_pick + 1,
+		+ "  ·  F1 abilities  ·  J swing sound (%d of 8)  ·  K its speed (%s)" % [WandererSkinned.whoosh_pick + 1,
 		"set by the swing" if WandererSkinned.whoosh_steered else "its own"] \
 		+ "  ·  O steel layer (%s)" % ("on" if WandererSkinned.slice_on else "off")
 
