@@ -26,7 +26,7 @@ func _run() -> void:
 	main.ignore_focus_loss = true
 	main.demo_input_only = true
 	main.set_process(false)
-	main._encounter.set_process(false)
+	main._rooms.encounter.set_process(false)
 	for enemy in get_nodes_in_group(&"enemies"): enemy.queue_free()
 	await _capture("earth-in-cell")
 	main._wizard.position = Vector3(3.3, 0, 2.7)

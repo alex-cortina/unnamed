@@ -46,7 +46,7 @@ func _run() -> void:
 	_main.ignore_focus_loss = true
 	_main.demo_input_only = true
 	_main.set_process(false)
-	_main._encounter.set_process(false)
+	_main._rooms.encounter.set_process(false)
 	for node in get_nodes_in_group(&"enemies"): node.free()
 	_enemy = Zombie.new()
 	_enemy.target = _main._wizard

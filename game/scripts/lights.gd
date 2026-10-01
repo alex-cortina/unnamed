@@ -5,10 +5,6 @@ extends RefCounted
 ## multiplied by PI internally, so the sketch's intensity maps to intensity / PI.
 
 
-## Every point light made here (main.gd clears it on a scene reload).
-static var all: Array[OmniLight3D] = []
-
-
 static func energy(three_intensity: float) -> float:
 	return three_intensity / PI
 
@@ -21,6 +17,5 @@ static func omni(hex: int, three_intensity: float, distance: float) -> OmniLight
 	l.omni_attenuation = 2.0
 	l.light_specular = 0.0
 	l.shadow_enabled = false
-	all.append(l)
 	return l
 

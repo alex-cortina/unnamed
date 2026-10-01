@@ -122,9 +122,9 @@ func _check_stage(main: Main, expected: StageSelect.Kind) -> void:
 		StageSelect.Kind.GATE_HALL:
 			_check(main._stage is LowPolyPrison and (main._stage as LowPolyPrison).gate_hall, "Gate hall missing from stage cycle")
 	if main._stage is LowPolyPrison and not (main._stage as LowPolyPrison).gate_hall:
-		_check(main._earth_pickup != null and not main._caster.rock_unlocked, "Square prison lost its Earth crystal reward")
+		_check(main._rooms.earth_pickup != null and not main._caster.rock_unlocked, "Square prison lost its Earth crystal reward")
 	else:
-		_check(main._earth_pickup == null and main._caster.rock_unlocked, "Earth crystal rules leaked into another stage")
+		_check(main._rooms.earth_pickup == null and main._caster.rock_unlocked, "Earth crystal rules leaked into another stage")
 
 
 func _run() -> void:

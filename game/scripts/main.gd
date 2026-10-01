@@ -1,10 +1,8 @@
 class_name Main
 extends Node
-## Scene root: sets up the 3D view, builds the world, routes input, and runs every
-## system in the sketch's order.
-
-const SHOW_HINT := false  # the controls hint along the bottom of the screen (off: the user wants the screen clean)
-const HINT := "WASD move · Mouse aim · LMB sword · RMB rock throw · Space dodge"
+## Scene root: sets up the 3D view, builds the world (the stage StageSelect picks, the player, his spells), routes
+## input, and runs every system in a fixed order each frame. The prison run's own parts in a room (its crystals, its
+## fight) are RoomFlow's; the dev tools are the F1 menu (DebugAbilities), the inspect camera (Tab) and keys 1-3, L.
 
 ## Debug only, set by the scripted demo (demo_driver.gd): keep the charge through focus
 ## changes and take input events from the demo alone.
@@ -15,28 +13,23 @@ var _world: Node3D
 var _camera: CameraRig
 var _fire: ParticlePool
 var _smoke: ParticlePool
-var _stage: Stage  # level 1's prison yard, Desert, Cloister, square prison or opening cells (dev tool, key L)
+var _stage: Stage  # the square prison, its gate hall, the opening cells, the Cloister or the desert (StageSelect)
 var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
 var _rocks: Rocks
 var _viewer: ModelViewer  # debug only (--model-view)
 var _recorder: FlightRecorder  # dev tool: the last seconds of play, saved with F8
-var _hint: Label
 var _health_bar: HealthBar
-var _earth_pickup: EarthSpellPickup
 var _mouse := Vector2.ZERO
 var _time := 0.0
 var _transitioning := false
-var _encounter: PrisonEncounter
 var _game_over: GameOverScreen
 var _abilities: ElementalAbilities
-var _room_reward: EarthSpellPickup
-var _prepared_room_reward: EarthSpellPickup
+var _rooms: RoomFlow  # the prison run in this room: its crystals and its fight
 
 
 func _ready() -> void:
-	Lights.all.clear()  # drop the lights of the scene before a reload (model swap, stage swap)
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS)
 	_world = _create_view()
 
@@ -98,32 +91,23 @@ func _ready() -> void:
 	_abilities.fire = _fire
 	_wizard.abilities = _abilities
 	_world.add_child(_abilities)
-	var debug_menu := DebugAbilities.new()   # (dev tool, key F1: every ability, click to take it)
+	var debug_menu := DebugAbilities.new()   # (dev tool, key F1: every ability, click to take it; the dev settings)
 	debug_menu.abilities = _abilities
 	debug_menu.caster = _caster
+	debug_menu.wizard = _wizard
+	debug_menu.spawn_zombie = _spawn_zombie
 	add_child(debug_menu)
-	if _stage is LowPolyPrison and not (_stage as LowPolyPrison).gate_hall and not _caster.rock_unlocked:
-		var crystal := EarthCrystal.new()
-		crystal.position = (_stage as LowPolyPrison).crystal_spawn()
-		_world.add_child(crystal)
-		_earth_pickup = EarthSpellPickup.new()
-		_earth_pickup.player = _wizard
-		_earth_pickup.caster = _caster
-		_earth_pickup.camera = _camera
-		_earth_pickup.crystal = crystal
-		add_child(_earth_pickup)
+	_rooms = RoomFlow.new()
+	_rooms.world = _world
+	_rooms.wizard = _wizard
+	_rooms.caster = _caster
+	_rooms.camera = _camera
+	_rooms.abilities = _abilities
+	_rooms.arena = _stage as LowPolyPrison
+	add_child(_rooms)
 
-	if SHOW_HINT:
-		_add_hint()
 	_add_health_bar()
-	if _stage is LowPolyPrison and PrisonRun.active:
-		_encounter = PrisonEncounter.new()
-		_encounter.player = _wizard
-		_encounter.arena = _stage as LowPolyPrison
-		_encounter.world = _world
-		_encounter.room_cleared.connect(_spawn_room_reward)
-		_prepare_room_reward()
-		add_child(_encounter)
+	_rooms.start_encounter()
 	_mouse = get_viewport().get_visible_rect().size / 2.0
 
 	_recorder = FlightRecorder.new()
@@ -207,26 +191,6 @@ func _add_resolve_pass() -> void:
 	_camera.add_child(mi)
 
 
-func _add_hint() -> void:
-	var layer := CanvasLayer.new()
-	var label := Label.new()
-	_hint = label
-	_update_hint()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Consolas", "monospace"])
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", 11)
-	label.add_theme_color_override("font_color", Color(220.0 / 255.0, 210.0 / 255.0, 200.0 / 255.0, 0.28))
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	label.offset_left = 12
-	label.offset_bottom = -10
-	label.offset_top = -10
-	layer.add_child(label)
-	add_child(layer)
-
-
 ## The player's health bar, bottom left, and his mana bar, bottom right (health_bar.gd); the enemies' (enemy_bars.gd).
 func _add_health_bar() -> void:
 	var layer := CanvasLayer.new()
@@ -244,33 +208,16 @@ func _add_health_bar() -> void:
 	add_child(layer)
 
 
-func _update_hint() -> void:
-	if _hint == null:
-		return
-	var cam := "old" if CameraRig.old_camera else "Hades"
-	_hint.text = HINT + "\n1 zombie  ·  2 hurt, 3 heal  ·  F8 save recording  ·  " + InspectCamera.label() + "  ·  C camera (%s)" % cam \
-		+ "  ·  F1 abilities  ·  J swing sound (%d of 8)  ·  K its speed (%s)" % [WandererSounds.whoosh_pick + 1,
-		"set by the swing" if WandererSounds.whoosh_steered else "its own"] \
-		+ "  ·  O steel layer (%s)" % ("on" if WandererSounds.slice_on else "off")
-
-
 ## Key 1 (dev tool): stands a new zombie in front of the player; each press adds one.
 func _spawn_zombie() -> void:
 	var zombie := Zombie.new()
 	zombie.target = _wizard
 	_world.add_child(zombie)
 	zombie.place(_wizard.position, _camera.aim_point)
-	if _encounter != null:
+	if _rooms.encounter != null:
 		zombie.arena = _stage as LowPolyPrison
 		zombie.position = zombie.arena.constrain_enemy(_wizard.position, zombie.position)
-		_encounter.track(zombie)
-
-
-## Key C: swaps the Hades camera and the old perspective one (see CameraRig).
-func _toggle_camera() -> void:
-	CameraRig.old_camera = not CameraRig.old_camera
-	_stage.set_cutaway(not CameraRig.old_camera)
-	_update_hint()
+		_rooms.encounter.track(zombie)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -278,21 +225,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if demo_input_only and event.device != DemoDriver.DEVICE:
 		return  # recording: ignore the real mouse and keyboard
-	if _room_reward != null:
-		if _room_reward.state == EarthSpellPickup.State.CHOOSING:
-			return
-		if event is InputEventKey:
-			var reward_key := event as InputEventKey
-			if (reward_key.keycode == KEY_E or reward_key.physical_keycode == KEY_E) and reward_key.pressed and not reward_key.echo:
-				if _room_reward.try_interact(): return
-	if _earth_pickup != null:
-		if _earth_pickup.state == EarthSpellPickup.State.CHOOSING:
-			return
-		if event is InputEventKey:
-			var interact := event as InputEventKey
-			if (interact.keycode == KEY_E or interact.physical_keycode == KEY_E) and interact.pressed and not interact.echo:
-				if _earth_pickup.try_interact():
-					return
+	if _rooms.choosing() or _rooms.handle_input(event):
+		return
 	if InspectCamera.handle_input(event) or StageSelect.handle_input(event, get_tree()):
 		return
 	if event is InputEventMouseButton:
@@ -305,19 +239,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 	if event is InputEventKey:
 		var key := event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_C:
-			_toggle_camera()
-			return
-		if key.pressed and not key.echo and key.keycode == KEY_J:   # (a test: the four swing sounds)
-			WandererSounds.whoosh_pick = (WandererSounds.whoosh_pick + 1) % WandererSounds.WHOOSHES.size()
-			_update_hint()
-		if key.pressed and not key.echo and key.keycode == KEY_O:   # (a test: the steel layer on the swings)
-			WandererSounds.slice_on = not WandererSounds.slice_on
-			_update_hint()
-		if key.pressed and not key.echo and key.keycode == KEY_K:
-			WandererSounds.whoosh_steered = not WandererSounds.whoosh_steered
-			_update_hint()
-		if key.pressed and not key.echo and key.keycode == KEY_1:
+		if key.pressed and not key.echo and key.keycode == KEY_1:   # (dev tool: a zombie in front of him)
 			_spawn_zombie()
 			return
 		if key.pressed and not key.echo and key.keycode == KEY_2:  # (dev tool: try the health bar)
@@ -376,58 +298,19 @@ func _process(delta: float) -> void:
 	_wizard.tick_ghosts(dt)
 	_fire.tick(dt)
 	_smoke.tick(dt)
-	_stage.update_lights()
 	if _stage is LowPolyPrison:
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if _gate_target(_mouse) >= 0 else Input.CURSOR_CROSS)
-
-
-## Load the chosen model, upload its resources, and build its menu during room setup.
-## The last-enemy callback only reveals these existing nodes.
-func _prepare_room_reward() -> void:
-	var element := ElementCatalog.ELEMENTS[randi_range(0, ElementCatalog.ELEMENTS.size() - 1)]
-	var crystal := EarthCrystal.new()
-	crystal.element = element
-	crystal.position = Vector3.ZERO
-	crystal.hide()
-	_world.add_child(crystal)
-	crystal.set_process(false)
-	_prepared_room_reward = EarthSpellPickup.new()
-	_prepared_room_reward.element = element
-	_prepared_room_reward.abilities = _abilities
-	_prepared_room_reward.player = _wizard
-	_prepared_room_reward.caster = _caster
-	_prepared_room_reward.camera = _camera
-	_prepared_room_reward.crystal = crystal
-	_prepared_room_reward.claimed.connect(_encounter.claim_reward)
-	_prepared_room_reward.hide()
-	add_child(_prepared_room_reward)
-	_prepared_room_reward.process_mode = Node.PROCESS_MODE_DISABLED
-
-
-func _spawn_room_reward() -> void:
-	if _room_reward != null or _wizard.health <= 0.0 or _prepared_room_reward == null:
-		return
-	_room_reward = _prepared_room_reward
-	_prepared_room_reward = null
-	_room_reward.crystal.show()
-	_room_reward.crystal.set_process(true)
-	_room_reward.show()
-	_room_reward.process_mode = Node.PROCESS_MODE_ALWAYS
-	_abilities.burst(Vector3(0, 1.2, 0), _room_reward.element, 24)
 
 
 func _show_game_over() -> void:
 	if _game_over != null or _transitioning:
 		return
-	if _earth_pickup != null and _earth_pickup.state == EarthSpellPickup.State.CHOOSING:
-		_earth_pickup.cancel()
-	if _room_reward != null and _room_reward.state == EarthSpellPickup.State.CHOOSING:
-		_room_reward.cancel()
+	_rooms.cancel_choices()
 	_wizard.vel = Vector3.ZERO
 	_caster.cancel_charge()
 	_clear_gameplay_input()
-	if _encounter != null:
-		_encounter._process(0.0)
+	if _rooms.encounter != null:
+		_rooms.encounter._process(0.0)
 	_stop_game_audio(self)
 	_game_over = GameOverScreen.new()
 	_game_over.room_number = PrisonRun.room_number
@@ -464,7 +347,6 @@ func _restart_from_cell() -> void:
 	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
 	StageSelect.chosen = true
 	InspectCamera.active = false
-	CameraRig.old_camera = false
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	var error := get_tree().change_scene_to_file("res://main.tscn")
@@ -478,7 +360,7 @@ func _restart_from_cell() -> void:
 func _gate_target(point: Vector2, include_locked: bool = false) -> int:
 	if _transitioning or InspectCamera.active or get_tree().paused or _wizard.health <= 0.0 or not (_stage is LowPolyPrison):
 		return -1
-	if not include_locked and _encounter != null and not _encounter.can_exit():
+	if not include_locked and _rooms.encounter != null and not _rooms.encounter.can_exit():
 		return -1
 	return (_stage as LowPolyPrison).gate_destination(point, _camera)
 
@@ -486,7 +368,7 @@ func _gate_target(point: Vector2, include_locked: bool = false) -> int:
 func _transition_prison(destination: int) -> void:
 	if _transitioning or InspectCamera.active or get_tree().paused or _wizard.health <= 0.0:
 		return
-	if _encounter != null and (not _encounter.can_exit() or destination != StageSelect.Kind.GATE_HALL):
+	if _rooms.encounter != null and (not _rooms.encounter.can_exit() or destination != StageSelect.Kind.GATE_HALL):
 		return
 	if destination != StageSelect.Kind.SQUARE_PRISON and destination != StageSelect.Kind.GATE_HALL:
 		return
@@ -506,8 +388,8 @@ func _transition_prison(destination: int) -> void:
 func _enter_prison_room(destination: int) -> void:
 	var previous := StageSelect.kind
 	var previous_room := PrisonRun.room_number
-	var finished := _encounter != null and PrisonRun.room_number == PrisonRun.ENEMY_COUNTS.size()
-	if _encounter != null and not finished:
+	var finished := _rooms.encounter != null and PrisonRun.room_number == PrisonRun.ENEMY_COUNTS.size()
+	if _rooms.encounter != null and not finished:
 		PrisonRun.room_number += 1
 	StageSelect.kind = destination as StageSelect.Kind
 	StageSelect.chosen = true

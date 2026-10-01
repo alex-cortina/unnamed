@@ -49,13 +49,13 @@ func _run() -> void:
 	_main.ignore_focus_loss = true
 	_main.demo_input_only = true
 	_main.set_process(false)
-	_main._encounter.set_process(false)
+	_main._rooms.encounter.set_process(false)
 	var initial := get_first_node_in_group(&"enemies") as Zombie
 	initial._hurt(1000.0, Vector3.ZERO)
 	await _frames(2)
-	_check(_main._room_reward != null and _main._room_reward._options.size() == 3, "No reward after last kill")
-	_check(not _main._encounter.can_exit() and not _main._encounter._music.playing, "Reward gate or cutoff incorrect")
-	var reward := _main._room_reward
+	_check(_main._rooms.room_reward != null and _main._rooms.room_reward._options.size() == 3, "No reward after last kill")
+	_check(not _main._rooms.encounter.can_exit() and not _main._rooms.encounter._music.playing, "Reward gate or cutoff incorrect")
+	var reward := _main._rooms.room_reward
 	_check(ElementCatalog.ELEMENTS.has(reward.element), "Invalid random element")
 	_check(not reward.try_interact(), "Reward collected remotely")
 	_main._wizard.position = Vector3.ZERO
@@ -68,7 +68,7 @@ func _run() -> void:
 	var ability := _main._abilities
 	var original_rank := ability.rank_of(fixed_element, &"spell")
 	for _i in 8: reward.choose_element(0)
-	_check(ability.rank_of(fixed_element, &"spell") == original_rank and _main._encounter.can_exit(), "Repeated choices granted multiple rewards")
+	_check(ability.rank_of(fixed_element, &"spell") == original_rank and _main._rooms.encounter.can_exit(), "Repeated choices granted multiple rewards")
 	_check(not paused and not reward.crystal.visible, "Claim left modal/crystal active")
 	var wizard := _main._wizard
 	var caster := _main._caster
@@ -206,6 +206,6 @@ func _run() -> void:
 	await _frames(5)
 	_main = current_scene as Main
 	_check(_main._abilities.spell_element == &"" and _main._abilities.weapon_element == &"" and _main._abilities.dash_element == &"" and PrisonRun.ability_ranks.is_empty(), "Restart retained elemental rewards")
-	_check(_main._earth_pickup != null and _main._room_reward == null, "Restart kept reward crystal")
+	_check(_main._rooms.earth_pickup != null and _main._rooms.room_reward == null, "Restart kept reward crystal")
 	print("ELEMENTAL_REWARDS: %s (%d checks)" % ["PASS" if _failures == 0 else "FAIL", _checks])
 	quit(0 if _failures == 0 else 1)

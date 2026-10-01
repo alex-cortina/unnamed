@@ -29,7 +29,7 @@ const FONT_WEIGHT := 500
 var wizard: Wizard
 ## Set by main before _ready: the mana bar instead (the wizard's mana), bottom right, mirrored, in blue (MANA_COLS).
 var mana := false
-## The mana bar's place, key H: bottom right, mirrored (false), or just under the health bar, thinner (true: the health
+## The mana bar's place (the F1 menu's Dev row): bottom right, mirrored (false), or just under the health bar, thinner (true: the health
 ## bar moves up to make room). A test of both looks.
 static var stacked := false
 const STACK_THIN := 0.7   # (stacked, the mana bar this much of the health bar's height ...)
@@ -84,13 +84,6 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_text_group.add_child(_label)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if mana and event is InputEventKey:   # (the mana bar alone answers it: one toggle, not two)
-		var key := event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_H:
-			stacked = not stacked
 
 
 func _process(dt: float) -> void:

@@ -56,7 +56,7 @@ func _run() -> void:
 		main.ignore_focus_loss = true
 		main.demo_input_only = true
 		main.set_process(false)
-		var encounter := main._encounter
+		var encounter := main._rooms.encounter
 		encounter.set_process(false)
 		var stage := main._stage as LowPolyPrison
 		var enemies := _enemies()
@@ -91,8 +91,8 @@ func _run() -> void:
 		_check(first.state_name() == "SPAWN", "Spawn ended early")
 		_check(encounter._music.volume_linear > 0.01 and encounter._music.volume_db < PrisonEncounter.MUSIC_VOLUME, "Music does not ramp")
 		if room == 1:
-			_check(main._earth_pickup != null and main._earth_pickup.in_reach(), "Crystal not in front of player")
-			_check(main._earth_pickup.try_interact() and paused, "Reward did not pause")
+			_check(main._rooms.earth_pickup != null and main._rooms.earth_pickup.in_reach(), "Crystal not in front of player")
+			_check(main._rooms.earth_pickup.try_interact() and paused, "Reward did not pause")
 			first.set_process(true)
 			encounter.set_process(true)
 			var before := first._spawn_left
@@ -103,10 +103,10 @@ func _run() -> void:
 			_check(not main._transitioning, "Paused gate used")
 			first.set_process(false)
 			encounter.set_process(false)
-			main._earth_pickup.choose_rock_throw()
+			main._rooms.earth_pickup.choose_rock_throw()
 			_check(not paused and main._caster.rock_unlocked, "Reward failed")
 		else:
-			_check(main._earth_pickup == null and main._caster.rock_unlocked, "Spell lost or crystal duplicated")
+			_check(main._rooms.earth_pickup == null and main._caster.rock_unlocked, "Spell lost or crystal duplicated")
 			_check(is_equal_approx(main._wizard.health, 67.0), "Health reset through door")
 		first._process(1.0)
 		_check(first.state_name() == "SPAWN", "Spawn ended before 2 seconds")
@@ -150,10 +150,10 @@ func _run() -> void:
 			if i < enemies.size() - 1:
 				_check(not encounter.can_exit() and encounter._music.playing, "Wave cleared before last death")
 		_check(encounter.cleared and not encounter.can_exit() and not encounter._music.playing, "Last death did not offer reward/cut music")
-		_check(main._room_reward != null and main._room_reward._options.size() == 3, "Room did not offer three elemental choices")
+		_check(main._rooms.room_reward != null and main._rooms.room_reward._options.size() == 3, "Room did not offer three elemental choices")
 		main._wizard.position = Vector3.ZERO
-		_check(main._room_reward.try_interact(), "Could not collect room reward")
-		main._room_reward.choose_element(2)
+		_check(main._rooms.room_reward.try_interact(), "Could not collect room reward")
+		main._rooms.room_reward.choose_element(2)
 		_check(encounter.can_exit() and not paused, "Reward choice did not unlock exit")
 		_check(absf(PrisonRun.combat_music_position - cutoff) < 0.15 and PrisonRun.combat_music_position > 1.0, "Cutoff position was not saved")
 		var saved := PrisonRun.combat_music_position
@@ -198,11 +198,11 @@ func _run() -> void:
 		await create_timer(0.8).timeout
 		await _frames(4)
 		var fresh := current_scene as Main
-		_check(fresh != null and PrisonRun.room_number == 1 and fresh._encounter.remaining == 1, "New run did not reset wave")
+		_check(fresh != null and PrisonRun.room_number == 1 and fresh._rooms.encounter.remaining == 1, "New run did not reset wave")
 		_check(PrisonRun.combat_music_position == 0.0, "New run kept the old music position")
-		_check(fresh._earth_pickup != null and not fresh._caster.rock_unlocked and fresh._wizard.health == 100.0, "New run kept rewards or damage")
+		_check(fresh._rooms.earth_pickup != null and not fresh._caster.rock_unlocked and fresh._wizard.health == 100.0, "New run kept rewards or damage")
 		fresh._wizard.health = 0.0
-		fresh._encounter._process(0.01)
-		_check(not fresh._encounter._music.playing and not fresh._encounter.can_exit(), "Death did not stop music/lock exit")
+		fresh._rooms.encounter._process(0.01)
+		_check(not fresh._rooms.encounter._music.playing and not fresh._rooms.encounter.can_exit(), "Death did not stop music/lock exit")
 	print("PRISON_PROGRESSION: %s (%d checks)" % ["PASS" if _failures == 0 else "FAIL", _checks])
 	quit(0 if _failures == 0 else 1)

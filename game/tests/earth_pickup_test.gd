@@ -50,7 +50,7 @@ func _run() -> void:
 	var main := current_scene as Main
 	main.demo_input_only = true
 	main.ignore_focus_loss = true
-	var reward := main._earth_pickup
+	var reward := main._rooms.earth_pickup
 	_check(reward != null, "Earth reward missing")
 	_check(not main._caster.rock_unlocked, "Rock Throw unlocked before pickup")
 	main._wizard.position = Vector3.ZERO
@@ -133,7 +133,7 @@ func _run() -> void:
 	_check(reload_current_scene() == OK, "Reload failed")
 	await _frames(20)
 	main = current_scene as Main
-	_check(not main._caster.rock_unlocked and main._earth_pickup.crystal.visible and not paused, "Fresh prison run did not reset reward")
+	_check(not main._caster.rock_unlocked and main._rooms.earth_pickup.crystal.visible and not paused, "Fresh prison run did not reset reward")
 	print("EARTH_PICKUP: %s (range, echo/release, inspect key, pause, cancel, real UI click, one-time claim, cast, reset)" % ("PASS" if _failures == 0 else "FAIL"))
 	paused = false
 	quit(0 if _failures == 0 else 1)

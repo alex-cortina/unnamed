@@ -10,12 +10,9 @@ extends Node3D
 const WORLD_SCALE := 1.5
 const HALF := 5.5 * WORLD_SCALE  # (level 1's prison yard: 16.5 x 16.5 m)
 
-## The global uniforms every lit shader reads (see shaders/common.gdshaderinc).
-const ATMOSPHERE: Array[StringName] = [&"fog_srgb", &"fog_density", &"sky_srgb", &"hemi_sky", &"hemi_ground", &"grade_amount"]
-
 ## xz boxes the player collides with, as Rect2(min_x, min_z, size_x, size_z).
 var obstacles: Array[Rect2] = []
-## The player (set by main.gd): what the stage reacts to (the prison yard's grass bends around him).
+## The player (set by main.gd): what the stage reacts to.
 var focus: Node3D
 
 
@@ -44,24 +41,6 @@ func camera_yard_limited() -> bool:
 ## Per-frame update (torches, mist drift, ...).
 func tick(_dt: float, _time: float) -> void:
 	pass
-
-
-## Called once all lights are final for the frame.
-func update_lights() -> void:
-	pass
-
-
-## True with the Hades camera: cut down whatever stands between it and the play area
-## (see CameraRig). False with the old camera.
-func set_cutaway(_on: bool) -> void:
-	pass
-
-
-## Puts back the atmosphere declared in project.godot (the dungeon's night).
-static func reset_atmosphere() -> void:
-	for param in ATMOSPHERE:
-		var entry: Dictionary = ProjectSettings.get_setting("shader_globals/" + param)
-		RenderingServer.global_shader_parameter_set(param, entry["value"])
 
 
 ## Sets the atmosphere. Fog and sky colors are sRGB hex like Mats.srgb; the

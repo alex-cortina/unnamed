@@ -124,7 +124,6 @@ func _start_game() -> void:
 	StageSelect.kind = StageSelect.Kind.SQUARE_PRISON
 	StageSelect.chosen = true
 	InspectCamera.active = false
-	CameraRig.old_camera = false
 	var error := get_tree().change_scene_to_file("res://main.tscn")
 	if error != OK:
 		push_error("Could not start the prison cell: %s" % error)

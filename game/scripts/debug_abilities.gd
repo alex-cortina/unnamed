@@ -4,17 +4,22 @@ extends CanvasLayer
 ## three slots across (spell, weapon, dash). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
 ## again ranks it up); its rank shows on it, and the ones held now are lit. A row above holds the base kit: the
 ## "None" to empty a slot, and earth's boulder throw (the spell slot's own: it clears the slot back to it). Hover for its text.
-## It pauses the game while open.
+## Below it, the dev settings: a zombie, hurt and heal (also keys 1, 2, 3), the swing sound tests, and where the mana
+## bar sits. It pauses the game while open.
 
 const KEY := KEY_F1
-const CELL := Vector2(230, 64)
+const CELL := Vector2(230, 54)
+const DEV_CELL := Vector2(195, 34)  # (the dev row's smaller buttons)
 
 ## Set by main before _ready.
 var abilities: ElementalAbilities
 var caster: Caster
+var wizard: Wizard
+var spawn_zombie: Callable
 
 var _panel: PanelContainer
 var _grid: GridContainer
+var _dev: GridContainer
 var _was_paused := false
 
 
@@ -43,6 +48,14 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("h_separation", 6)
 	_grid.add_theme_constant_override("v_separation", 6)
 	col.add_child(_grid)
+	var dev_title := Label.new()
+	dev_title.text = "Dev"
+	col.add_child(dev_title)
+	_dev = GridContainer.new()
+	_dev.columns = 4
+	_dev.add_theme_constant_override("h_separation", 6)
+	_dev.add_theme_constant_override("v_separation", 6)
+	col.add_child(_dev)
 
 
 func _input(event: InputEvent) -> void:
@@ -69,6 +82,7 @@ func _toggle() -> void:
 func _rebuild() -> void:
 	for c in _grid.get_children():
 		c.queue_free()
+	_rebuild_dev()
 	# the header: the slots
 	_grid.add_child(_label(""))
 	for slot in ElementCatalog.SLOTS:
@@ -98,6 +112,45 @@ func _rebuild() -> void:
 			var text := ElementCatalog.title(element, slot) + ("  · rank %d" % rank if rank > 0 else "")
 			_grid.add_child(_button(text, ElementCatalog.color(element), held, ElementCatalog.description(element, slot),
 				_take.bind(element, slot)))
+
+
+## The dev settings' row: each button does its thing, then the row shows the new state.
+func _rebuild_dev() -> void:
+	for c in _dev.get_children():
+		c.queue_free()
+	var grey := Color(0.6, 0.6, 0.6)
+	var steered := "by swing" if WandererSounds.whoosh_steered else "its own"
+	_dev.add_child(_button("Zombie (1)", grey, false, "A zombie in front of him.", spawn_zombie, DEV_CELL))
+	_dev.add_child(_button("Hurt 10 (2)", grey, false, "Takes 10 health.", wizard.take_damage.bind(10.0), DEV_CELL))
+	_dev.add_child(_button("Heal (3)", grey, false, "Full health.", wizard.heal_full, DEV_CELL))
+	_dev.add_child(_button("Swing sound %d of %d" % [WandererSounds.whoosh_pick + 1, WandererSounds.WHOOSHES.size()], grey,
+		false, "Which whoosh the sword plays (1: the light whoosh, made fuller).", _next_whoosh, DEV_CELL))
+	_dev.add_child(_button("Sound speed: " + steered, grey, false,
+		"Each whoosh sped up or slowed down to its swing's length, or at its own speed.", _toggle_steered, DEV_CELL))
+	_dev.add_child(_button("Steel layer: " + ("on" if WandererSounds.slice_on else "off"), grey, false,
+		"The knife slice laid under each whoosh.", _toggle_slice, DEV_CELL))
+	_dev.add_child(_button("Mana bar: " + ("under health" if HealthBar.stacked else "right side"), grey, false,
+		"Where the mana bar sits.", _toggle_mana_bar, DEV_CELL))
+
+
+func _next_whoosh() -> void:
+	WandererSounds.whoosh_pick = (WandererSounds.whoosh_pick + 1) % WandererSounds.WHOOSHES.size()
+	_rebuild_dev()
+
+
+func _toggle_steered() -> void:
+	WandererSounds.whoosh_steered = not WandererSounds.whoosh_steered
+	_rebuild_dev()
+
+
+func _toggle_slice() -> void:
+	WandererSounds.slice_on = not WandererSounds.slice_on
+	_rebuild_dev()
+
+
+func _toggle_mana_bar() -> void:
+	HealthBar.stacked = not HealthBar.stacked
+	_rebuild_dev()
 
 
 func _held(slot: StringName) -> StringName:
@@ -141,11 +194,11 @@ func _label(text: String) -> Label:
 	return l
 
 
-func _button(text: String, color: Color, held: bool, tip: String, on_press: Callable) -> Button:
+func _button(text: String, color: Color, held: bool, tip: String, on_press: Callable, size := CELL) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.tooltip_text = tip
-	b.custom_minimum_size = CELL
+	b.custom_minimum_size = size
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(color.r, color.g, color.b, 0.55 if held else 0.14)

@@ -30,11 +30,11 @@ func _run() -> void:
 			for enemy in get_nodes_in_group(&"enemies"):
 				(enemy as Zombie)._hurt(10000.0, Vector3.ZERO)
 			main._wizard.position = Vector3.ZERO
-			if main._room_reward == null or not main._room_reward.try_interact():
+			if main._rooms.room_reward == null or not main._rooms.room_reward.try_interact():
 				push_error("Missing room reward during transition test")
 				quit(1)
 				return
-			main._room_reward.choose_element(0)
+			main._rooms.room_reward.choose_element(0)
 			main._abilities.burst(Vector3.UP, &"lightning", 64)
 			main._transition_prison(StageSelect.Kind.GATE_HALL)
 		for frame in 8:

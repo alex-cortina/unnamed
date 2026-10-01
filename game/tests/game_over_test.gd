@@ -58,7 +58,7 @@ func _run() -> void:
 			quit(1)
 			return
 		_check(screen.room_number == room and not screen._restart.disabled, "Wrong room or disabled restart")
-		_check(not main._encounter._music.playing and main._wizard.vel.is_zero_approx() and not main._caster.charging, "Death did not stop music/movement/cast")
+		_check(not main._rooms.encounter._music.playing and main._wizard.vel.is_zero_approx() and not main._caster.charging, "Death did not stop music/movement/cast")
 		_check(not Input.is_action_pressed(&"move_up") and not Input.is_action_pressed(&"dash"), "Held inputs survived death")
 		var time_before := main._time
 		var enemy := get_first_node_in_group(&"enemies") as Zombie
@@ -102,12 +102,12 @@ func _run() -> void:
 		_check(not is_instance_valid(main) and not is_instance_valid(screen), "Defeated scene survived restart")
 		_check(PrisonRun.room_number == 1 and PrisonRun.combat_music_position == 0.0, "Restart did not reset run/music")
 		_check(fresh._wizard.health == 100.0 and fresh._wizard.mana == 100.0, "Restart did not refill health/mana")
-		_check(fresh._earth_pickup != null and not fresh._caster.rock_unlocked and fresh._encounter.remaining == 1, "Restart did not reset crystal/spell/enemies")
+		_check(fresh._rooms.earth_pickup != null and not fresh._caster.rock_unlocked and fresh._rooms.encounter.remaining == 1, "Restart did not reset crystal/spell/enemies")
 		_check(fresh._wizard.position.distance_to(Vector3(2.25, 0, 10.75)) < 0.01, "Restart moved player from cell spawn")
-		_check(fresh._encounter._music.playing and Engine.time_scale == 1.0, "Restart music or time scale incorrect")
+		_check(fresh._rooms.encounter._music.playing and Engine.time_scale == 1.0, "Restart music or time scale incorrect")
 	var final_run := current_scene as Main
-	_check(final_run._earth_pickup.try_interact(), "Could not open crystal menu")
+	_check(final_run._rooms.earth_pickup.try_interact(), "Could not open crystal menu")
 	final_run._wizard.take_damage(100.0)
-	_check(paused and final_run._game_over != null and not final_run._earth_pickup._modal.visible, "Death inside crystal menu left competing UI")
+	_check(paused and final_run._game_over != null and not final_run._rooms.earth_pickup._modal.visible, "Death inside crystal menu left competing UI")
 	print("GAME_OVER: %s (%d checks)" % ["PASS" if _failures == 0 else "FAIL", _checks])
 	quit(0 if _failures == 0 else 1)
