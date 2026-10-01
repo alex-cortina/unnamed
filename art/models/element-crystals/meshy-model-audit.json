@@ -1,0 +1,62 @@
+{
+  "earth": {
+    "height": 1.22,
+    "scale": 3.615628893335857,
+    "shards": 6,
+    "triangles": 31480
+  },
+  "fire": {
+    "height": 1.22,
+    "scale": 3.625557324702557,
+    "shards": 5,
+    "triangles": 31724
+  },
+  "water": {
+    "height": 1.22,
+    "scale": 3.58776038983991,
+    "shards": 6,
+    "triangles": 21962
+  },
+  "cold": {
+    "height": 1.22,
+    "scale": 3.5924828762885674,
+    "shards": 6,
+    "triangles": 31986
+  },
+  "lightning": {
+    "height": 1.22,
+    "scale": 3.500506334450233,
+    "shards": 7,
+    "triangles": 29390
+  },
+  "life": {
+    "height": 1.22,
+    "scale": 3.4947107908217716,
+    "shards": 6,
+    "triangles": 25338
+  },
+  "holy": {
+    "height": 1.22,
+    "scale": 3.4643835813750106,
+    "shards": 7,
+    "triangles": 30698
+  },
+  "arcane": {
+    "height": 1.22,
+    "scale": 3.601306062203507,
+    "shards": 6,
+    "triangles": 29702
+  },
+  "ice": {
+    "height": 1.22,
+    "scale": 3.2665738494715,
+    "shards": 2,
+    "triangles": 31768
+  },
+  "poison": {
+    "height": 1.22,
+    "scale": 3.4959624806064977,
+    "shards": 6,
+    "triangles": 21730
+  }
+}

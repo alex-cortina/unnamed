@@ -95,6 +95,12 @@ func _ready() -> void:
 
 
 func _configure_option(button: Button, index: int) -> void:
+	_refresh_option(button, index)
+	button.pressed.connect(choose_element.bind(index))
+	_options.append(button)
+
+
+func _refresh_option(button: Button, index: int) -> void:
 	var slot := ElementCatalog.SLOTS[index]
 	var rank := abilities.rank_of(element, slot) + 1
 	var upgrade := "Rank %d · +%d%% strength" % [rank, (rank - 1) * 25] if rank > 1 else "Rank 1"
@@ -108,8 +114,6 @@ func _configure_option(button: Button, index: int) -> void:
 	button.text = "%s · %s\n%s\n%s" % [ElementCatalog.title(element, slot), upgrade, replacement, ElementCatalog.description(element, slot)]
 	button.add_theme_font_size_override("font_size", 16)
 	button.custom_minimum_size.y = 100
-	button.pressed.connect(choose_element.bind(index))
-	_options.append(button)
 
 
 func choose_element(index: int) -> void:
@@ -150,9 +154,11 @@ func in_reach() -> bool:
 
 
 func try_interact() -> bool:
-	if state != State.AVAILABLE or not in_reach() or InspectCamera.active or get_tree().paused:
+	if not visible or not crystal.visible or state != State.AVAILABLE or not in_reach() or InspectCamera.active or get_tree().paused:
 		return false
 	state = State.CHOOSING
+	for i in _options.size():
+		_refresh_option(_options[i], i)
 	_prompt.hide()
 	_modal.show()
 	player.vel = Vector3.ZERO

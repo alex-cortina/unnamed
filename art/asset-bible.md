@@ -364,3 +364,155 @@ Native validation passed: 85 elemental reward/ability checks, 14 real-input/VFX
 checks, and the original Earth pickup UI/cast regression. Seven-room progression
 passed 695 checks; Game Over/restart passed 59 headless checks. Existing renderer
 material teardown warnings remain. Balance and effects are the initial playable pass.
+
+## Element crystals — September 29, 2026
+
+The pickups for each element, like Hades' boons: one family, each with its own colour and emblem.
+Target: `art/concepts/element-crystals.png` (the user's pick, "Elemental Relics": no bases, each floating with small
+shards round it; the earlier sheet, with stone bases: `element-crystals-first-sheet.png`). Built by Astra (no Meshy).
+Colours: `ElementCatalog.COLORS`; arcane, ice and poison are new (the sheet: crimson, clear blue-white, acid
+yellow-green). Mist (cold), glow and any light around them are game effects (Claude), not modelled.
+
+| Piece | Size (m) | In players | Placement / construction |
+|---|---|---|---|
+| Crystal (each of the 10) | about 0.65 wide x 1.2 tall, floating about 0.4 over the floor | 0.35 x 0.65 | As the Earth crystal: at a reward spot, E to take it |
+| Floating shards (each) | 4 to 8 small shards, about 0.1 to 0.2 tall, round each crystal | 0.05 to 0.1 | Separate pieces, so the game can make them orbit and bob |
+| Earth | about 0.75 wide x 1.2 tall | 0.4 x 0.65 | A rough dark rock with glowing ochre cracks, not a crystal |
+| Ice | about 0.9 wide x 1.2 tall | 0.5 x 0.65 | A cluster of spiky shards, not one crystal |
+| Glow under it | about 1.2 across | 0.65 | A soft pool of its colour on the floor: a game effect, not modelled |
+
+Model replacement implemented from this target: `art/models/element-crystals/element_crystals.blend`
+contains all ten pieces; `build.py` is the reproducible Blender construction source. Individual
+runtime GLBs live in `game/assets/props/element-crystals/`. Each has a stationary segmented
+basalt/bronze base and an independent hovering Gem, with raised emissive geometry for its emblem.
+Earth has a fractured stone shell and flakes; Ice has a central crystal and eight angled shards.
+Actual pedestal diameter is about 0.84 m including chipped edges. Gem center is 1.02 m,
+height about 1.2 m, overall height about 1.62 m (0.88 players), with a 0.13 m hover gap.
+The ordinary crystals are about 0.65 m wide; Earth about 0.8 m; Ice about 0.65 m across.
+
+`EarthCrystal` imports the selected model, fits its materials to the existing game lighting,
+and adds a small colored light plus gentle bob/rock motion. The emblem faces the default camera.
+The initial Earth pickup and all six active reward elements now use these models. Arcane,
+Ice and Poison have finished model assets but are not added to the reward pool or ability list.
+These are faceted models with material colors, not baked copies of the concept's painted textures.
+
+Checked all ten imports and hover pivots in native Godot and captured each beside the player.
+Views: `art/models/element-crystals/earth-in-cell.png`, `family-in-game.png`, and `*-detail.png`.
+The 79 elemental reward checks passed, as did the native Earth interaction test (range,
+held/released E, cancel/reopen, one-time claim, real menu click, casting and reset). Existing
+renderer teardown material warnings remain. Owner edits to Main/enemy bars were preserved.
+
+Icon cleanup: `art/models/element-crystals/clean_icons.py` replaces only the emblem
+faces in the Blender source and GLBs. Smooth planar outlines replace the old tubes;
+Fire and Poison have actual cutouts, Water a curled wave, Life curved leaves, Holy
+a solid sun, and Arcane three pointed loops. Stroke weights and spacing are unified.
+Full rebuilds apply this finishing pass automatically. All ten models were reimported
+and visually checked in Godot, both close up and beside the player; preview checks passed.
+
+## Elemental relics replacement — September 29, 2026
+
+Owner approved modelling the new concept sheet `art/concepts/elemental-relics-target.png`.
+Target is the new rough, asymmetric mineral family on square sandstone plinths, with
+smaller inset elemental runes, warm prison lighting and restrained glow. This supersedes
+the oval jewels, large flat emblems and round bronze/basalt bases. Keep existing pickup
+positions, E interaction, active elements and abilities.
+
+| Piece | Size (metres / players) | Placement / construction |
+|---|---|---|
+| Shared broken sandstone base | 0.95 x 0.8 x 0.27 / 0.51 x 0.43 x 0.15 players | Existing pickup locations; irregular fitted blocks and small edge chips in Blender |
+| Earth | 0.64 x 1.2 high / 0.35 x 0.65 players | Rough ochre asymmetric rock, amber seams, small mountain rune |
+| Fire | 0.60 x 1.2 high / 0.32 x 0.65 players | Rust-orange narrow shard with side splinters and flame rune |
+| Water | 0.60 x 1.2 high / 0.32 x 0.65 players | Leaning deep-blue mineral, small curled wave incision |
+| Cold | 0.62 x 1.2 high / 0.34 x 0.65 players | Broad pale-blue broken shard with six-arm snowflake |
+| Lightning | 0.68 x 1.2 high / 0.37 x 0.65 players | Split violet mineral, bright zigzag in the opening |
+| Life | 0.62 x 1.2 high / 0.34 x 0.65 players | Olive-green rough stone, twin-leaf rune and moss patches |
+| Holy | 0.62 x 1.2 high / 0.34 x 0.65 players | Warm ivory asymmetric mineral with recessed sun |
+| Arcane | 0.62 x 1.2 high / 0.34 x 0.65 players | Crimson mineral, small three-loop rune |
+| Ice | 0.74 x 1.2 high / 0.40 x 0.65 players | Five broad angular blue shards, central diamond rune |
+| Poison | 0.62 x 1.2 high / 0.34 x 0.65 players | Olive-yellow mineral with droplet rune and sparse moss |
+
+Gem center stays 1.02 m above ground. Satellite fragments belong to the hovering mineral,
+not the base. Inspect Earth in its cell first and each model beside the 1.85 m player.
+
+### Floating revision (supersedes the sandstone-base specification)
+
+Owner selected the final clean Poison sheet and requested modelling it into the game.
+Exact target: `art/concepts/elemental-relics-floating-approved.png`. There are NO bases.
+Keep the above mineral sizes and 1.02 m hover center; remove the physical plinth entirely.
+Each mineral has its own small orbiting/floating shards and a soft element-colored ground
+light. Poison is sulfur/acid yellow-green with NO moss or dark patch. Life retains its
+olive color and moss. Main silhouettes, smaller luminous runes and irregular facets are
+matched to this sheet. Existing initial pickup and six-element reward pool stay the same.
+
+### Floating implementation — September 30, 2026 (art review pending)
+
+All ten models are in `game/assets/props/element-crystals/`. Source is
+`art/models/element-crystals/floating_relics_textured.blend`, with its concept texture
+packed into the file and embedded in each GLB. Rebuild geometry with
+`build_floating_relics.py`, then finish with `texture_floating_relics.py`.
+These supersede the older pedestal generator and icon cleanup scripts.
+
+The meshes have real thickness, asymmetric outlines, facets and separate floating shards.
+The concept's painted colors and emblems are projected onto their front faces; rear faces
+retain shaded mineral materials. Runtime adds gentle bobbing, restrained rocking and a
+soft ground glow. No stone base remains. Initial Earth and six active reward elements
+use them; Arcane, Ice and Poison remain available art without new gameplay abilities.
+
+Validation: all ten imported models passed pivot, no-base, fragment count and bounded
+animation checks at 0.016, 0.1, 1 and 10 second steps. All 79 reward checks passed.
+Native Earth pickup passed range, held/released E, cancel/reopen, UI selection, one-time
+claim, casting and reset. Existing renderer material cleanup warnings remain.
+
+Visual limitation: projected textures are soft at close range, and some outline regions
+catch the concept background, especially Holy and Ice. Two shader cleanup attempts failed
+to improve this clearly; reverted those attempts and paused further art refinement under
+the project's stop rule. Do not mark the visual match approved. A next pass should use
+proper per-piece UVs and separate mineral/rune textures rather than shader edge patching.
+Current in-game review images: `earth-in-cell.png`, `family-in-game.png`, `*-detail.png`
+in the model source folder. Main/enemy-bar owner edits were preserved.
+
+### Second surface pass — September 30, 2026
+
+Owner explicitly requested flat facet colors instead of concept projection, using
+`art/concepts/element-crystals.png` for the emblems. Preserve existing mineral geometry,
+dimensions, pickup positions and floating fragments. Use `ElementCatalog.COLORS` for
+the seven active elements; retain the existing Arcane/Ice/Poison art colors. Earth is
+muted craggy rock with ochre luminous cracks; Life uses the catalog's fresh green.
+
+| Piece | Size / placement | Construction |
+|---|---|---|
+| Emblem (each element) | About 0.3 m wide; on front of existing mineral | Separate flat emissive mesh, exported as `Emblem`, no image texture |
+| Floating fragments | Existing dimensions and positions | Existing meshes, exported as `Shard_0`, `Shard_1`, etc.; flat mineral palette |
+| Earth cracks | Narrow seams on existing rock surface | Separate ochre emissive geometry following the craggy facets |
+
+Emblems: mountain, flame, wave, snowflake, bolt, sprout, sun, three-loop knot,
+diamond and drop, in sheet order. No ability or reward-pool changes in this pass.
+
+### Meshy gift integration — September 30, 2026
+
+Owner supplied `Meshy_AI_Spellsworn_Elemental__0930072307_texture.glb` and approved
+putting all ten into the game. This supersedes the procedural flat-color surfaces.
+Preserve the supplied painted textures and geometry. Split the two-row sheet into
+individual elements, each with a 1.22 m main mineral and a 1.02 m hover pivot, at the
+existing pickup positions. Retain uniform proportions. Large side formations stay
+with the body; small disconnected fragments become `Shard_N` children of `Gem`.
+Meshy's emblems are part of its textured mineral, not separate emblem geometry.
+All ten assets are installed; the existing seven gameplay elements keep their abilities.
+Arcane/Ice/Poison remain art assets, without introducing new abilities in this import.
+Textures are shared between ten `.gltf` scenes to avoid ten copies of the same atlas.
+
+Installed under `game/assets/props/element-crystals/meshy/`; `EarthCrystal` now loads
+these scenes. Rebuild with `art/models/element-crystals/import_meshy_relics.py` from
+the preserved `meshy-source.glb`. Editable source: `meshy_relics.blend` in that folder.
+The procedural `.glb` assets and sources are retained as the previous version.
+The original supplied file is unchanged. Models retain 22k–32k triangles apiece,
+their color and normal textures, and 2–7 independent shards. Runtime keeps their
+gentle bob/rock motion and ground glow. A dedicated mineral material adds a small
+paint-colored fill and softens the normal-map strength for the game's lighting.
+
+Verified all ten beside the player with the game camera. Import, texture presence,
+named shards, hover pivots and bounded animation checks passed. All 79 elemental
+reward checks passed; native Earth pickup passed range, held/released E, cancel,
+real UI selection, one-time claim, cast and reset. Existing renderer material
+cleanup warnings remain. The latest family and close-up captures are saved in
+`art/models/element-crystals/`. Owner Main/enemy-bar edits were preserved.

@@ -194,6 +194,10 @@ func _init() -> void:
 	_anim.play("crawl")
 
 
+func _ready() -> void:
+	BoneBurst.warmup(_skeleton)
+
+
 ## Stands him SPAWN_DIST in front of `from`, toward `toward` (the aim), facing back at `from`.
 func place(from: Vector3, toward: Vector3) -> void:
 	var dir := Vector3(toward.x - from.x, 0.0, toward.z - from.z)

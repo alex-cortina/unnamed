@@ -32,6 +32,41 @@ var _pieces: Array[Piece] = []
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _mat: ShaderMaterial
+static var _geometry_cache: Dictionary[String, Geo.Data] = {}
+static var _mesh_cache: Dictionary[int, ArrayMesh] = {}
+static var _low_cache: Dictionary[int, float] = {}
+static var _warmed := false
+
+
+## Prepare reusable bone geometry before combat, not on the first killing blow.
+static func warmup(skeleton: Skeleton3D) -> void:
+	if _warmed:
+		return
+	var bones: Dictionary[String, int] = {}
+	for i in skeleton.get_bone_count():
+		var key := String(skeleton.get_bone_name(i)).trim_prefix("mixamorig:").trim_prefix("mixamorig_")
+		bones[key] = i
+	var preview := BoneBurst.new(skeleton, bones, Vector3.ZERO)
+	preview.free()
+	_warmed = true
+
+
+static func _geometry(kind: String, length := 0.0, radius := 0.0) -> Geo.Data:
+	# Ignore sub-millimetre pose rounding; bone dimensions don't change with animation.
+	length = snappedf(length, 0.001)
+	var key := "%s:%.3f:%.3f" % [kind, length, radius]
+	if not _geometry_cache.has(key):
+		var g: Geo.Data
+		match kind:
+			"skull": g = _skull()
+			"jaw": g = _jaw()
+			"rib": g = _rib(radius)
+			"spine": g = _vertebrae(length)
+			"pelvis": g = _pelvis()
+			"long": g = _long_bone(length, radius)
+			_: g = _lump(Vector3(0.05, 0.03, 0.08))
+		_geometry_cache[key] = g
+	return _geometry_cache[key]
 
 
 ## `skeleton`: his; `bones`: its bones by name (Mixamo's, no prefix: "Head", "LeftArm", ...) to their index;
@@ -48,23 +83,23 @@ func _init(skeleton: Skeleton3D, bones: Dictionary[String, int], push: Vector3) 
 	var up := (head - hips).normalized() if head.is_finite() and hips.is_finite() else Vector3.UP
 	# the skull and jaw
 	if head.is_finite():
-		_add(_skull(), head + up * 0.1, Basis.looking_at(-push if push.length() > 0.1 else Vector3.FORWARD, up), hips, push)
-		_add(_jaw(), head + up * 0.02 + Vector3(0.0, -0.03, 0.0), Basis.looking_at(-push if push.length() > 0.1 else Vector3.FORWARD, up), hips, push)
+		_add(_geometry("skull"), head + up * 0.1, Basis.looking_at(-push if push.length() > 0.1 else Vector3.FORWARD, up), hips, push)
+		_add(_geometry("jaw"), head + up * 0.02 + Vector3(0.0, -0.03, 0.0), Basis.looking_at(-push if push.length() > 0.1 else Vector3.FORWARD, up), hips, push)
 	# the ribs round his chest, and the spine
 	if chest.is_finite():
 		for i in 4:
 			var side := 1.0 if i % 2 == 0 else -1.0
 			var y := -0.06 * floorf(i / 2.0)
-			_add(_rib(0.13 - 0.015 * floorf(i / 2.0)), chest + up * y + Vector3(side * 0.03, 0.0, 0.0),
+			_add(_geometry("rib", 0.0, 0.13 - 0.015 * floorf(i / 2.0)), chest + up * y + Vector3(side * 0.03, 0.0, 0.0),
 				Basis(Vector3.UP, side * PI / 2.0), hips, push)
 	for pair: Array in [["Hips", "Spine"], ["Spine", "Spine1"], ["Spine1", "Spine2"], ["Spine2", "Neck"]]:
 		var a: Vector3 = at.call(pair[0])
 		var b: Vector3 = at.call(pair[1])
 		if a.is_finite() and b.is_finite():
-			_add(_vertebrae(a.distance_to(b)), (a + b) / 2.0, _along(b - a), hips, push)
+			_add(_geometry("spine", a.distance_to(b)), (a + b) / 2.0, _along(b - a), hips, push)
 	# the pelvis
 	if hips.is_finite():
-		_add(_pelvis(), hips, Basis.looking_at(-push if push.length() > 0.1 else Vector3.FORWARD, up), hips, push)
+		_add(_geometry("pelvis"), hips, Basis.looking_at(-push if push.length() > 0.1 else Vector3.FORWARD, up), hips, push)
 	# the long bones: upper arms, forearms, thighs, shins
 	for side: String in ["Left", "Right"]:
 		for pair: Array in [["Arm", "ForeArm", 0.022], ["ForeArm", "Hand", 0.018], ["UpLeg", "Leg", 0.03], ["Leg", "Foot", 0.026]]:
@@ -72,11 +107,11 @@ func _init(skeleton: Skeleton3D, bones: Dictionary[String, int], push: Vector3) 
 			var b: Vector3 = at.call(side + pair[1])
 			var thick: float = pair[2]
 			if a.is_finite() and b.is_finite():
-				_add(_long_bone(a.distance_to(b), thick), (a + b) / 2.0, _along(b - a), hips, push)
+				_add(_geometry("long", a.distance_to(b), thick), (a + b) / 2.0, _along(b - a), hips, push)
 		for end: String in ["Hand", "Foot"]:
 			var p: Vector3 = at.call(side + end)
 			if p.is_finite():
-				_add(_lump(Vector3(0.05, 0.03, 0.08)), p, Basis(Vector3.UP, _rng.randf() * TAU), hips, push)
+				_add(_geometry("end"), p, Basis(Vector3.UP, _rng.randf() * TAU), hips, push)
 
 
 func _process(dt: float) -> void:
@@ -103,17 +138,24 @@ func _process(dt: float) -> void:
 ## One bone piece, its middle at `at`, turned `turn`: flying out from `hips` and on along `push`.
 func _add(g: Geo.Data, at: Vector3, turn: Basis, hips: Vector3, push: Vector3) -> void:
 	var p := Piece.new()
-	p.node = Mats.mesh(g, _mat, true)
+	var id := g.get_instance_id()
+	if not _mesh_cache.has(id):
+		_mesh_cache[id] = g.to_mesh()
+		var low := INF
+		for v in g.pos:
+			low = minf(low, v.length())
+		_low_cache[id] = maxf(0.015, low)
+	p.node = MeshInstance3D.new()
+	p.node.mesh = _mesh_cache[id]
+	p.node.material_override = _mat
+	p.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	p.node.transform = Transform3D(turn, at)
 	add_child(p.node)
 	var out := Vector3(at.x - hips.x, 0.0, at.z - hips.z)
 	out = out.normalized() if out.length() > 0.02 else U.random_unit() * Vector3(1.0, 0.0, 1.0)
 	p.vel = out.normalized() * _rng.randf_range(OUT.x, OUT.y) + Vector3.UP * _rng.randf_range(UP.x, UP.y) + push * PUSH
 	p.spin = U.random_unit() * _rng.randf_range(SPIN.x, SPIN.y)
-	var lo := INF
-	for v in g.pos:
-		lo = minf(lo, v.length())
-	p.low = maxf(0.015, lo)
+	p.low = _low_cache[id]
 	_pieces.append(p)
 
 

@@ -32,6 +32,7 @@ var _encounter: PrisonEncounter
 var _game_over: GameOverScreen
 var _abilities: ElementalAbilities
 var _room_reward: EarthSpellPickup
+var _prepared_room_reward: EarthSpellPickup
 
 
 func _ready() -> void:
@@ -132,6 +133,7 @@ func _ready() -> void:
 		_encounter.arena = _stage as LowPolyPrison
 		_encounter.world = _world
 		_encounter.room_cleared.connect(_spawn_room_reward)
+		_prepare_room_reward()
 		add_child(_encounter)
 	_mouse = get_viewport().get_visible_rect().size / 2.0
 
@@ -236,7 +238,7 @@ func _add_hint() -> void:
 	add_child(layer)
 
 
-## The player's health bar, bottom left, and his mana bar, bottom right (health_bar.gd).
+## The player's health bar, bottom left, and his mana bar, bottom right (health_bar.gd); the enemies' (enemy_bars.gd).
 func _add_health_bar() -> void:
 	var layer := CanvasLayer.new()
 	_health_bar = HealthBar.new()
@@ -246,6 +248,10 @@ func _add_health_bar() -> void:
 	mana_bar.wizard = _wizard
 	mana_bar.mana = true
 	layer.add_child(mana_bar)
+	var enemy_bars := EnemyBars.new()   # (the enemies' bars, under them: enemy_bars.gd)
+	enemy_bars.camera = _camera
+	layer.add_child(enemy_bars)
+	layer.move_child(enemy_bars, 0)   # (under the player's own bars)
 	add_child(layer)
 
 
@@ -379,24 +385,39 @@ func _process(delta: float) -> void:
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if _gate_target(_mouse) >= 0 else Input.CURSOR_CROSS)
 
 
-func _spawn_room_reward() -> void:
-	if _room_reward != null or _wizard.health <= 0.0:
-		return
+## Load the chosen model, upload its resources, and build its menu during room setup.
+## The last-enemy callback only reveals these existing nodes.
+func _prepare_room_reward() -> void:
 	var element := ElementCatalog.ELEMENTS[randi_range(0, ElementCatalog.ELEMENTS.size() - 1)]
 	var crystal := EarthCrystal.new()
 	crystal.element = element
 	crystal.position = Vector3.ZERO
+	crystal.hide()
 	_world.add_child(crystal)
-	_room_reward = EarthSpellPickup.new()
-	_room_reward.element = element
-	_room_reward.abilities = _abilities
-	_room_reward.player = _wizard
-	_room_reward.caster = _caster
-	_room_reward.camera = _camera
-	_room_reward.crystal = crystal
-	_room_reward.claimed.connect(_encounter.claim_reward)
-	add_child(_room_reward)
-	_abilities.burst(Vector3(0, 1.2, 0), element, 24)
+	crystal.set_process(false)
+	_prepared_room_reward = EarthSpellPickup.new()
+	_prepared_room_reward.element = element
+	_prepared_room_reward.abilities = _abilities
+	_prepared_room_reward.player = _wizard
+	_prepared_room_reward.caster = _caster
+	_prepared_room_reward.camera = _camera
+	_prepared_room_reward.crystal = crystal
+	_prepared_room_reward.claimed.connect(_encounter.claim_reward)
+	_prepared_room_reward.hide()
+	add_child(_prepared_room_reward)
+	_prepared_room_reward.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _spawn_room_reward() -> void:
+	if _room_reward != null or _wizard.health <= 0.0 or _prepared_room_reward == null:
+		return
+	_room_reward = _prepared_room_reward
+	_prepared_room_reward = null
+	_room_reward.crystal.show()
+	_room_reward.crystal.set_process(true)
+	_room_reward.show()
+	_room_reward.process_mode = Node.PROCESS_MODE_ALWAYS
+	_abilities.burst(Vector3(0, 1.2, 0), _room_reward.element, 24)
 
 
 func _show_game_over() -> void:

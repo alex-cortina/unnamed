@@ -1,0 +1,52 @@
+{
+  "earth": {
+    "shards": 7,
+    "vertices": 170,
+    "emblem_vertices": 16
+  },
+  "fire": {
+    "shards": 7,
+    "vertices": 306,
+    "emblem_vertices": 216
+  },
+  "water": {
+    "shards": 7,
+    "vertices": 146,
+    "emblem_vertices": 110
+  },
+  "cold": {
+    "shards": 7,
+    "vertices": 146,
+    "emblem_vertices": 60
+  },
+  "lightning": {
+    "shards": 7,
+    "vertices": 208,
+    "emblem_vertices": 12
+  },
+  "life": {
+    "shards": 7,
+    "vertices": 134,
+    "emblem_vertices": 182
+  },
+  "holy": {
+    "shards": 7,
+    "vertices": 134,
+    "emblem_vertices": 176
+  },
+  "arcane": {
+    "shards": 7,
+    "vertices": 146,
+    "emblem_vertices": 216
+  },
+  "ice": {
+    "shards": 2,
+    "vertices": 394,
+    "emblem_vertices": 8
+  },
+  "poison": {
+    "shards": 7,
+    "vertices": 134,
+    "emblem_vertices": 108
+  }
+}
