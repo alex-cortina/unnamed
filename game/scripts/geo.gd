@@ -59,15 +59,6 @@ class Data:
 		for i in pos.size():
 			nrm[i] = acc[i].normalized()
 
-	## Loft-style grids repeat their first column at the end (u = 0 and u = 1); share
-	## the normals there so the seam shows no crease.
-	func weld_seam(rows: int, seg: int) -> void:
-		for r in rows:
-			var a := r * (seg + 1)
-			var n := (nrm[a] + nrm[a + seg]).normalized()
-			nrm[a] = n
-			nrm[a + seg] = n
-
 	func to_mesh() -> ArrayMesh:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -86,39 +77,6 @@ class Data:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		return mesh
-
-
-static func box(w: float, h: float, d: float) -> Data:
-	var g := Data.new()
-	# (u axis, v axis, w axis, udir, vdir, width, height, depth) per face: px, nx, py, ny, pz, nz
-	_box_plane(g, 2, 1, 0, -1, -1, d, h, w)
-	_box_plane(g, 2, 1, 0, 1, -1, d, h, -w)
-	_box_plane(g, 0, 2, 1, 1, 1, w, d, h)
-	_box_plane(g, 0, 2, 1, 1, -1, w, d, -h)
-	_box_plane(g, 0, 1, 2, 1, -1, w, h, d)
-	_box_plane(g, 0, 1, 2, -1, -1, w, h, -d)
-	return g
-
-
-static func _box_plane(g: Data, u: int, v: int, w: int, udir: float, vdir: float, width: float, height: float, depth: float) -> void:
-	var start := g.pos.size()
-	for iy in 2:
-		var y := iy * height - height / 2.0
-		for ix in 2:
-			var x := ix * width - width / 2.0
-			var p := Vector3.ZERO
-			p[u] = x * udir
-			p[v] = y * vdir
-			p[w] = depth / 2.0
-			var n := Vector3.ZERO
-			n[w] = 1.0 if depth > 0.0 else -1.0
-			g.add(p, n, Vector2(ix, 1 - iy))
-	var a := start
-	var b := start + 2
-	var c := start + 3
-	var dd := start + 1
-	g.tri(a, b, dd)
-	g.tri(b, c, dd)
 
 
 static func cylinder(r_top: float, r_bot: float, h: float, radial: int, height_segs: int = 1, open_ended: bool = false) -> Data:
@@ -176,68 +134,6 @@ static func _cylinder_cap(g: Data, top: bool, radius: float, half: float, radial
 			g.tri(i, i + 1, c)
 		else:
 			g.tri(i + 1, i, c)
-
-
-static func sphere(radius: float, width_segs: int, height_segs: int) -> Data:
-	var g := Data.new()
-	var grid: Array[PackedInt32Array] = []
-	var index := 0
-	for iy in height_segs + 1:
-		var row := PackedInt32Array()
-		var v := float(iy) / height_segs
-		var u_off := 0.0
-		if iy == 0:
-			u_off = 0.5 / width_segs
-		elif iy == height_segs:
-			u_off = -0.5 / width_segs
-		for ix in width_segs + 1:
-			var u := float(ix) / width_segs
-			var p := Vector3(-radius * cos(u * TAU) * sin(v * PI), radius * cos(v * PI), radius * sin(u * TAU) * sin(v * PI))
-			g.add(p, p.normalized(), Vector2(u + u_off, 1.0 - v))
-			row.append(index)
-			index += 1
-		grid.append(row)
-	for iy in height_segs:
-		for ix in width_segs:
-			var a := grid[iy][ix + 1]
-			var b := grid[iy][ix]
-			var c := grid[iy + 1][ix]
-			var d := grid[iy + 1][ix + 1]
-			if iy != 0:
-				g.tri(a, b, d)
-			if iy != height_segs - 1:
-				g.tri(b, c, d)
-	return g
-
-
-## Smooth tube through a stack of elliptical rings, top ring first. Each ring is
-## Vector4(y, radius_x, radius_z, z_offset). u runs around starting at the back, so the
-## front (+Z) sits at u = 0.5; v runs with height (1 at the top ring, 0 at the bottom)
-## like Three's cylinder. A ring with a near-zero radius closes the tube into a tip.
-## `skip` optionally marks quads to leave out: skip.call(ring_index, segment_index) -> bool.
-static func loft(rings: Array[Vector4], seg: int, skip: Callable = Callable()) -> Data:
-	var g := Data.new()
-	var y_top := rings[0].x
-	var y_bot := rings[rings.size() - 1].x
-	var span := y_top - y_bot if absf(y_top - y_bot) > 1e-6 else 1.0
-	for rg in rings:
-		for x in seg + 1:
-			var u := float(x) / seg
-			var theta := u * TAU + PI
-			g.add(Vector3(rg.y * sin(theta), rg.x, rg.w + rg.z * cos(theta)), Vector3.UP, Vector2(u, (rg.x - y_bot) / span))
-	for r in rings.size() - 1:
-		for x in seg:
-			if skip.is_valid():
-				var skipped: bool = skip.call(r, x)
-				if skipped:
-					continue
-			var a := r * (seg + 1) + x
-			var b := a + seg + 1
-			g.tri(a, b, a + 1)
-			g.tri(b, b + 1, a + 1)
-	g.compute_normals()
-	g.weld_seam(rings.size(), seg)
-	return g
 
 
 static func plane(w: float, h: float) -> Data:

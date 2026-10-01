@@ -135,7 +135,8 @@ const HEAVY_GRIP_LEAN := 25.0
 const HEAVY_GRIP_OUT := -30.0
 
 
-static func build(facing: Node3D) -> WandererModel.Rig:
+## Builds him under `facing` (the node that turns with his aim).
+static func build(facing: Node3D) -> WandererSkinned:
 	var body := WandererSkinned.new(SCENE, IDLE_CLIP, WALK_DROP, RUN_DROP)
 	body.run_stride = RUN_STRIDE
 	body.run_blend = RUN_BLEND
@@ -161,10 +162,7 @@ static func build(facing: Node3D) -> WandererModel.Rig:
 	body.add_dash_swing(DASH_FREE, DASH_STRIKE, DASH_PEAK, DASH_STARTUP, DASH_LUNGE, DASH_LUNGE_T, DASH_SPEED, DASH_HOLD, DASH_RECOVER)
 	body.add_special_swing(SPECIAL_FREE, SPECIAL_STRIKE, SPECIAL_PEAK, SPECIAL_SPEED, SPECIAL_LUNGE, SPECIAL_LUNGE_T)
 	facing.add_child(body)
-	var rig := WandererModel.Rig.new()
-	rig.skinned = body
-	rig.left_hand = body.left_hand
-	return rig
+	return body
 
 
 ## The sword's place in the hand bone's space: its -Y (the blade) along the hand's -Z, its X

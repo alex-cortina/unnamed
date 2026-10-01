@@ -1,11 +1,10 @@
 class_name Wizard
 extends Node3D
-## The player: a hooded wanderer with fire in his hand. Locomotion, dash (afterimages +
-## squash), sword swing with its trail, the body/arm animation for charging and throwing,
-## the walk cycle and the cape's sway. The body is model H (wanderer_model_h.gd), a skinned
-## model (wanderer_skinned.gd) that animates its own legs and cloth: it takes the cast pose
-## and poses its skeleton from it. It swings its sword in a combo from its own clips
-## (WandererSkinned.request_slash), and the trail follows its blade.
+## The player: a hooded wanderer with fire in his hand. Movement, the dodge (afterimages + squash), the sword's hits
+## and its trail, the cast pose for charging and throwing, his health and mana. The body is model H
+## (wanderer_model_h.gd), a skinned model (wanderer_skinned.gd) that animates itself: it takes the cast pose and
+## poses its skeleton from it. It swings its sword in a combo from its own clips (WandererSkinned.request_slash),
+## and the trail follows its blade.
 
 const ModelH := preload("res://scripts/wanderer_model_h.gd")
 
@@ -38,16 +37,7 @@ const DASH_SPEED := 19.0
 const DASH_COOLDOWN := 0.5
 const DASH_BUFFER := 0.3
 const DASH_CARRY_OUT := 0.1  # s: after a dash attack's dodge, its speed eases into the stab's own steps
-const SWING_TIME := 0.42
 const GHOST_LIFE := 0.32
-
-# ----- right (sword) arm poses: Vector4(yaw, pitch, wrist, twist) -----
-const REST_R := Vector4(-0.3, -0.35, -1.05, 0.0)
-const WIND_R := Vector4(-1.9, -1.15, -0.45, -0.35)
-const END_R := Vector4(0.95, -1.35, -0.25, 0.5)
-const BAL_R := Vector4(-0.45, -0.9, -0.6, 0.0)  # sword arm forward, blade toward the target
-const SWING_WIND := 0.2       # phases, as fractions of SWING_TIME
-const SWING_SLASH_END := 0.5
 
 # ----- fire arm + body poses -----
 # yaw/pitch: left shoulder (YXZ), elbow: bend (negative folds the forearm up),
@@ -65,20 +55,10 @@ const THROW_FOLLOW := 0.3
 const THROW_END := 0.62
 const POSE_SPRING := 22.0    # ~0.22 s ease into / out of the hold
 
-const TRAIL_SEG := 22
-# a skinned model's sword trail: a ribbon through the blade's last few frames
+# the sword trail: a ribbon through the blade's last few frames
 const BLADE_TRAIL_TIME := 0.12  # seconds of the blade's path it shows
 const BLADE_TRAIL_SPEED := Vector2(14.0, 26.0)  # m/s of the tip, in his own frame: no trail below x, full above y
 const BLADE_TRAIL_SUB := 4      # ribbon steps per frame (a smooth curve through the frames' blade places)
-
-# ----- walk cycle and cloth -----
-const STEP_RATE := 2.6       # walk phase (radians) per unit traveled
-const HIP_SWING := 0.5       # radians at full speed
-const KNEE_BEND := 0.85
-const CAPE_DRAG := 0.065     # hem trails this far per unit of speed
-const CAPE_MAX := 0.45
-const CAPE_SPRING := 70.0    # stiffness (1/s^2): a slow, soft swing
-const CAPE_DAMP := 6.5
 
 ## Set by main before _ready.
 var camera: Camera3D
@@ -104,32 +84,14 @@ var _hit_sound: AudioStreamPlayer
 var yaw := 0.0
 var cast_pose := PackedFloat32Array(REST_L)
 
-var lean: Node3D
-var facing: Node3D
-var twist: Node3D
-var left_shoulder: Node3D
-var left_elbow: Node3D
-var left_hand: Node3D
-var right_shoulder: Node3D
-var sword: Node3D
+var lean: Node3D       # velocity lean, squash
+var facing: Node3D     # aim yaw
+var left_hand: Node3D  # where the flame sits (the body moves it to his left wrist)
 
-var _rig: WandererModel.Rig
-var _skinned: WandererSkinned  # set for a skinned model (model H) instead of the joints
-var _walk_phase := 0.0
-var _walk_amount := 0.0
-var _walk_dir := Vector3.BACK
-var _cape_off := Vector3.ZERO  # hem offset, facing space
-var _cape_vel := Vector3.ZERO
-var _prev_yaw := 0.0
-var _prev_local_vel := Vector3.ZERO
+var _skinned: WandererSkinned  # the body (model H)
 var _squash := 0.0
 var _cast_vel := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
 var _throw_from := PackedFloat32Array(REST_L)
-var _swing_blend := 0.0  # sword swing overrides the balance reach
-var _swing_active := false
-var _swing_t := 0.0
-var _swing_queued := false
-var _pose := REST_R
 var _dash_buffer := 0.0  # s a dodge press is still remembered (DASH_BUFFER)
 var _dash_t := 0.0
 var _dash_since := 99.0  # s since the last dodge started
@@ -144,18 +106,16 @@ var _ghost_timer := 0.0
 
 var _trail: MeshInstance3D
 var _trail_mesh: ArrayMesh
-var _blade_hist: Array[PackedVector3Array] = []  # skinned sword, oldest first: [base, tip] in the facing node's space
+var _blade_hist: Array[PackedVector3Array] = []  # the sword, oldest first: [base, tip] in the facing node's space
 var _blade_glow := PackedFloat32Array()          # ... how bright the trail is there
 var _blade_age := PackedFloat32Array()           # ... seconds ago
 var _ghosts: Array[Ghost] = []
 var _ghost_cursor := 0
-var _source_nodes: Array[Node3D] = []
 
 
 class Ghost:
 	var root: Node3D
-	var nodes: Array[Node3D] = []
-	var skeleton: Skeleton3D  # a skinned model's afterimage
+	var skeleton: Skeleton3D
 	var material: ShaderMaterial
 	var age := 0.0
 	var active := false
@@ -172,42 +132,26 @@ func _ready() -> void:
 	_dodge_sound.volume_db = DODGE_DB
 	add_child(_dodge_sound)
 	_build_body()
-	if _skinned == null:
+	_build_ghosts()
+	if _skinned.has_sword():
 		_build_trail()
-		_build_ghosts()
-	else:
-		_build_skinned_ghosts()
-		if _skinned.has_sword():
-			_build_trail()
-		_skinned.special_struck.connect(_special_strike)
+	_skinned.special_struck.connect(_special_strike)
 
 
 # =====================================================================
 # Body
 # =====================================================================
 
+## The body: model H (wanderer_model_h.gd), the Mixamo-rigged wanderer, under the lean and facing nodes. It poses
+## itself (WandererSkinned.animate, called from tick).
 func _build_body() -> void:
-	lean = Node3D.new()     # velocity lean, bob, squash
+	lean = Node3D.new()
 	lean.rotation_order = EULER_ORDER_XYZ
-	facing = Node3D.new()   # aim yaw
+	facing = Node3D.new()
 	add_child(lean)
 	lean.add_child(facing)
-	_rig = _build_model(facing)
-	_skinned = _rig.skinned
-	left_hand = _rig.left_hand
-	if _skinned != null:
-		return  # no joints: it poses itself (WandererSkinned.animate, called from tick)
-	twist = _rig.twist      # upper body twist during sword swing and throws
-	left_shoulder = _rig.left_shoulder
-	left_elbow = _rig.left_elbow
-	right_shoulder = _rig.right_shoulder
-	sword = _rig.sword
-	_apply_right_pose(_pose)
-
-
-## The player's model: H (wanderer_model_h.gd), the Mixamo-rigged wanderer.
-static func _build_model(parent: Node3D) -> WandererModel.Rig:
-	return ModelH.build(parent)
+	_skinned = ModelH.build(facing)
+	left_hand = _skinned.left_hand
 
 
 # =====================================================================
@@ -220,18 +164,17 @@ func debug_state() -> String:
 		Vector2(vel.x, vel.z).length(), rad_to_deg(yaw)]
 	if _dash_t > 0.0:
 		line += " DODGE %.2f" % _dash_t
-	if _skinned != null:
-		line += " | " + _skinned.debug_state()
-		# the dash attack's lock, and each enemy as the lock sees it (why it could or could not lock)
-		line += " | dash: window %s attack %s locked %s target %s" % [_skinned.dash_window,
-			_skinned.dash_attack_active(), _dash_locked, String(_dash_target.name) if _dash_target != null and is_instance_valid(_dash_target) else "-"]
-		for n in get_tree().get_nodes_in_group(&"enemies"):
-			if n is Zombie:
-				var z := n as Zombie
-				var from_start := Vector3(z.position.x - _dash_from.x, 0.0, z.position.z - _dash_from.z)
-				line += " | %s %s %.2f m (from dodge start %.2f m, %.0f deg off the dodge)" % [String(z.name), z.state_name(),
-					Vector2(z.position.x - position.x, z.position.z - position.z).length(), from_start.length(),
-					rad_to_deg(_dash_dir0.angle_to(from_start)) if from_start.length() > 0.001 and _dash_dir0 != Vector3.ZERO else 0.0]
+	line += " | " + _skinned.debug_state()
+	# the dash attack's lock, and each enemy as the lock sees it (why it could or could not lock)
+	line += " | dash: window %s attack %s locked %s target %s" % [_skinned.dash_window,
+		_skinned.dash_attack_active(), _dash_locked, String(_dash_target.name) if _dash_target != null and is_instance_valid(_dash_target) else "-"]
+	for n in get_tree().get_nodes_in_group(&"enemies"):
+		if n is Zombie:
+			var z := n as Zombie
+			var from_start := Vector3(z.position.x - _dash_from.x, 0.0, z.position.z - _dash_from.z)
+			line += " | %s %s %.2f m (from dodge start %.2f m, %.0f deg off the dodge)" % [String(z.name), z.state_name(),
+				Vector2(z.position.x - position.x, z.position.z - position.z).length(), from_start.length(),
+				rad_to_deg(_dash_dir0.angle_to(from_start)) if from_start.length() > 0.001 and _dash_dir0 != Vector3.ZERO else 0.0]
 	return line
 
 
@@ -242,7 +185,7 @@ func request_dash() -> void:
 ## The sword's blade in world space, [base, tip], while it cuts (its trail glows); empty
 ## otherwise. Enemies test it for sword hits (zombie.gd).
 func sword_cut() -> PackedVector3Array:
-	if _skinned == null or not _skinned.sword_out() or not _skinned.cutting() or _skinned.special_swing():  # (the special hits by its wave)
+	if not _skinned.sword_out() or not _skinned.cutting() or _skinned.special_swing():  # (the special hits by its wave)
 		return PackedVector3Array()
 	return _skinned.blade_points()
 
@@ -283,7 +226,7 @@ const DASH_STEER := 10.0
 
 ## True while the dash attack plays locked on a target that can still be hit.
 func _dash_homing() -> bool:
-	return _dash_target != null and is_instance_valid(_dash_target) and _dash_target.blocks_lunge() 		and _skinned != null and _skinned.dash_attack_active()
+	return _dash_target != null and is_instance_valid(_dash_target) and _dash_target.blocks_lunge() 		and _skinned.dash_attack_active()
 
 
 ## Locked on: turns the dash (and his facing, through heavy_yaw) toward the target, and
@@ -319,7 +262,7 @@ const DASH_ATTACK_GRACE := 0.2
 ## The way a swing starting now lunges: a dash attack along its dodge (turned to its target
 ## when locked on: _lock_dash, _home_dash), never toward the mouse; other swings the aim.
 func _dash_lunge_yaw(aim_yaw: float) -> float:
-	if _skinned == null or not _skinned.dash_attack_active():
+	if not _skinned.dash_attack_active():
 		return aim_yaw
 	if not _dash_locked:
 		_dash_locked = true
@@ -399,15 +342,13 @@ func sword_hitstun() -> float:
 
 ## The playing sword attack: the combo's swing 0, 1 or 2; -1 for the dash attack (or none).
 func sword_swing() -> int:
-	if _skinned == null or _skinned.dash_swing():
+	if _skinned.dash_swing():
 		return -1
 	return _skinned.swing_index()
 
 
 ## How many frames the playing sword attack's hit freezes the game (HITSTOP_*).
 func sword_hitstop() -> int:
-	if _skinned == null:
-		return HITSTOP_COMBO[0]
 	if _skinned.dash_swing():
 		return HITSTOP_DASH
 	return HITSTOP_COMBO[clampi(_skinned.swing_index(), 0, HITSTOP_COMBO.size() - 1)]
@@ -426,7 +367,7 @@ var _special_cut: Dictionary[int, bool] = {}   # (the enemies its dash has cut, 
 
 
 func request_special() -> void:
-	if _skinned == null or dodging() or _special_since < SPECIAL_COOLDOWN:
+	if dodging() or _special_since < SPECIAL_COOLDOWN:
 		return
 	if _skinned.request_special():
 		_special_since = 0.0
@@ -477,17 +418,9 @@ func play_hit(swing: int) -> void:
 
 
 func request_swing() -> void:
-	if _skinned != null:
-		_skinned.request_slash()  # (a skinned model without a sword ignores it)
-		return
-	if not _swing_active:
-		_swing_active = true
-		_swing_t = 0.0
-	elif _swing_t / SWING_TIME > 0.55:
-		_swing_queued = true
+	_skinned.request_slash()  # (a body without a sword ignores it)
 
 
-## The pose values at the moment the throw starts (the throw animates from here).
 ## Takes `amount` from his health (not below 0).
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
@@ -509,6 +442,7 @@ func dodging() -> bool:
 	return _dash_t > 0.0
 
 
+## The pose values at the moment the throw starts (the throw animates from here).
 func begin_throw() -> void:
 	_throw_from = cast_pose.duplicate()
 
@@ -549,10 +483,10 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	if has_input:
 		move = move.normalized()
 
-	# aim direction (a skinned model's heavy swing holds him on the way he lunges)
+	# aim direction (a heavy swing holds him on the way he lunges)
 	var aim := Vector3(aim_point.x - position.x, 0.0, aim_point.z - position.z)
 	var aim_yaw := atan2(aim.x, aim.z) if aim.length() > 0.05 else yaw
-	if _skinned != null and _skinned.heavy_holds_aim():
+	if _skinned.heavy_holds_aim():
 		yaw = U.angle_damp(yaw, _skinned.heavy_yaw, WandererSkinned.HEAVY_AIM_RATE, dt)
 	elif aim.length() > 0.05:
 		yaw = U.angle_damp(yaw, aim_yaw, 22.0, dt)
@@ -573,19 +507,17 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_ghost_timer = 0.0
 		_squash = 0.3
 		_dodge_sound.play()
-		if _skinned != null:
-			_skinned.cancel_stop()
-			_skinned.dodge()  # (the combo starts over; a click during it gives the dash attack)
-	if _skinned != null:
-		_skinned.dodging = _dash_t > 0.0
-		# the dodge and the grace after it, until this dodge's dash attack has started: a click
-		# after that goes on into the combo, not into a second stab
-		_skinned.dash_window = _dash_since < DASH_TIME + DASH_ATTACK_GRACE and not _dash_locked
+		_skinned.cancel_stop()
+		_skinned.dodge()  # (the combo starts over; a click during it gives the dash attack)
+	_skinned.dodging = _dash_t > 0.0
+	# the dodge and the grace after it, until this dodge's dash attack has started: a click
+	# after that goes on into the combo, not into a second stab
+	_skinned.dash_window = _dash_since < DASH_TIME + DASH_ATTACK_GRACE and not _dash_locked
 
 	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else (Caster.ROCK_WALK if caster.rock_holding else 1.0))
 	if _dash_t > 0.0:
 		_dash_t -= dt
-		if not _dash_locked and _skinned != null and _skinned.dash_attack_active():
+		if not _dash_locked and _skinned.dash_attack_active():
 			_dash_locked = true
 			_lock_dash()
 		var k := maxf(0.0, _dash_t / DASH_TIME)
@@ -594,7 +526,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		if _ghost_timer <= 0.0:
 			_spawn_ghost()
 			_ghost_timer = 0.035
-		var dash_attack := _skinned != null and _skinned.dash_attack_active()
+		var dash_attack := _skinned.dash_attack_active()
 		if dash_attack:
 			# a click in the dodge: the stab plays, along the dodge, while the dodge carries him the rest of its way
 			_skinned.heavy_tick(dt, atan2(_dash_dir.x, _dash_dir.z), vel, false)
@@ -609,7 +541,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 				_dash_carry_t = 0.0
 			if not _dash_homing():
 				vel = _dash_dir * max_speed
-	elif _skinned != null and _skinned.heavy_tick(dt, _dash_lunge_yaw(aim_yaw), vel, has_input):
+	elif _skinned.heavy_tick(dt, _dash_lunge_yaw(aim_yaw), vel, has_input):
 		vel = _skinned.heavy_velocity  # the heavy swing's lunge: its clip's own steps (move keys wait)
 		if _dash_carry_t < DASH_CARRY_OUT:  # (the dash attack's dodge easing off)
 			vel = _dash_carry.lerp(vel, smoothstep(0.0, DASH_CARRY_OUT, _dash_carry_t))
@@ -619,7 +551,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 			vel = _home_dash(dt)  # locked on (also clicked just after the dodge): slide and turn to him
 		elif not _skinned.special_swing() and (_dash_blocked(ahead) if _skinned.dash_swing() else _enemy_ahead(ahead)):  # (the special dashes through)
 			vel = Vector3.ZERO  # an enemy in reach: the swing roots him and hits in place (as in Hades)
-	elif _skinned != null and _skinned.stop_tick(dt, self, has_input):
+	elif _skinned.stop_tick(dt, self, has_input):
 		vel = _skinned.stop_velocity  # the run-to-stop clip's own steps set the pace
 	else:
 		var target := move * max_speed
@@ -629,35 +561,26 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 
 	var was := position
 	position = _resolve_collisions(position + vel * dt)
-	if _skinned != null and _skinned.special_dashing():
+	if _skinned.special_dashing():
 		_special_dash_hits(was)
 
-	# body motion: lean into velocity, walk bob, squash
-	var speed := Vector2(vel.x, vel.z).length()
-	_walk_phase += minf(speed, MOVE_SPEED) * dt * STEP_RATE
-	var stop_w := maxf(_skinned.stop_blend(), _skinned.heavy_blend()) if _skinned != null else 0.0
+	# body motion: lean into velocity, squash (the clips bob on their own)
+	var stop_w := maxf(_skinned.stop_blend(), _skinned.heavy_blend())
 	var lean_k := 0.028 * (1.0 - stop_w)  # a run-to-stop clip (or the heavy swing) leans him itself ...
 	var lean_rate := 10.0 + 20.0 * stop_w  # ... and plants a foot ahead of him: unlean quickly
 	lean.rotation.x = U.damp(lean.rotation.x, vel.z * lean_k, lean_rate, dt)
 	lean.rotation.z = U.damp(lean.rotation.z, -vel.x * lean_k, lean_rate, dt)
-	if _skinned == null:  # a skinned model's clips bob on their own
-		lean.position.y = absf(sin(_walk_phase)) * 0.035 * minf(1.0, speed / MOVE_SPEED)
 	_squash = U.damp(_squash, 0.0, 9.0, dt)
 	lean.scale = Vector3(1.0 + _squash * 0.6, 1.0 - _squash, 1.0 + _squash * 0.6)
 	facing.rotation.y = yaw
 
 	_tick_fire_arm(dt, time)
-	if _skinned != null:
-		_skinned.dash_aim_on = _dash_target != null and is_instance_valid(_dash_target) and _skinned.dash_swing()
-		if _skinned.dash_aim_on:
-			_skinned.dash_aim = _dash_target.chest_point()
-		_skinned.animate(dt, self)
-		if _skinned.has_sword():
-			_tick_blade_trail(dt)
-	else:
-		_tick_sword_arm(dt, time)
-		_tick_legs(dt, speed)
-		_tick_cloth(dt, speed)
+	_skinned.dash_aim_on = _dash_target != null and is_instance_valid(_dash_target) and _skinned.dash_swing()
+	if _skinned.dash_aim_on:
+		_skinned.dash_aim = _dash_target.chest_point()
+	_skinned.animate(dt, self)
+	if _skinned.has_sword():
+		_tick_blade_trail(dt)
 
 
 # left arm + body: spring into the quarterback hold while charging, keyframed overhand throw on release
@@ -690,9 +613,6 @@ func _tick_fire_arm(dt: float, time: float) -> void:
 			if k == P.PITCH:
 				target += sin(time * 1.9) * 0.03
 			_spring_pose(k, target, dt)
-	if _skinned == null:
-		left_shoulder.rotation = Vector3(cast_pose[P.PITCH], cast_pose[P.YAW], 0.0)
-		left_elbow.rotation.x = cast_pose[P.ELBOW]
 
 
 # critically damped spring: eases in and out, and keeps velocity when interrupted
@@ -705,101 +625,8 @@ func _spring_pose(k: int, target: float, dt: float) -> void:
 	_cast_vel[k] = (_cast_vel[k] - w * j * dt) * e
 
 
-static func _swing_pose(p: float) -> Vector4:
-	if p < SWING_WIND:
-		return REST_R.lerp(WIND_R, U.ease_out_quad(p / SWING_WIND))
-	if p < SWING_SLASH_END:
-		return WIND_R.lerp(END_R, U.ease_out_cubic((p - SWING_WIND) / (SWING_SLASH_END - SWING_WIND)))
-	return END_R.lerp(REST_R, U.ease_in_out_quad((p - SWING_SLASH_END) / (1.0 - SWING_SLASH_END)))
-
-
-func _apply_right_pose(pose: Vector4) -> void:
-	right_shoulder.rotation = Vector3(pose.y, pose.x, 0.0)
-	sword.rotation.x = pose.z
-	twist.rotation = Vector3(cast_pose[P.LEAN], pose.w + cast_pose[P.TWIST], cast_pose[P.ROLL])
-
-
-# right arm: sword (reaches forward for balance during the charge / throw unless swinging)
-func _tick_sword_arm(dt: float, time: float) -> void:
-	if _swing_active:
-		_swing_t += dt
-		if _swing_t >= SWING_TIME:
-			if _swing_queued:
-				_swing_t = 0.0
-				_swing_queued = false
-			else:
-				_swing_active = false
-	if _swing_active:
-		_pose = _swing_pose(_swing_t / SWING_TIME)
-	else:
-		_pose = Vector4(REST_R.x + sin(time * 1.3) * 0.03, REST_R.y + sin(time * 1.7) * 0.03, REST_R.z, 0.0)
-	_swing_blend = U.damp(_swing_blend, 1.0 if _swing_active else 0.0, 25.0, dt)
-	var bal := cast_pose[P.BAL] * (1.0 - _swing_blend)
-	_pose.x = lerpf(_pose.x, BAL_R.x, bal)
-	_pose.y = lerpf(_pose.y, BAL_R.y, bal)
-	_pose.z = lerpf(_pose.z, BAL_R.z, bal)
-	_apply_right_pose(_pose)
-
-	if _swing_active:
-		_update_trail(_swing_t / SWING_TIME)
-	else:
-		_trail.visible = false
-
-
 # =====================================================================
-# Walk cycle and cloth
-# =====================================================================
-
-## Legs swing along the direction of travel (he may strafe while aiming); the pelvis
-## follows a part of the upper body's twist; the feet stay level.
-func _tick_legs(dt: float, speed: float) -> void:
-	var local_vel := Basis(Vector3.UP, yaw).inverse() * Vector3(vel.x, 0.0, vel.z)
-	if speed > 0.3:
-		_walk_dir = _walk_dir.slerp(local_vel.normalized(), 1.0 - exp(-12.0 * dt)).normalized()
-	_walk_amount = U.damp(_walk_amount, minf(1.0, speed / MOVE_SPEED), 10.0, dt)
-	_rig.pelvis.rotation.y = twist.rotation.y * 0.35
-	var axis := _walk_dir.cross(Vector3.UP).normalized()
-	for i in 2:
-		var ph := _walk_phase + PI * i
-		var swing := sin(ph) * HIP_SWING * _walk_amount
-		var bend := (maxf(0.0, cos(ph)) * KNEE_BEND + 0.1) * _walk_amount
-		var roll := 0.035 if i == 0 else -0.035  # slight A stance
-		var hip_b := Basis(axis, swing) * Basis(Vector3.BACK, roll)
-		var knee_b := Basis(Vector3.RIGHT, bend)
-		_rig.hips[i].basis = hip_b
-		_rig.knees[i].basis = knee_b
-		_rig.ankles[i].basis = (hip_b * knee_b).inverse()
-
-
-## Cape and tunic sway: a soft spring pulls the hem toward where drag and turning put
-## it (behind the motion, lifted a little, lagging turns) and lets it settle when still.
-func _tick_cloth(dt: float, speed: float) -> void:
-	if dt <= 0.0:
-		return
-	var local_vel := Basis(Vector3.UP, yaw).inverse() * Vector3(vel.x, 0.0, vel.z)
-	var turn := angle_difference(_prev_yaw, yaw) / dt
-	_prev_yaw = yaw
-	var target := -local_vel * CAPE_DRAG
-	target.y = minf(speed, 12.0) * CAPE_DRAG * 0.35
-	target.x += clampf(turn * 0.03, -0.25, 0.25)
-	# a jolt when he speeds up or stops short
-	var accel := (local_vel - _prev_local_vel) / dt
-	_prev_local_vel = local_vel
-	_cape_vel -= Vector3(accel.x, 0.0, accel.z) * 0.012
-	_cape_vel += ((target - _cape_off) * CAPE_SPRING - _cape_vel * CAPE_DAMP) * dt
-	_cape_off += _cape_vel * dt
-	if _cape_off.length() > CAPE_MAX:
-		_cape_off = _cape_off.normalized() * CAPE_MAX
-	var ripple := 0.35 + 0.65 * minf(1.0, speed / MOVE_SPEED)
-	_rig.cape_mat.set_shader_parameter("sway", twist.basis.inverse() * _cape_off)
-	_rig.cape_mat.set_shader_parameter("ripple", ripple)
-	var swish := _walk_dir * sin(_walk_phase) * 0.04 * _walk_amount
-	_rig.tunic_mat.set_shader_parameter("sway", _rig.pelvis.basis.inverse() * (_cape_off * 0.3 + swish))
-	_rig.tunic_mat.set_shader_parameter("ripple", ripple * 0.4)
-
-
-# =====================================================================
-# Sword swing trail (ribbon sampled from the actual arm poses)
+# Sword trail
 # =====================================================================
 
 func _build_trail() -> void:
@@ -817,52 +644,7 @@ func _build_trail() -> void:
 	add_child(_trail)
 
 
-## A blade point in the facing node's space for a given sword-arm pose (twist -> shoulder -> hand -> sword).
-func _blade_point(pose: Vector4, local_y: float) -> Vector3:
-	var tw := Basis.from_euler(Vector3(cast_pose[P.LEAN], pose.w + cast_pose[P.TWIST], cast_pose[P.ROLL]), EULER_ORDER_XYZ)
-	var sh := Basis.from_euler(Vector3(pose.y, pose.x, 0.0), EULER_ORDER_YXZ)
-	var sw := Basis.from_euler(Vector3(pose.z, 0.0, 0.0), EULER_ORDER_XYZ)
-	return twist.position + tw * (right_shoulder.position + sh * (Vector3(0, -WandererModel.SWORD_ARM_LEN, 0) + sw * Vector3(0, local_y, 0)))
-
-
-func _update_trail(p: float) -> void:
-	var head := minf(p, SWING_SLASH_END)
-	var tail := maxf(SWING_WIND, p - 0.24)
-	var fade := 1.0 if p <= SWING_SLASH_END else 1.0 - (p - SWING_SLASH_END) / 0.2
-	if head <= SWING_WIND + 0.001 or fade <= 0.0:
-		_trail.visible = false
-		return
-	_trail.visible = true
-
-	var verts := PackedVector3Array()
-	var col_rg := PackedVector2Array()
-	var col_b := PackedVector2Array()
-	for i in TRAIL_SEG + 1:
-		var k := float(i) / TRAIL_SEG
-		var pose := _swing_pose(lerpf(tail, head, k))
-		verts.append(_blade_point(pose, -0.97))
-		verts.append(_blade_point(pose, -0.4))
-		var b := pow(k, 1.6) * fade
-		col_rg.append(Vector2(1.3 * b, 1.0 * b))
-		col_b.append(Vector2(0.75 * b, 0.0))
-		col_rg.append(Vector2(0.12 * b, 0.08 * b))
-		col_b.append(Vector2(0.05 * b, 0.0))
-	var index := PackedInt32Array()
-	for i in TRAIL_SEG:
-		var a := i * 2
-		index.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_TEX_UV] = col_rg
-	arrays[Mesh.ARRAY_TEX_UV2] = col_b
-	arrays[Mesh.ARRAY_INDEX] = index
-	_trail_mesh.clear_surfaces()
-	_trail_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_trail.global_transform = facing.global_transform
-
-
-## A skinned model's sword trail: the blade's place each frame (in the facing node's space, so
+## The sword trail: the blade's place each frame (in the facing node's space, so
 ## it keeps its shape as he moves and turns), shown for BLADE_TRAIL_TIME as a ribbon through
 ## those places. It glows only where the tip moves fast and a swing has the arm.
 func _tick_blade_trail(dt: float) -> void:
@@ -931,36 +713,8 @@ static func _catmull(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -
 # Dash afterimages
 # =====================================================================
 
-static func _collect(n: Node, out: Array[Node3D]) -> void:
-	if n is Node3D:
-		out.append(n as Node3D)
-	for c in n.get_children():
-		_collect(c, out)
-
-
+## The afterimages: copies of his skeleton and mesh, frozen in the pose of the moment they are spawned.
 func _build_ghosts() -> void:
-	_collect(lean, _source_nodes)
-	for _i in 8:
-		var g := Ghost.new()
-		g.material = Mats.additive(Vector3(0.9, 0.3, 0.06), 0.0)
-		var clone := lean.duplicate() as Node3D
-		_collect(clone, g.nodes)
-		for n in g.nodes:
-			if n is MeshInstance3D:
-				var mi := n as MeshInstance3D
-				mi.material_override = g.material
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		g.root = Node3D.new()
-		g.root.add_child(clone)
-		g.root.top_level = true
-		g.root.visible = false
-		add_child(g.root)
-		_ghosts.append(g)
-
-
-## A skinned model's afterimages: copies of its skeleton and mesh, frozen in the pose
-## of the moment they are spawned.
-func _build_skinned_ghosts() -> void:
 	for _i in 8:
 		var g := Ghost.new()
 		g.material = Mats.additive(Vector3(0.9, 0.3, 0.06), 0.0)
@@ -976,12 +730,7 @@ func _build_skinned_ghosts() -> void:
 func _spawn_ghost() -> void:
 	var g := _ghosts[_ghost_cursor]
 	_ghost_cursor = (_ghost_cursor + 1) % _ghosts.size()
-	if g.skeleton != null:
-		_skinned.pose_ghost(g.skeleton, g.root)
-	else:
-		for i in _source_nodes.size():
-			g.nodes[i].transform = _source_nodes[i].transform
-		g.root.global_position = global_position
+	_skinned.pose_ghost(g.skeleton, g.root)
 	g.root.visible = true
 	g.active = true
 	g.age = 0.0
