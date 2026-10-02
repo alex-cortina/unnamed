@@ -21,10 +21,27 @@ var _sparks: Array[MeshInstance3D] = []
 var _materials: Dictionary[int, ShaderMaterial] = {}
 var gate_hall := false
 var _torches: Array[Vector3] = []
+## Rooms 2 to 7 of a run: their own shapes (RoomLayouts), built here as a blockout (the user's call: boxes first,
+## walked through, before any art), or null (the square rooms).
+var layout: RoomLayouts.Layout
+var _walkable: Dictionary[Vector2i, bool] = {}  # the layout's floor cells (1 m) a creature can stand in
+var _field_goal := Vector2i(1 << 20, 0)         # the cell the cached path field leads to ...
+var _field: Dictionary[Vector2i, int] = {}       # ... and each cell's steps to it
+
+const LAYOUT_WALL_HIGH := 3.4   # m: a layout's back walls (away from the camera) ...
+const LAYOUT_WALL_LOW := 1.36   # ... and its front walls, 40% of them (the user's call for the square rooms)
+const LAYOUT_PILLAR := 3.4      # its pillars' height, and its middle block's
+const LAYOUT_BLOCK := 2.4
+const SPAWN_CLEAR := 5.0        # m: no creature starts this close to where he comes in
 
 
 func _ready() -> void:
 	name = "PrisonGateHall" if gate_hall else "LowPolyPrison"
+	if gate_hall and PrisonRun.active and "--gate-hall-blockout" not in OS.get_cmdline_user_args():
+		layout = RoomLayouts.for_room(PrisonRun.room_number)
+	if layout != null:
+		_build_layout()
+		return
 	_torches.assign(TORCHES)
 	if gate_hall:
 		_torches.pop_back()
@@ -63,6 +80,8 @@ func _ready() -> void:
 
 
 func player_spawn() -> Vector3:
+	if layout != null:
+		return Vector3(layout.entry.x - 1.6, 0, layout.entry.y)
 	return to_global(Vector3(0, 0, 4.0) if gate_hall else CELL_SPAWN)
 
 
@@ -70,8 +89,31 @@ func crystal_spawn() -> Vector3:
 	return Vector3(2.25, 0, 9.05)
 
 
+## The middle of the exit gate's opening, in the world (for tests, and anything that points the way out).
+func exit_point() -> Vector3:
+	if layout != null:
+		return Vector3(layout.exit.x, 1.4, layout.exit.y)
+	return to_global(Vector3(0, 1.4, -7.29))
+
+
+## The middle of the entry gate's opening (the run comes in there; it never leads back).
+func entry_point() -> Vector3:
+	if layout != null:
+		return Vector3(layout.entry.x, 1.0, layout.entry.y)
+	return to_global(Vector3(0, 1.4, 7.29))
+
+
+## Where a cleared room's crystal appears.
+func reward_spawn() -> Vector3:
+	if layout != null:
+		return Vector3(layout.reward.x, 0, layout.reward.y)
+	return Vector3.ZERO
+
+
 ## Pick the gate itself in 3D, so clicking it cannot also trigger a sword strike.
 func gate_destination(screen_point: Vector2, camera: Camera3D) -> int:
+	if layout != null:
+		return _layout_gate(screen_point, camera)
 	var origin := to_local(camera.project_ray_origin(screen_point))
 	var direction := global_basis.inverse() * camera.project_ray_normal(screen_point)
 	if absf(direction.z) < 0.0001:
@@ -92,6 +134,8 @@ func gate_destination(screen_point: Vector2, camera: Camera3D) -> int:
 
 ## Keep the arrival area free; spread even the largest wave across the open floor.
 func encounter_positions(count: int) -> Array[Vector3]:
+	if layout != null:
+		return _layout_positions(count)
 	var points: Array[Vector3] = []
 	for column in 5:
 		for row in 6:
@@ -104,6 +148,8 @@ func encounter_positions(count: int) -> Array[Vector3]:
 
 ## Route through the cell doorway instead of chasing straight through its wall.
 func enemy_goal(from: Vector3, goal: Vector3) -> Vector3:
+	if layout != null:
+		return _layout_goal(from, goal)
 	if not gate_hall:
 		if from.z < 6.5 and goal.z > 6.5:
 			return Vector3(2.25, 0, 6.7)
@@ -127,6 +173,11 @@ func constrain_enemy(previous: Vector3, proposed: Vector3) -> Vector3:
 
 
 func movement_bounds() -> Rect2:
+	if layout != null:
+		var all := layout.floors[0]
+		for r in layout.floors:
+			all = all.merge(r)
+		return all.grow(0.45)
 	if gate_hall:
 		return Rect2(-7.35, -7.35, 14.7, 14.7)
 	return Rect2(-7.35, -7.35, 14.7, 19.65)
@@ -137,18 +188,42 @@ func camera_yard_limited() -> bool:
 
 
 func _clip_to_floor(point: Vector3) -> Vector3:
-	if gate_hall:
+	if gate_hall and layout == null:
 		return Vector3(clampf(point.x, -WALK_LIMIT, WALK_LIMIT), point.y, clampf(point.z, -WALK_LIMIT, WALK_LIMIT))
 	var at := Vector2(point.x, point.z)
 	var nearest := at
 	var distance := INF
-	for region in FLOOR_REGIONS:
+	var regions: Array[Rect2] = FLOOR_REGIONS
+	if layout != null:
+		regions = layout.floors
+	for region in regions:
 		var candidate := Vector2(clampf(at.x, region.position.x, region.end.x), clampf(at.y, region.position.y, region.end.y))
 		var d := at.distance_squared_to(candidate)
 		if d < distance:
 			distance = d
 			nearest = candidate
+	if layout != null:  # (and his radius off the wall blocks round him: each 1 m cell that is not floor)
+		var cell := Vector2i(floori(nearest.x), floori(nearest.y))
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var c := cell + Vector2i(dx, dz)
+				if _floor_cell(c):
+					continue
+				var box := Rect2(Vector2(c), Vector2.ONE)
+				var near := Vector2(clampf(nearest.x, box.position.x, box.end.x), clampf(nearest.y, box.position.y, box.end.y))
+				var off := nearest - near
+				if off.length() < Wizard.RADIUS:
+					nearest = near + (off.normalized() if off.length() > 0.0001 else -Vector2(dx, dz).normalized()) * Wizard.RADIUS
 	return Vector3(nearest.x, point.y, nearest.y)
+
+
+## True if the layout's 1 m cell `c` (its corner at c) is floor.
+func _floor_cell(c: Vector2i) -> bool:
+	var centre := Vector2(c) + Vector2(0.5, 0.5)
+	for r in layout.floors:
+		if r.has_point(centre):
+			return true
+	return false
 
 
 func constrain_player(previous: Vector3, proposed: Vector3) -> Vector3:
@@ -162,6 +237,15 @@ func constrain_player(previous: Vector3, proposed: Vector3) -> Vector3:
 
 
 func contains_projectile(point: Vector3, radius: float) -> bool:
+	if layout != null:
+		var at := Vector2(point.x, point.z)
+		for b in layout.blocks:
+			if b.grow(radius).has_point(at):
+				return false
+		for r in layout.floors:
+			if r.grow(-radius).has_point(at):
+				return true
+		return false
 	if gate_hall:
 		return movement_bounds().grow(-radius).has_point(Vector2(point.x, point.z))
 	for region in FLOOR_REGIONS:
@@ -194,7 +278,11 @@ func _fit_materials(node: Node) -> void:
 		_fit_materials(child)
 
 
-func _lights() -> void:
+## The sun, the rim light and the torches' lights. `sun_parent`: where the sun and rim go (the layout rooms, unturned,
+## give a node turned as the square rooms are, so their light falls the same way); the torches go on the stage.
+func _lights(sun_parent: Node3D = null) -> void:
+	if sun_parent == null:
+		sun_parent = self
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Mats.srgb(0xffd08a)
 	sun.light_energy = Lights.energy(3.0)
@@ -205,12 +293,12 @@ func _lights() -> void:
 	sun.directional_shadow_max_distance = 45.0
 	sun.shadow_bias = 0.02
 	sun.shadow_normal_bias = 0.1
-	add_child(sun)
+	sun_parent.add_child(sun)
 	var rim := DirectionalLight3D.new()
 	rim.light_color = Mats.srgb(0x7299cf)
 	rim.light_energy = Lights.energy(0.9)
 	rim.basis = Basis.looking_at(Vector3(-6, -6, 8).normalized(), Vector3.UP)
-	add_child(rim)
+	sun_parent.add_child(rim)
 	for point in _torches:
 		var light := Lights.omni(0xff9b45, 24.0, 6.0)
 		light.position = point + Vector3(0.1, 0.25, 0.1)
@@ -227,3 +315,240 @@ func tick(_dt: float, time: float) -> void:
 		var life := fposmod(time * 0.45 + phase, 1.0)
 		_sparks[i].position = _torches[int(i / 4.0)] + Vector3(sin(time + float(i)) * life * 0.12, 0.4 + life * 0.75, 0.12)
 		_sparks[i].scale = Vector3.ONE * (0.018 * sin(life * PI))
+
+
+# =====================================================================
+# Layout rooms (rooms 2 to 7 of a run: RoomLayouts), as a blockout
+# =====================================================================
+
+## Builds a layout room: its floor, its walls round it (each 1 m cell outside the floor that touches it: tall on the
+## sides away from the camera, low on the two toward it), the gates (gaps in the outer wall, framed by posts and a
+## lintel), its blocks (pillars, the middle block), torches by the exit; and the cells its creatures can stand in.
+func _build_layout() -> void:
+	name = "PrisonLayoutRoom%d" % PrisonRun.room_number
+	Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
+	RenderingServer.global_shader_parameter_set(&"grade_amount", 0.35)
+	for b in layout.blocks:
+		obstacles.append(b)
+	var floor_st := _surface()
+	var high_st := _surface()
+	var low_st := _surface()
+	var block_st := _surface()
+	var base_st := _surface()
+	var gate_st := _surface()
+	var bounds := movement_bounds().grow(1.5)
+	_box(base_st, Vector3(bounds.get_center().x, -0.7, bounds.get_center().y), Vector3(bounds.size.x, 1.2, bounds.size.y))
+	for r in layout.floors:
+		_box(floor_st, Vector3(r.get_center().x, -0.1, r.get_center().y), Vector3(r.size.x, 0.2, r.size.y))
+	# the cells: floor, and the walls round it
+	var cells: Dictionary[Vector2i, bool] = {}
+	for r in layout.floors:
+		for z in range(int(r.position.y), int(r.end.y)):
+			for x in range(int(r.position.x), int(r.end.x)):
+				cells[Vector2i(x, z)] = true
+	var walls: Dictionary[Vector2i, bool] = {}
+	for c in cells:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var n := c + Vector2i(dx, dz)
+				if not cells.has(n):
+					walls[n] = true
+	for w in walls:
+		if _in_gate(w, layout.entry) or _in_gate(w, layout.exit):
+			continue
+		var high := _back_wall(w, cells)
+		var h := LAYOUT_WALL_HIGH if high else LAYOUT_WALL_LOW
+		_box(high_st if high else low_st, Vector3(w.x + 0.5, h * 0.5, w.y + 0.5), Vector3(1.0, h, 1.0))
+	# the gates: a post each side and a lintel over the exit; the entry's posts low, as its wall
+	for gate: Vector2 in [layout.exit, layout.entry]:
+		var outward := -1.0 if gate == layout.exit else 1.0
+		var x := gate.x + outward * 0.5
+		var h := LAYOUT_WALL_HIGH if gate == layout.exit else LAYOUT_WALL_LOW
+		for side: float in [-1.0, 1.0]:
+			_box(gate_st, Vector3(x, h * 0.5 + 0.1, gate.y + side * (RoomLayouts.GATE_WIDTH * 0.5 + 0.25)), Vector3(1.2, h + 0.2, 0.5))
+		if gate == layout.exit:
+			_box(gate_st, Vector3(x, h + 0.2, gate.y), Vector3(1.2, 0.5, RoomLayouts.GATE_WIDTH + 1.0))
+	for b in layout.blocks:
+		var h := LAYOUT_PILLAR if b.size.x < 3.0 else LAYOUT_BLOCK
+		_box(block_st, Vector3(b.get_center().x, h * 0.5, b.get_center().y), Vector3(b.size.x, h, b.size.y))
+	_add_surface(base_st, 0x354143)
+	_add_surface(floor_st, 0x6e7570)
+	_add_surface(high_st, 0x8a8a77)
+	_add_surface(low_st, 0x777e71)
+	_add_surface(block_st, 0x99947b)
+	_add_surface(gate_st, 0x4a4f4a)
+	# the cells a creature can stand in (floor, clear of the blocks), for their paths
+	for c in cells:
+		var centre := Vector2(c) + Vector2(0.5, 0.5)
+		var free := true
+		for b in layout.blocks:
+			if b.grow(0.4).has_point(centre):
+				free = false
+		if free:
+			_walkable[c] = true
+	# torches by the exit, on its wall
+	_torches.clear()
+	for side: float in [-1.0, 1.0]:
+		_torches.append(Vector3(layout.exit.x + 0.1, 2.35, layout.exit.y + side * (RoomLayouts.GATE_WIDTH * 0.5 + 0.9)))
+	var pivot := Node3D.new()
+	pivot.rotation.y = ROOM_YAW
+	add_child(pivot)
+	_lights(pivot)
+	var spark_material := Mats.lambert(Mats.LIT_ROOM, 0xffc864)
+	spark_material.set_shader_parameter("emissive", Mats.srgb(0xffc864) * 2.0)
+	for i in _torches.size() * 4:
+		var spark := Mats.mesh(Geo.icosahedron(), spark_material)
+		spark.position = _torches[int(i / 4.0)]
+		spark.scale = Vector3.ONE * 0.018
+		add_child(spark)
+		_sparks.append(spark)
+
+
+## True if wall cell `w` is in the gap of the gate at `gate` (a point on the +x or -x wall).
+func _in_gate(w: Vector2i, gate: Vector2) -> bool:
+	var on_wall := (w.x == int(gate.x)) if gate.x > 0.0 else (w.x == int(gate.x) - 1)
+	return on_wall and absf(w.y + 0.5 - gate.y) < RoomLayouts.GATE_WIDTH * 0.5
+
+
+## True if wall cell `w` stands tall: on a side of the floor away from the camera (-x or -z of it), or a corner
+## that meets such a wall; the walls on the floor's +x and +z sides (toward the camera) stand low.
+func _back_wall(w: Vector2i, cells: Dictionary[Vector2i, bool]) -> bool:
+	var low := false
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+		if cells.has(w + d):
+			if d.x > 0 or d.y > 0:
+				return true  # (the floor is on its +x or +z side: it is on the floor's -x or -z side)
+			low = true
+	if low:
+		return false
+	return not (cells.has(w + Vector2i(-1, -1)))  # (a corner: low only where two low walls meet)
+
+
+func _surface() -> SurfaceTool:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return st
+
+
+## A box centred at `c`, `s` in size, into `st` (flat faces, their normals out).
+func _box(st: SurfaceTool, c: Vector3, s: Vector3) -> void:
+	var h := s * 0.5
+	var faces: Array[Array] = [
+		[Vector3.RIGHT, Vector3(h.x, -h.y, h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z)],
+		[Vector3.LEFT, Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, -h.y, h.z), Vector3(-h.x, h.y, h.z), Vector3(-h.x, h.y, -h.z)],
+		[Vector3.UP, Vector3(-h.x, h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z)],
+		[Vector3.DOWN, Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z)],
+		[Vector3.BACK, Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z)],
+		[Vector3.FORWARD, Vector3(h.x, -h.y, -h.z), Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z)],
+	]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var a: Vector3 = f[1]
+		var b: Vector3 = f[2]
+		var cc: Vector3 = f[3]
+		var d: Vector3 = f[4]
+		for v: Vector3 in [a, cc, b, a, d, cc]:
+			st.set_normal(n)
+			st.add_vertex(c + v)
+
+
+func _add_surface(st: SurfaceTool, hex: int) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = Mats.lambert(Mats.LIT_ROOM, hex)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(mi)
+
+
+## The exit gate under the cursor: its opening on the -x wall.
+func _layout_gate(screen_point: Vector2, camera: Camera3D) -> int:
+	var origin := camera.project_ray_origin(screen_point)
+	var direction := camera.project_ray_normal(screen_point)
+	if absf(direction.x) < 0.0001:
+		return -1
+	var distance := (layout.exit.x - origin.x) / direction.x
+	if distance < 0.0:
+		return -1
+	var hit := origin + direction * distance
+	if absf(hit.z - layout.exit.y) > RoomLayouts.GATE_WIDTH * 0.5 or hit.y < 0.05 or hit.y > LAYOUT_WALL_HIGH:
+		return -1
+	return StageSelect.Kind.GATE_HALL
+
+
+## The wave's places: spread over the whole room (the user wants its shape to matter), each new one the free cell
+## furthest from the ones taken (and from his entry), never within SPAWN_CLEAR of where he comes in. Each wave is
+## laid out the same way every time (no randomness).
+func _layout_positions(count: int) -> Array[Vector3]:
+	var spawn := player_spawn()
+	var candidates: Array[Vector3] = []
+	for c in _walkable:
+		var p := Vector3(c.x + 0.5, 0, c.y + 0.5)
+		if p.distance_to(spawn) > SPAWN_CLEAR:
+			candidates.append(p)
+	candidates.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.x < b.x or (a.x == b.x and a.z < b.z))  # (a fixed order, so the result never changes)
+	var taken: Array[Vector3] = [spawn]
+	var points: Array[Vector3] = []
+	while points.size() < count and not candidates.is_empty():
+		var best := 0
+		var best_d := -1.0
+		for i in candidates.size():
+			var d := INF
+			for t in taken:
+				d = minf(d, candidates[i].distance_squared_to(t))
+			if d > best_d:
+				best_d = d
+				best = i
+		points.append(candidates[best])
+		taken.append(candidates[best])
+		candidates.remove_at(best)
+	return points
+
+
+## A creature at `from` going to `goal`: straight there if the way is clear, else the next cell along the shortest
+## way round (the path field to the goal's cell: steps across free cells).
+func _layout_goal(from: Vector3, goal: Vector3) -> Vector3:
+	if _clear_line(from, goal):
+		return goal
+	var goal_cell := Vector2i(floori(goal.x), floori(goal.z))
+	var from_cell := Vector2i(floori(from.x), floori(from.z))
+	if not _walkable.has(goal_cell) or not _walkable.has(from_cell):
+		return goal
+	if goal_cell != _field_goal:
+		_field_goal = goal_cell
+		_field.clear()
+		_field[goal_cell] = 0
+		var queue: Array[Vector2i] = [goal_cell]
+		var head := 0
+		while head < queue.size():
+			var c := queue[head]
+			head += 1
+			for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var n := c + d
+				if _walkable.has(n) and not _field.has(n):
+					_field[n] = _field[c] + 1
+					queue.append(n)
+	var best := from_cell
+	var best_steps: int = _field.get(from_cell, 1 << 20)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var n := from_cell + Vector2i(dx, dz)
+			if n == from_cell or not _field.has(n):
+				continue
+			if dx != 0 and dz != 0 and not (_walkable.has(from_cell + Vector2i(dx, 0)) and _walkable.has(from_cell + Vector2i(0, dz))):
+				continue  # (no cutting a corner)
+			if _field[n] < best_steps:
+				best_steps = _field[n]
+				best = n
+	return Vector3(best.x + 0.5, from.y, best.y + 0.5)
+
+
+## True if a creature can walk straight from `a` to `b`: every point along the way on a free cell.
+func _clear_line(a: Vector3, b: Vector3) -> bool:
+	var length := Vector2(b.x - a.x, b.z - a.z).length()
+	var steps := maxi(1, int(ceilf(length / 0.4)))
+	for i in steps + 1:
+		var p := a.lerp(b, float(i) / float(steps))
+		if not _walkable.has(Vector2i(floori(p.x), floori(p.z))):
+			return false
+	return true

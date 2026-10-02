@@ -74,7 +74,7 @@ func _run() -> void:
 		for zombie in enemies:
 			_check(zombie.position.distance_to(main._wizard.position) >= 3.0, "Zombie spawned on player")
 			_check(stage.constrain_enemy(zombie.position, zombie.position).distance_to(zombie.position) < 0.01, "Spawn intersects obstacle")
-		var gate_point := main._camera.unproject_position(stage.to_global(Vector3(0, 1.4, -7.29)))
+		var gate_point := main._camera.unproject_position(stage.exit_point())
 		_check(main._gate_target(gate_point) == -1, "Spawning gate unlocked")
 		for _i in 8:
 			_click(main, gate_point)
@@ -152,7 +152,7 @@ func _run() -> void:
 				_check(not encounter.can_exit() and encounter._music.playing, "Wave cleared before last death")
 		_check(encounter.cleared and not encounter.can_exit() and not encounter._music.playing, "Last death did not offer reward/cut music")
 		_check(main._rooms.room_reward != null and main._rooms.room_reward._options.size() == 3, "Room did not offer three elemental choices")
-		main._wizard.position = Vector3.ZERO
+		main._wizard.position = main._rooms.room_reward.crystal.global_position
 		_check(main._rooms.room_reward.try_interact(), "Could not collect room reward")
 		main._rooms.room_reward.choose_element(2)
 		_check(encounter.can_exit() and not paused, "Reward choice did not unlock exit")
@@ -168,7 +168,7 @@ func _run() -> void:
 			var extra := _enemies()[0]
 			extra._hurt(1000.0, Vector3.RIGHT)
 			_check(encounter.can_exit() and not encounter._music.playing, "Extra enemy did not clear correctly")
-		gate_point = main._camera.unproject_position(stage.to_global(Vector3(0, 1.4, -7.29)))
+		gate_point = main._camera.unproject_position(stage.exit_point())
 		_check(main._gate_target(gate_point) == StageSelect.Kind.GATE_HALL, "Top gate not unlocked")
 		InspectCamera.active = true
 		_check(main._gate_target(gate_point) == -1, "Inspection allowed door")
@@ -179,7 +179,7 @@ func _run() -> void:
 		_click(main, gate_point, false)
 		_check(not main._transitioning, "Release-only click left room")
 		if room > 1:
-			var bottom := main._camera.unproject_position(stage.to_global(Vector3(0, 1.4, 7.29)))
+			var bottom := main._camera.unproject_position(stage.entry_point())
 			_check(main._gate_target(bottom) == -1, "Bottom door goes backwards")
 		Input.action_press(&"move_up")
 		for _i in 8:

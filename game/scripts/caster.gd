@@ -11,8 +11,9 @@ extends Node3D
 const ROCK_COOLDOWN := 1.2   # seconds from one throw to the next (the hold, and a little)
 const ROCK_COST := 25.0     # mana
 const ROCK_HOLD := 1.0      # seconds from the click to the throw (the user's: lift it, hold it a second, fire it)
-const ROCK_AHEAD := 1.4     # metres in front of him it is held (toward the aim) ...
-const ROCK_UP := 1.7        # ... and this high (about his head)
+const ROCK_AHEAD := 1.05    # metres in front of him it is held (toward the aim), just past his reaching hand ...
+const ROCK_UP := 1.2        # ... and this high (chest height: about the height it flies at, Rocks.HIT_HEIGHT)
+const ROCK_SHOVE := 0.3     # metres his push moves it forward before it flies (Wizard.BOULDER_GATHER to the launch)
 const ROCK_WALK := 0.4      # of his speed, walking while he holds it (the user's call: he can walk slowly)
 ## Its sounds (the user's "earth magic", art/audio/earth-magic.mp3, trimmed): from the click, as it tears up out of
 ## the ground (its peak, ROCK_SOUND_PEAK s into it, as it comes free); and again, from its peak, as he hurls it.
@@ -63,9 +64,11 @@ var _center := Vector3.ZERO
 var _rock_since := INF   # seconds since the last rock throw began
 var _rock_buffer := 0.0   # seconds a remembered click still counts
 var _rock_pending := false  # summoned, but not pushed yet
-var _rock_arm := false      # the arm's push has begun
 ## True while he holds a boulder (lifted, not thrown yet): he walks slowly (ROCK_WALK), his arm up (wizard.gd).
 var rock_holding := false
+## Seconds since the boulder click, -1 when its own arm move (wizard.gd _tick_boulder_arm: lift, hold, push) is not
+## playing. It runs on past the launch, through the follow-through, to Wizard.BOULDER_END.
+var boulder_t := -1.0
 var _flame: FireballVisual
 var _water_orb: MeshInstance3D  # Tidal Wave's charge in the hand (_tick_water_orb)
 var _water_suck := 0.0
@@ -112,15 +115,17 @@ func _try_rock() -> void:
 	_rock_buffer = 0.0
 	_rock_since = 0.0
 	_rock_pending = true
-	_rock_arm = false
 	rocks.summon(_held_at())
 	rock_holding = true
+	boulder_t = 0.0
 	_rock_sound.play(maxf(0.0, ROCK_SOUND_PEAK - Rocks.LIFT_TIME))
 
 
-## Where he holds the boulder: in front of him toward the aim, about his head's height.
+## Where he holds the boulder: in front of his reaching hand toward the aim, at chest height; his push carries it
+## forward (ROCK_SHOVE) just before it flies.
 func _held_at() -> Vector3:
-	return wizard.position + _aim_dir(wizard.position) * ROCK_AHEAD + Vector3.UP * ROCK_UP
+	var shove := U.ease_in_quad(clampf((_rock_since - Wizard.BOULDER_GATHER) / (ROCK_HOLD - Wizard.BOULDER_GATHER), 0.0, 1.0))
+	return wizard.position + _aim_dir(wizard.position) * (ROCK_AHEAD + ROCK_SHOVE * shove) + Vector3.UP * ROCK_UP
 
 
 ## Flat, unit: from `from` toward the aim point (his facing when the aim is right on top of it).
@@ -146,6 +151,7 @@ func start_charge() -> void:
 			return
 		wizard.mana -= 18.0
 	_launch()  # a throw still whipping forward lets go now
+	boulder_t = -1.0  # (a charge takes the arm from the boulder's follow-through)
 	charging = true
 	charge = 0.0
 	_maxed = false
@@ -219,13 +225,10 @@ func tick(dt: float, time: float) -> void:
 	if _rock_pending and wizard.dodging():   # (a dodge cuts the throw short: the boulder crumbles, the mana is spent)
 		_rock_pending = false
 		rock_holding = false
+		boulder_t = -1.0   # (the arm springs back down)
 		rocks.crumble()
 	if _rock_pending:
 		rocks.move_held(_held_at())
-	if _rock_pending and not _rock_arm and _rock_since >= ROCK_HOLD - Wizard.THROW_RELEASE - 1e-4:
-		_rock_arm = true   # (the arm's push starts so it lands on the push)
-		throw_t = 0.0
-		wizard.begin_throw()
 	if _rock_pending and _rock_since >= ROCK_HOLD - 1e-4:
 		_launch_rock()
 	if charging:

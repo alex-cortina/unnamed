@@ -72,6 +72,7 @@ const STOP_CANCEL_RATE := 14.0  # new input: back to locomotion (about 0.15 s)
 
 # ----- arms -----
 const WRIST_COCK := -0.5        # the fire hand bends back (palm up under the flame) in the hold
+const WRIST_PALM := -0.9        # ... and the open hand bends back this far (palm out at the boulder: Wizard.palm)
 # the right arm reaching toward the target (wizard.gd's BAL_R reaches out to the side
 # for the sword; with an empty hand he points at the target): shoulder yaw, pitch, elbow
 const BAL_YAW := 0.05
@@ -186,6 +187,7 @@ var _move := 0.0
 var _leg_yaw := 0.0
 var _backward := false
 var _arm_w := 0.0
+var _left_fingers := PackedInt32Array()  # (_open_left_hand)
 var _breath := 0.0
 var _idle_phase := 0.0
 
@@ -405,13 +407,14 @@ func animate(dt: float, w: Wizard) -> void:
 	rig.compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
-	var arm_on := w.caster.charging or w.caster.rock_holding or w.caster.throw_t >= 0.0 or w.swipe_t >= 0.0
+	var arm_on := w.caster.charging or w.caster.rock_holding or w.caster.throw_t >= 0.0 or w.swipe_t >= 0.0 or w.caster.boulder_t >= 0.0
 	_balance_on = w.caster.charging  # (the right arm's balancing pose only for the charged fireball: the boulder throw
 	                                 # leaves it down, as the walk has it; the user's call)
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
 	_turn_spine(cp)
 	rig.compute_globals()
-	_pose_left_arm(cp)
+	_pose_left_arm(cp, w.palm)
+	_open_left_hand(w.palm * _arm_w)
 	_pose_right_arm(cp)
 	if _sword != null:
 		_sword.pose_fist()
@@ -728,6 +731,19 @@ func _calm_arms() -> void:
 			rig.rot[b] = rig.rot[b].slerp(_calm_ref[k], w).normalized()
 
 
+## The left hand opens flat (each finger bone turned back toward its rest pose, the open hand), `w` of the way.
+func _open_left_hand(w: float) -> void:
+	if w <= 0.001:
+		return
+	if _left_fingers.is_empty():
+		for i in rig.n:
+			var nm := rig.skeleton.get_bone_name(i)
+			if nm.contains("LeftHand") and not nm.ends_with("LeftHand"):
+				_left_fingers.append(i)
+	for b in _left_fingers:
+		rig.rot[b] = rig.rot[b].slerp(rig.rest_rot[b], w).normalized()
+
+
 ## The running clench (see run_fist): each finger bone turns about its curl axis (across the finger, the finger turning
 ## toward the palm, which faces his middle at rest), on top of its pose.
 func _run_clench() -> void:
@@ -811,14 +827,14 @@ var dash_aim_on := false
 ## The fire arm in wizard.gd's pose: the shoulder turned by (pitch, yaw), the elbow
 ## bent, the wrist bent back as the elbow cocks, all from the arm hanging straight
 ## down; laid over the clip by the charge / throw blend.
-func _pose_left_arm(cp: PackedFloat32Array) -> void:
+func _pose_left_arm(cp: PackedFloat32Array, palm: float) -> void:
 	if _arm_w <= 0.001:
 		return
 	var chest := rig.chest_frame()
 	var sh := chest * Basis.from_euler(Vector3(cp[Wizard.P.PITCH], cp[Wizard.P.YAW], 0.0), EULER_ORDER_YXZ)
 	var elbow := sh * Basis(Vector3.RIGHT, cp[Wizard.P.ELBOW])
 	var cock := clampf(cp[Wizard.P.ELBOW] / Wizard.COCK_L[Wizard.P.ELBOW], 0.0, 1.0)
-	var wrist := elbow * Basis(Vector3.RIGHT, WRIST_COCK * cock)
+	var wrist := elbow * Basis(Vector3.RIGHT, lerpf(WRIST_COCK * cock, WRIST_PALM, palm))
 	rig.override_chain(rig.left, [sh * rig.hang[rig.left[1]], elbow * rig.hang[rig.left[2]], wrist * rig.hang[rig.left[3]]], _arm_w)
 
 

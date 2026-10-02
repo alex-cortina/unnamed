@@ -29,7 +29,8 @@ func _run() -> void:
 			main._wizard.health = main._wizard.max_health
 			for enemy in get_nodes_in_group(&"enemies"):
 				(enemy as Zombie)._hurt(10000.0, Vector3.ZERO)
-			main._wizard.position = Vector3.ZERO
+			if main._rooms.room_reward != null:  # (he stands at the crystal: each room's own spot)
+				main._wizard.position = main._rooms.room_reward.crystal.global_position
 			if main._rooms.room_reward == null or not main._rooms.room_reward.try_interact():
 				push_error("Missing room reward during transition test")
 				quit(1)

@@ -77,7 +77,7 @@ func _prepare_reward() -> void:
 	var element := ElementCatalog.ELEMENTS[randi_range(0, ElementCatalog.ELEMENTS.size() - 1)]
 	var crystal := EarthCrystal.new()
 	crystal.element = element
-	crystal.position = Vector3.ZERO
+	crystal.position = arena.reward_spawn()
 	crystal.hide()
 	world.add_child(crystal)
 	crystal.set_process(false)
@@ -104,4 +104,4 @@ func spawn_reward() -> void:
 	room_reward.crystal.set_process(true)
 	room_reward.show()
 	room_reward.process_mode = Node.PROCESS_MODE_ALWAYS
-	abilities.burst(Vector3(0, 1.2, 0), room_reward.element, 24)
+	abilities.burst(room_reward.crystal.position + Vector3(0, 1.2, 0), room_reward.element, 24)

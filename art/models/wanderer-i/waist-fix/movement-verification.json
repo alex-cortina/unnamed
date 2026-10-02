@@ -1,0 +1,9 @@
+{
+  "status": "exact_replay_blocked_by_concurrent_spell_code_edit",
+  "initial_repaired_model_replay_completed": true,
+  "frames": 1082,
+  "exact_pose_recording_match": null,
+  "reason": "User confirmed Claude is concurrently editing this project. The repeat could not load ElementalAbilities. No gameplay code was changed by this waist repair.",
+  "visual_checks": "Godot front, right three-quarter, side and full-body close-ups; Blender idle, running, walking; Godot running and dash attack screenshots.",
+  "binary_preservation": "See binary-patch-report.json: rig, animations, weights, UVs, textures, topology unchanged."
+}
