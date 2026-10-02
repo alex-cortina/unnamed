@@ -105,7 +105,8 @@ func _run() -> void:
 	await _step(6)
 	_capture("element-flame-dash")
 	await _step(14)
-	_check(_enemy.health < hp and wizard.mana < mana, "Actual dash input did not burn/pay mana")
+	_check((_enemy.burn_left > 0.0 or _enemy.health < hp) and wizard.mana >= mana,
+		"Actual dash input did not set on fire, or cost mana (dashes are free)")
 	_check(not _main._abilities._dash_active, "Dash effect did not stop")
 	# A single target may only take one dash contact hit.
 	_check(hp - _enemy.health < 50.0, "Dash hit the same target every frame")

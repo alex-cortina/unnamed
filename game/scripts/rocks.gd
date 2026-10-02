@@ -17,6 +17,8 @@ const LIFT_TIME := 0.35  # seconds it takes to rise out of the ground
 const RUMBLE := 0.02     # metres it shakes while held
 const HIT_SHAKE := 0.28  # the camera's shake when it smashes into an enemy
 const SPIN := 14.0       # radians per second it tumbles
+const AIM_ASSIST := 2.0  # metres: an enemy this near the crosshair is the one it is thrown at (the user's call) ...
+const HOMING := 5.0      # ... and it turns toward him at most this fast (radians per second) as it flies
 const STONE_HEX := 0xa08e72
 const POOL := 6          # rocks in flight at once, at most
 const CHIPS := 10        # chips it bursts into
@@ -46,6 +48,8 @@ class Rock:
 	var axis := Vector3.UP
 	var held := false   # formed, hanging, not pushed yet
 	var at := Vector3.ZERO   # (held: where it hangs)
+	var target: Zombie       # the enemy it was thrown at (pick_target), or null: straight on
+	var height := HIT_HEIGHT # how high it flies (his strike_height: low at one on the ground)
 
 
 class Chip:
@@ -153,13 +157,33 @@ func _hits(a: Vector3, b: Vector3) -> bool:
 	return false
 
 
+## The enemy the crosshair (`aim`) means: the nearest to it within AIM_ASSIST, standing or on the ground, or null.
+func pick_target(aim: Vector3) -> Zombie:
+	var best: Zombie = null
+	var best_d := AIM_ASSIST
+	for e in get_tree().get_nodes_in_group(&"enemies"):
+		var z := e as Zombie
+		if z == null or z._dead or z._state == Zombie.State.SPAWN:
+			continue
+		var d := Vector2(z.global_position.x - aim.x, z.global_position.z - aim.z).length()
+		if d < best_d:
+			best_d = d
+			best = z
+	return best
+
+
 ## Slams the held rock forward along `dir` (flat, made unit here). `from`: where his push comes from; an enemy
-## between there and the rock (closer to him than it formed) is hit at once.
-func push(dir: Vector3, from: Vector3 = Vector3.INF) -> void:
+## between there and the rock (closer to him than it formed) is hit at once. `target`: the enemy it is thrown at (it
+## flies at him, low if he is on the ground, and turns after him as it goes), or null.
+func push(dir: Vector3, from: Vector3 = Vector3.INF, target: Zombie = null) -> void:
 	var r := _held
 	_held = null
 	if r == null or not r.active:
 		return
+	r.target = target
+	r.height = target.strike_height() if target != null else HIT_HEIGHT
+	if target != null:
+		dir = target.global_position - r.pos
 	if from != Vector3.INF and _hits(from, r.pos):
 		r.dir = Vector3(dir.x, 0.0, dir.z).normalized()
 		r.held = false
@@ -213,8 +237,16 @@ func _hang(r: Rock, dt: float) -> void:
 func _fly(r: Rock, dt: float) -> void:
 	var last := r.pos
 	r.t += dt
+	if is_instance_valid(r.target) and not r.target._dead:
+		# (it turns after the one it was thrown at, a little: HOMING)
+		var to := r.target.global_position - r.pos
+		to.y = 0.0
+		if to.length() > 0.2:
+			var turn := r.dir.signed_angle_to(to.normalized(), Vector3.UP)
+			r.dir = r.dir.rotated(Vector3.UP, clampf(turn, -HOMING * dt, HOMING * dt))
+		r.height = r.target.strike_height()
 	r.pos += r.dir * SPEED * dt
-	r.pos.y = lerpf(r.y0, HIT_HEIGHT, smoothstep(0.0, 1.0, r.t / DROP_TIME))
+	r.pos.y = lerpf(r.y0, r.height, smoothstep(0.0, 1.0, r.t / DROP_TIME))
 	r.node.position = r.pos
 	r.node.rotate(r.axis, SPIN * dt)
 	if _hits(last, r.pos):

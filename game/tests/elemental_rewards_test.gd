@@ -106,6 +106,32 @@ func _run() -> void:
 			caster.tick(0.1, 0.0)
 			_check(not caster.charging and wizard.mana >= 0.0, "Mana depletion left charge stuck")
 			caster._pending = false
+		elif element == &"water":
+			# Tidal Wave is gathered as the boulder is held (25 mana, 1 s), then rolls out: it hits, wets, and carries
+			var at := a.position
+			ability.press_cast()
+			_check(ability.wave_gathered() >= 0.0 and wizard.mana == 75.0 and caster.rock_holding, "Wave gathering did not start")
+			for _i in 8: ability.press_cast()
+			_check(wizard.mana == 75.0, "Wave spam paid twice")
+			for _i in 62: ability.tick(1.0 / 60.0)
+			_check(ability._waves.size() == 1 and not caster.rock_holding, "Wave did not roll out after its gathering")
+			for _i in 60: ability.tick(1.0 / 60.0)
+			_check(a.health < 1000.0, "Elemental spell did no damage: water")
+			_check(a.wet_left > 0.0, "Wave did not wet")
+			_check((a.position - at).dot(Vector3(0, 0, -1)) > 1.0, "Wave did not carry its foe")
+			a.position = at
+		elif element == &"cold":
+			# Frost Bolt: a swipe, a bolt mid-swipe that flies and strikes; spam waits its turn (BOLT_EVERY)
+			ability.press_cast()
+			var mana_after := wizard.mana
+			_check(mana_after == 92.0 and wizard.swipe_t >= 0.0, "Frost Bolt did not cost 8 or swipe")
+			for _i in 8: ability.press_cast()
+			_check(wizard.mana == mana_after, "Frost Bolt spam bypassed its pace")
+			for _i in 30: ability.tick(1.0 / 60.0)
+			_check(a.health < 1000.0, "Elemental spell did no damage: cold")
+			_check(a.chill_left > 0.0, "Lance did not chill")
+			for _i in 60: ability.tick(1.0 / 60.0)  # (the remembered click's bolt too, then nothing left in flight)
+			_check(ability._bolts.is_empty(), "Frost Bolt left flying")
 		else:
 			ability.press_cast()
 			var mana_after := wizard.mana
@@ -141,18 +167,54 @@ func _run() -> void:
 		ability._start_dash()
 		wizard.position = Vector3(0, 0, -2)
 		ability.tick(0.02)
-		_check(wizard.mana < 100.0, "Elemental dash cost missing")
+		# every dash is free (Water Form even gives mana)
+		_check(wizard.mana >= 100.0 or wizard.mana == wizard.max_mana, "Dash cost mana: " + String(element))
+		if element == &"water":
+			# Water Form: only wets (no damage)
+			_check(a.health == before and a.wet_left > 0.0, "Water Form did not just wet")
 		if element == &"life":
-			_check(wizard.health > 50.0, "Life dash did not heal")
-		else:
+			# the only dash with i-frames: no heal; hurt in the dash, nothing; out of it, hurt as ever
+			_check(wizard.health == 50.0, "Life dash still heals")
+			wizard._dash_t = 0.1
+			wizard.take_damage(20.0)
+			_check(wizard.health == 50.0, "Life dash gave no i-frames")
+			wizard._dash_t = 0.0
+			wizard.take_damage(20.0)
+			_check(wizard.health == 30.0, "Life dash i-frames outlast the dash")
+			wizard.health = 50.0
+		elif element != &"holy":  # (holy's barrier takes blows its own way)
+			wizard._dash_t = 0.1
+			wizard.take_damage(5.0)
+			_check(wizard.health == 45.0, "Dash gave i-frames: " + String(element))
+			wizard._dash_t = 0.0
+			wizard.health = 50.0
+		if element in [&"cold", &"lightning"]:
 			_check(a.health < before, "Dash did no damage: " + String(element))
+		if element == &"fire":
+			# Phoenix Form: sets foes it passes on fire, no blow
+			_check(a.health == before and a.burn_left > 0.0, "Phoenix Form did not just set its foe on fire")
 		if element == &"holy":
-			wizard.take_damage(33.0)
-			_check(wizard.health > 17.0 and ability._ward == 0.0, "Holy ward did not absorb damage")
-		var hp := wizard.health
+			# Seraph Form: no blow; its barrier soaks 25, smites whoever strikes it, then breaks
+			_check(a.health == before, "Seraph Form hit by dashing")
+			wizard.take_damage(33.0, a)
+			_check(wizard.health == 42.0 and ability._ward == 0.0, "Seraph barrier did not soak 25")
+			_check(a._smite_left > 0.0, "Seraph barrier did not smite its striker")
+			ability._start_dash()
+			_check(ability._ward == 0.0, "Seraph barrier ignored its 3 s cooldown")
+			ability.tick(3.05)
+			ability._start_dash()
+			_check(ability._ward > 0.0, "Seraph barrier did not come back after 3 s")
+			ability.tick(1.4)
+			wizard.health = 50.0
+			wizard.take_damage(10.0)
+			_check(wizard.health == 50.0, "Seraph barrier gone before 1.5 s")
+			ability.tick(0.15)
+			wizard.take_damage(10.0)
+			_check(wizard.health == 40.0, "Seraph barrier outlasted 1.5 s")
+			wizard.health = 50.0
 		wizard.mana = 0.0
 		ability._start_dash()
-		_check(not ability._dash_active and wizard.health == hp, "Free enchanted dash at zero mana")
+		_check(ability._dash_active, "Dash did not work at zero mana: " + String(element))
 	_remove_enemies()
 	var combo := _enemy(Vector3(0, 0, -2))
 	combo.element_hit(0.0, &"water")

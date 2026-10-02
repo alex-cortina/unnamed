@@ -5,4 +5,11 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, fog_disabled, shadows_disabled, cull_disabled;
 
 #define GLTF
+#define WET
+#define FROST
+#define BURN
+#define STONE
+#define WATER_FORM
+#define SPIRIT
+#define SERAPH
 #include "res://shaders/lit.gdshaderinc"

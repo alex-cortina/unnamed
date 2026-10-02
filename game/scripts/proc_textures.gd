@@ -1,7 +1,7 @@
 class_name ProcTextures
 extends RefCounted
 ## Procedural chunky pixel textures, ported 1:1 from the sketch (same seeds, same RNG call order): the fireball's
-## scorch mark and the desert's sand and rock. (The painted yard's and the old body's are in archive/painted-yard.)
+## scorch mark and the desert's sand and rock. (The painted yard's are in archive/painted-yard.)
 ## Pixmaps hold float32 channels 0..255 like the sketch's Float32Array; conversion to bytes
 ## rounds and clamps the way a canvas ImageData does.
 

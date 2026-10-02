@@ -10,7 +10,9 @@ const MUSIC_VOLUME := -8.0
 # Keep the owner's cropped title size and height, centred across the window.
 const TITLE_SIZE := Vector2(1631.0 / 2560.0, 390.0 / 1440.0)
 const TITLE_TOP := 170.0 / 1440.0
-const DEV_FLAGS: Array[String] = ["--skip-menu", "--desert", "--cloister", "--prison-square", "--cell-block", "--cell-block-blockout", "--gate-hall", "--gate-hall-blockout", "--demo", "--model-view"]
+## Dev, for now (the user's call while his body is worked on): a plain launch skips the menu into the desert.
+const DEV_START_IN_DESERT := true
+const DEV_FLAGS: Array[String] = ["--skip-menu", "--desert", "--prison-square", "--gate-hall", "--gate-hall-blockout", "--demo", "--model-view"]
 
 var _background: TextureRect
 var _title: SpellswornWordmark
@@ -22,6 +24,11 @@ var _starting := false
 
 
 func _ready() -> void:
+	if DEV_START_IN_DESERT and OS.get_cmdline_user_args().is_empty():   # (while working on his body: straight to the desert)
+		StageSelect.kind = StageSelect.Kind.DESERT
+		StageSelect.chosen = true
+		_open_dev_level.call_deferred()
+		return
 	for flag in DEV_FLAGS:
 		if flag in OS.get_cmdline_user_args():
 			_open_dev_level.call_deferred()

@@ -1,10 +1,9 @@
 class_name WandererSkinned
 extends Node3D
 ## The wanderer as an imported, rigged and animated model, with the file's own walk and
-## run clips: model H (wanderer_model_h.gd), the Meshy mesh rigged by Mixamo,
-## assets/characters/wanderer_mixamo/wanderer_mixamo.glb, with the old model G's walk
-## copied onto its skeleton in Blender, Mixamo's "Run Forward" as its run (a sprint) and
-## Mixamo's idle for standing.
+## run clips: the wanderer (wanderer_model_h.gd), the Meshy mesh rigged by Mixamo,
+## assets/characters/wanderer_i/wanderer_i.glb, with Mixamo's "Run Forward" as its run (a sprint)
+## and Mixamo's idle for standing.
 ## A Mixamo skeleton (its bone names).
 ##
 ## Every frame wizard.gd calls animate(), which poses the skeleton by hand, in order:
@@ -144,6 +143,22 @@ const TUCK_BEND := Vector2(45.0, 120.0)  # degrees of knee bend over which swing
 ## Degrees (x: left leg, y: right leg) the thigh turns outward when the knee is bent deep in the
 ## run's swing, which tucks a foot that flicks out sideways back under him.
 var swing_tuck := Vector2.ZERO
+## Calm arms (a body whose mantle hangs over the upper arms, wanderer I): while he walks, runs or stops, both arms'
+## collarbones and upper arms swing only this share of the clip's swing, the rest toward the idle's hanging arm (as the
+## sword arm's carry does). 1: the clips as they are. Measured 2026-10-02 on the run: the arms' full swing took them
+## through the mantle (up to 460 points of an upper arm per frame, 19 cm deep); at 0.4 about as much as standing still.
+var calm_arms := 1.0
+## ... and the forearms' swing about the idle's, times this (so the run keeps its drive in the elbows; 1: as the clip).
+var calm_elbows := 1.0
+## Running, the hands close a little (a body with finger bones, wanderer I; 0: off, 1: RUN_FIST_DEG): each finger bone
+## curls toward the palm by its angle there, as much as he runs. Its index bones bend all four fingers.
+var run_fist := 0.0
+const RUN_FIST_BONES: Array[String] = ["HandIndex1", "HandIndex2", "HandIndex3", "HandThumb2", "HandThumb3"]
+const RUN_FIST_DEG: Array[float] = [15.0, 15.0, 8.0, 6.0, 6.0]
+var _fist_bones := PackedInt32Array()
+var _fist_axes: Array[Vector3] = []   # each one's curl axis, in its own rest frame
+var _fist_deg := PackedFloat32Array()
+var _calm_ref: Array[Quaternion] = []  # the idle's first frame: left shoulder, upper arm, forearm, right ones
 
 var _body: Node3D  # the glb instance; turns with the legs
 var rig: WandererRig  # the skeleton, its rest pose, this frame's pose (wanderer_rig.gd)
@@ -322,6 +337,7 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 
 	for n in rig.skeleton.find_children("*", "MeshInstance3D", true, false):
 		setup_mesh(n as MeshInstance3D)
+	WandererCape.add(rig)  # (cloth physics, on a body with cape chains)
 
 	_from_pos = rig.rest_pos.duplicate()
 	_from_rot = rig.rest_rot.duplicate()
@@ -389,7 +405,7 @@ func animate(dt: float, w: Wizard) -> void:
 	rig.compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
-	var arm_on := w.caster.charging or w.caster.rock_holding or w.caster.throw_t >= 0.0
+	var arm_on := w.caster.charging or w.caster.rock_holding or w.caster.throw_t >= 0.0 or w.swipe_t >= 0.0
 	_balance_on = w.caster.charging  # (the right arm's balancing pose only for the charged fireball: the boulder throw
 	                                 # leaves it down, as the walk has it; the user's call)
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
@@ -399,6 +415,7 @@ func animate(dt: float, w: Wizard) -> void:
 	_pose_right_arm(cp)
 	if _sword != null:
 		_sword.pose_fist()
+	_run_clench()
 	rig.compute_globals()
 	if _sword != null:
 		_sword.pose_carry(_move, _run_amount)
@@ -492,6 +509,7 @@ func _tick_locomotion(dt: float, w: Wizard) -> void:
 		for i in rig.n:
 			rig.pos[i] = rig.pos[i].lerp(rig.pos_c[i], _stop_w)
 			rig.rot[i] = rig.rot[i].slerp(rig.rot_c[i], _stop_w)
+	_calm_arms()
 	# ... and toward the heavy swing, on the whole body (in the aim's frame: the legs turn to it as it comes in).
 	# From a sprint, its wind-up first plays on the upper body alone (as swings 2 and 3 do) while the legs run
 	# on; the whole body goes over to it just before its plant, as the sprint's same foot lands.
@@ -683,6 +701,56 @@ func _stand_pose() -> void:
 	var breath := sin(_breath) * 0.012
 	var chest := rig.spine[1]
 	rig.rot_b[chest] = rig.rot_b[chest] * Quaternion(Vector3.RIGHT, breath)
+
+
+## Calm arms (see calm_arms, calm_elbows): the walk, run and stop clips' collarbones and upper arms, moved the rest of
+## the way to the idle's first frame, and the forearms' swing scaled, as much as he is moving or stopping (standing, the
+## idle's own arms are left alone).
+func _calm_arms() -> void:
+	var moving := maxf(_move, _stop_w)
+	var w := (1.0 - calm_arms) * moving
+	var elbows := 1.0 + (calm_elbows - 1.0) * moving
+	if (w <= 0.001 and absf(elbows - 1.0) <= 0.001) or _idle == null:
+		return
+	var bones: Array[int] = [rig.left[0], rig.left[1], rig.left[2], rig.right[0], rig.right[1], rig.right[2]]
+	if _calm_ref.is_empty():
+		rig.to_rest(rig.pos_c, rig.rot_c)
+		_idle.sample_at(0.0, rig.pos_c, rig.rot_c)
+		for b in bones:
+			_calm_ref.append(rig.rot_c[b])
+	for k in bones.size():
+		var b := bones[k]
+		if k % 3 == 2:   # (a forearm: its turn away from the idle's, scaled)
+			var d := _calm_ref[k].inverse() * rig.rot[b]
+			if d.get_angle() > 1e-4:   # (the axis normalised again: get_axis can come back a hair off unit length)
+				rig.rot[b] = (_calm_ref[k] * Quaternion(d.get_axis().normalized(), d.get_angle() * elbows)).normalized()
+		else:
+			rig.rot[b] = rig.rot[b].slerp(_calm_ref[k], w).normalized()
+
+
+## The running clench (see run_fist): each finger bone turns about its curl axis (across the finger, the finger turning
+## toward the palm, which faces his middle at rest), on top of its pose.
+func _run_clench() -> void:
+	var w := run_fist * _run_amount * _move
+	if w <= 0.001:
+		return
+	if _fist_bones.is_empty():
+		for side: String in ["Left", "Right"]:
+			var palm := -rig.to_left if side == "Left" else rig.to_left
+			for k in RUN_FIST_BONES.size():
+				var nm := RUN_FIST_BONES[k]
+				var b := rig.find(side + nm)
+				var tip := rig.find(side + nm.left(-1) + str(nm.right(1).to_int() + 1))
+				if b < 0 or tip < 0:
+					continue
+				var d := (rig.rest_global[tip].origin - rig.rest_global[b].origin).normalized()
+				var n := (palm - d * palm.dot(d)).normalized()
+				_fist_bones.append(b)
+				_fist_axes.append((rig.rest_global[b].basis.orthonormalized().inverse() * d.cross(n)).normalized())
+				_fist_deg.append(RUN_FIST_DEG[k])
+	for k in _fist_bones.size():
+		var b := _fist_bones[k]
+		rig.rot[b] = (rig.rot[b] * Quaternion(_fist_axes[k], deg_to_rad(_fist_deg[k]) * w)).normalized()
 
 
 ## Turns the feet forward while running (see toe_in_hip / toe_in_foot): each thigh twists
@@ -1055,7 +1123,7 @@ func heavy_holds_aim() -> bool:
 ## movement take over again). Played out, it ends in the idle.
 ## Its wind-up is timed so the strike comes heavy_startup after the click, standing or moving. Clicked
 ## while moving, the pose blends in over HEAVY_IN_MOVING from the one he had at the click, held.
-## With heavy_plant set (off for model H, which uses the blend above), clicked mid-sprint (running forward,
+## With heavy_plant set (off for the wanderer, who uses the blend above), clicked mid-sprint (running forward,
 ## the aim within HEAVY_RUN_AIM of the way he runs) he keeps running instead: the clip's wind-up plays on his upper body while his legs sprint on at his
 ## speed, the run turning toward the lunge while both feet are off the ground. The clip's front
 ## foot plants on the left (heavy_plant): the wind-up is timed so that comes just as the sprint's
@@ -1294,6 +1362,17 @@ func blade_points() -> PackedVector3Array:
 	return _sword.blade_points()
 
 
+## A blade's enchantment laid over the sword (WandererSword.overlay), if he has one; null takes it off.
+func sword_overlay(material: Material) -> void:
+	if _sword != null:
+		_sword.overlay(material)
+
+
+## The sword in world space (WandererSword.blade_world). Needs a sword.
+func blade_world() -> Transform3D:
+	return _sword.blade_world()
+
+
 ## Plays the combo and lays the playing swing's upper body over locomotion (in rig.rot). The
 ## clip's hips turn (from their rest) goes into the lowest spine bone, so the chest turns and
 ## leans as in the clip while the legs and hips stay locomotion's.
@@ -1407,6 +1486,9 @@ func add_face_void(offset: Vector3, radii: Vector3) -> void:
 ## A copy of the skeleton and its skinned mesh in `material`, for an afterimage.
 func make_ghost(material: Material) -> Skeleton3D:
 	var ghost := rig.skeleton.duplicate() as Skeleton3D
+	for phys in ghost.find_children("*", "SpringBoneSimulator3D", false, false):
+		ghost.remove_child(phys)
+		phys.free()  # (an afterimage holds still: no cloth physics)
 	var void_copy := ghost.get_node_or_null(NodePath(FACE_VOID))
 	if void_copy != null:
 		ghost.remove_child(void_copy)

@@ -38,6 +38,17 @@ var _fire_since := 99.0
 func uses_fire() -> bool:
 	return wizard.abilities != null and wizard.abilities.spell_element == &"fire"
 
+
+## Tidal Wave (the water spell) is gathered as the boulder is held (ElementalAbilities.press_cast): a ball of water
+## grows in the hand (_tick_water_orb) while he gathers it.
+func uses_water() -> bool:
+	return wizard.abilities != null and wizard.abilities.spell_element == &"water"
+
+
+## The spells that charge (and pay as they charge): the fireball.
+func charged_spell() -> bool:
+	return uses_fire()
+
 var charging := false
 var charge := 0.0
 var throw_t := -1.0  # time since throw, -1 when not throwing
@@ -56,6 +67,8 @@ var _rock_arm := false      # the arm's push has begun
 ## True while he holds a boulder (lifted, not thrown yet): he walks slowly (ROCK_WALK), his arm up (wizard.gd).
 var rock_holding := false
 var _flame: FireballVisual
+var _water_orb: MeshInstance3D  # Tidal Wave's charge in the hand (_tick_water_orb)
+var _water_suck := 0.0
 var _light: OmniLight3D
 var _rock_sound: AudioStreamPlayer
 
@@ -122,13 +135,13 @@ func _launch_rock() -> void:
 	_rock_pending = false
 	rock_holding = false
 	_rock_sound.play(ROCK_SOUND_PEAK - 0.05)   # (the throw: its sound again, from its peak)
-	rocks.push(_aim_dir(rocks.held_position()), wizard.position + Vector3.UP * ROCK_UP)
+	rocks.push(_aim_dir(rocks.held_position()), wizard.position + Vector3.UP * ROCK_UP, rocks.pick_target(camera_rig.aim_point))
 
 
 func start_charge() -> void:
 	if charging or _pending or _rock_pending or wizard.dodging() or _fire_since < 0.45:
 		return
-	if uses_fire():
+	if charged_spell():
 		if wizard.mana < 18.0:
 			return
 		wizard.mana -= 18.0
@@ -157,6 +170,35 @@ func cancel_charge() -> void:
 	charging = false
 	charge = 0.0
 	_maxed = false
+
+
+## Tidal Wave's charge in the hand: a ball of water (as big as the fireball would be), water drawn in to it from all
+## round, drops running off it.
+func _tick_water_orb(on: bool, r: float, dt: float) -> void:
+	if _water_orb == null:
+		_water_orb = MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = 1.0
+		ball.height = 2.0
+		_water_orb.mesh = ball
+		_water_orb.material_override = Mats.additive(Vector3(0.12, 0.42, 1.0), 0.85)
+		_water_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_water_orb)
+	_water_orb.visible = on
+	if not on or wizard.abilities == null:
+		return
+	_water_orb.global_position = _center
+	_water_orb.scale = Vector3.ONE * maxf(r, 0.06)
+	var gather := maxf(wizard.abilities.wave_gathered(), 0.0)
+	_water_suck += (40.0 + 80.0 * gather) * dt
+	while _water_suck >= 1.0:
+		_water_suck -= 1.0
+		var life := U.rand(0.25, 0.4)
+		var v := U.random_unit()
+		var reach := 0.6 + r * 2.5
+		wizard.abilities.mote(_center + v * reach, v * (-reach / life), life, U.rand(0.03, 0.06), &"splash")
+	if randf() < dt * (6.0 + 12.0 * gather):
+		wizard.abilities.mote(_center + U.random_unit() * r, Vector3.DOWN * 0.5, 0.5, 0.04, &"splash", false, 9.0)
 
 
 func _launch() -> void:
@@ -188,12 +230,12 @@ func tick(dt: float, time: float) -> void:
 		_launch_rock()
 	if charging:
 		var charge_dt := dt
-		if uses_fire() and charge < 1.0:
+		if charged_spell() and charge < 1.0:
 			var paid := minf(wizard.mana, dt * 18.0)
 			wizard.mana -= paid
 			charge_dt = paid / 18.0
 		charge = minf(1.0, charge + charge_dt / CHARGE_TIME)
-		if uses_fire() and wizard.mana <= 0.001:
+		if charged_spell() and wizard.mana <= 0.001:
 			release_charge()
 		if charge >= 1.0 and not _maxed:
 			_maxed = true
@@ -205,13 +247,19 @@ func tick(dt: float, time: float) -> void:
 
 	var c := charge
 	var held := charging or _pending  # the charged ball stays in the hand until the throw lets go
+	var water := uses_water()
+	if water:  # (Tidal Wave: the ball of water grows as he gathers it)
+		var gather := wizard.abilities.wave_gathered()
+		held = gather >= 0.0
+		c = maxf(gather, 0.0)
 	var idle_k := 1.0 if IDLE_FLAME else 0.0
 	var target_r := IDLE_FLAME_R + 0.34 * U.ease_out_quad(c) if held else IDLE_FLAME_R * _reignite * idle_k
 	_radius = U.damp(_radius, target_r, 18.0, dt)
 	var r := _radius
 	var lit := held or IDLE_FLAME or r > 0.004
-	_flame.visible = lit
-	_light.visible = lit
+	_flame.visible = lit and not water
+	_light.visible = lit and not water
+	_tick_water_orb(water and held, r, dt)
 
 	# ball sits on the palm: ahead of the open hand at rest, straight above it when the elbow is cocked
 	var elbow_k := clampf(wizard.cast_pose[Wizard.P.ELBOW] / Wizard.COCK_L[Wizard.P.ELBOW], 0.0, 1.0)
@@ -238,6 +286,8 @@ func tick(dt: float, time: float) -> void:
 	_light.omni_range = 12.0 + 8.0 * c
 	_light.light_color = Color(1.0, 0.62 + 0.12 * c, 0.32 + 0.12 * c).linear_to_srgb()
 
+	if water:
+		return
 	# flames licking up off the ball
 	_emit = _emit + (40.0 + 140.0 * c) * dt if lit else 0.0
 	while _emit >= 1.0:

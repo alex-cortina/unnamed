@@ -1,7 +1,7 @@
 class_name Wizard
 extends Node3D
 ## The player: a hooded wanderer with fire in his hand. Movement, the dodge (afterimages + squash), the sword's hits
-## and its trail, the cast pose for charging and throwing, his health and mana. The body is model H
+## and its trail, the cast pose for charging and throwing, his health and mana. The body is the wanderer
 ## (wanderer_model_h.gd), a skinned model (wanderer_skinned.gd) that animates itself: it takes the cast pose and
 ## poses its skeleton from it. It swings its sword in a combo from its own clips (WandererSkinned.request_slash),
 ## and the trail follows its blade.
@@ -38,6 +38,7 @@ const DASH_COOLDOWN := 0.5
 const DASH_BUFFER := 0.3
 const DASH_CARRY_OUT := 0.1  # s: after a dash attack's dodge, its speed eases into the stab's own steps
 const GHOST_LIFE := 0.32
+const GHOST_COLOR := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow (ElementalAbilities.ghost_color can change it)
 
 # ----- fire arm + body poses -----
 # yaw/pitch: left shoulder (YXZ), elbow: bend (negative folds the forearm up),
@@ -50,6 +51,16 @@ const PULL_L: Array[float] = [0.3, 0.05, -0.1, 0.12, -0.05, -0.02, 0.0]    # add
 const OVER_L: Array[float] = [1.0, -2.4, -1.2, 0.12, 0.0, -0.02, 0.7]      # hand over the shoulder
 const RELEASE_L: Array[float] = [0.25, -2.35, -0.35, -0.12, 0.1, 0.0, 0.35] # arm forward/high: let go
 const FOLLOW_L: Array[float] = [-0.35, -1.35, -0.25, -0.3, 0.17, 0.03, 0.0] # follow-through
+## Frost Bolt's swipe (the user's design): the left arm sweeps level across in front of him, through SWIPE_MID (the
+## bolt leaves the hand there, SWIPE_RELEASE s in) to one side, ACROSS (over to his right) or OUT (out to his left),
+## SWIPE_END s in, and holds there until SWIPE_HOLD s, then eases down. Each swipe goes to the other side from the
+## last, so bolt after bolt he swipes back and forth.
+const SWIPE_MID: Array[float] = [0.1, -1.5, -0.12, 0.0, 0.03, 0.0, 0.3]
+const SWIPE_ACROSS: Array[float] = [-0.95, -1.42, -0.2, -0.38, 0.05, 0.02, 0.3]
+const SWIPE_OUT: Array[float] = [1.35, -1.4, -0.15, 0.3, 0.03, -0.02, 0.3]
+const SWIPE_RELEASE := 0.07
+const SWIPE_END := 0.16
+const SWIPE_HOLD := 1.0
 const THROW_RELEASE := 0.11  # seconds after the button comes up
 const THROW_FOLLOW := 0.3
 const THROW_END := 0.62
@@ -88,10 +99,13 @@ var lean: Node3D       # velocity lean, squash
 var facing: Node3D     # aim yaw
 var left_hand: Node3D  # where the flame sits (the body moves it to his left wrist)
 
-var _skinned: WandererSkinned  # the body (model H)
+var _skinned: WandererSkinned  # the body (the wanderer)
 var _squash := 0.0
 var _cast_vel := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
 var _throw_from := PackedFloat32Array(REST_L)
+var swipe_t := -1.0  # seconds into Frost Bolt's swipe (begin_swipe), -1: none
+var _swipe_from := PackedFloat32Array(REST_L)
+var _swipe_across := false  # the side the last swipe went to (true: across to his right)
 var _dash_buffer := 0.0  # s a dodge press is still remembered (DASH_BUFFER)
 var _dash_t := 0.0
 var _dash_since := 99.0  # s since the last dodge started
@@ -142,7 +156,7 @@ func _ready() -> void:
 # Body
 # =====================================================================
 
-## The body: model H (wanderer_model_h.gd), the Mixamo-rigged wanderer, under the lean and facing nodes. It poses
+## The body: the wanderer (wanderer_model_h.gd), the Mixamo-rigged wanderer, under the lean and facing nodes. It poses
 ## itself (WandererSkinned.animate, called from tick).
 func _build_body() -> void:
 	lean = Node3D.new()
@@ -421,12 +435,12 @@ func request_swing() -> void:
 	_skinned.request_slash()  # (a body without a sword ignores it)
 
 
-## Takes `amount` from his health (not below 0).
-func take_damage(amount: float) -> void:
+## Takes `amount` from his health (not below 0); `from`: who struck him, if anyone (Seraph Form's barrier smites them).
+func take_damage(amount: float, from: Node3D = null) -> void:
 	if health <= 0.0:
 		return
 	if abilities != null:
-		amount = abilities.absorb_damage(amount)
+		amount = abilities.absorb_damage(amount, from)
 	health = maxf(0.0, health - amount)
 	if health <= 0.0:
 		died.emit()
@@ -445,6 +459,36 @@ func dodging() -> bool:
 ## The pose values at the moment the throw starts (the throw animates from here).
 func begin_throw() -> void:
 	_throw_from = cast_pose.duplicate()
+
+
+## A Frost Bolt swipe begins (see SWIPE_MID): from wherever the arm is, through the middle, to the side it is not on.
+func begin_swipe() -> void:
+	_swipe_from = cast_pose.duplicate()
+	_swipe_across = not _swipe_across
+	swipe_t = 0.0
+	caster.throw_t = -1.0  # (a swipe cuts a throw's follow-through short)
+
+
+func _tick_swipe(dt: float) -> void:
+	swipe_t += dt
+	var t := swipe_t
+	var end := SWIPE_ACROSS if _swipe_across else SWIPE_OUT
+	if t >= SWIPE_HOLD:
+		swipe_t = -1.0  # (the arm eases down from the hold: _tick_fire_arm's spring)
+		return
+	for k in POSE_N:
+		var v: float
+		if t < SWIPE_END:
+			# one sweep, quick then settling, from where it was through the middle to the side
+			var u := U.ease_out_cubic(t / SWIPE_END)
+			var a := _swipe_from[k]
+			var b: float = end[k]
+			var c := 2.0 * SWIPE_MID[k] - (a + b) / 2.0
+			v = (1.0 - u) * (1.0 - u) * a + 2.0 * u * (1.0 - u) * c + u * u * b
+		else:
+			v = end[k]
+		_cast_vel[k] = (v - cast_pose[k]) / dt if dt > 0.0 else 0.0
+		cast_pose[k] = v
 
 
 # =====================================================================
@@ -585,6 +629,10 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 
 # left arm + body: spring into the quarterback hold while charging, keyframed overhand throw on release
 func _tick_fire_arm(dt: float, time: float) -> void:
+	if swipe_t >= 0.0 and caster.throw_t < 0.0 and not caster.charging and not caster.rock_holding:
+		_tick_swipe(dt)
+		return
+	swipe_t = -1.0
 	if caster.throw_t >= 0.0:
 		caster.throw_t += dt
 		var t := caster.throw_t
@@ -717,7 +765,7 @@ static func _catmull(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -
 func _build_ghosts() -> void:
 	for _i in 8:
 		var g := Ghost.new()
-		g.material = Mats.additive(Vector3(0.9, 0.3, 0.06), 0.0)
+		g.material = Mats.additive(GHOST_COLOR, 0.0)
 		g.skeleton = _skinned.make_ghost(g.material)
 		g.root = Node3D.new()
 		g.root.add_child(g.skeleton)
@@ -731,6 +779,7 @@ func _spawn_ghost() -> void:
 	var g := _ghosts[_ghost_cursor]
 	_ghost_cursor = (_ghost_cursor + 1) % _ghosts.size()
 	_skinned.pose_ghost(g.skeleton, g.root)
+	g.material.set_shader_parameter("color", abilities.ghost_color() if abilities != null else GHOST_COLOR)
 	g.root.visible = true
 	g.active = true
 	g.age = 0.0

@@ -1,16 +1,18 @@
 extends RefCounted
-## Wanderer, model H (the player's model): the Meshy mesh, rigged by Mixamo's auto-rigger, with fixed
-## cloth, hood and torso weights (assets/characters/wanderer_mixamo/wanderer_mixamo.glb,
-## a copy of art/models/wanderer/wanderer-mixamo.glb). He stands in Mixamo's idle clip, walks
-## with G's walk (copied onto this skeleton in Blender) and runs with Mixamo's "Run Forward",
-## a sprint: moving at full speed always looks like sprinting, the walk only shows when slow
-## (charging, speeding up). The clips are made by the scripts in art/models/wanderer/scripts.
+## The wanderer (the player's model): the Meshy "hooded wanderer", rigged by Mixamo's auto-rigger
+## (assets/characters/wanderer_i/wanderer_i.glb, built by art/models/wanderer-i/scripts/build_clean.py).
+## He stands in Mixamo's idle clip, walks, and runs with Mixamo's "Run Forward", a sprint: moving at
+## full speed always looks like sprinting, the walk only shows when slow (charging, speeding up).
 ## He holds the placeholder sword in his right hand and swings it in a three-swing combo: first
 ## ActionForge's "Sword Heavy A" on the whole body (a spinning horizontal slash with a lunge,
 ## moved by its own root motion; the clip "slash_heavy"), then the second and third swings of
 ## Mixamo's "Sword And Shield Slash" on the upper body. See wanderer_skinned.gd.
 
-const SCENE := preload("res://assets/characters/wanderer_mixamo/wanderer_mixamo.glb")
+const SCENE := preload("res://assets/characters/wanderer_i/wanderer_i.glb")
+## His arms swing this share of the walk and run clips' swing (his mantle hangs over the upper arms; see
+## WandererSkinned.calm_arms).
+const CALM_ARMS := 0.45
+const CALM_ELBOWS := 1.2  # (and the forearms swing this much more: the user wanted "a little bit" more swing in the elbows)
 const IDLE_CLIP := &"idle"
 # the walk (G's) and the run (this rig's own) already reach the ground
 const WALK_DROP := 0.0
@@ -41,7 +43,7 @@ const SLASH_KEY_RATE := 60.0 / 24.0
 ## SWORD_LEAN degrees toward the fingers and SWORD_OUT toward the back of the hand: in line
 ## with a real grip, and it keeps the blade out of his hood and body (measured over the idle,
 ## sprint, stops and swings).
-const SWORD_GRIP := Vector3(0.035, 0.08, 0.025)
+const SWORD_GRIP := Vector3(0.022, 0.082, 0.020)  # (at the fist's middle along the hand, over its thumb side)
 const SWORD_LEAN := 25.0
 const SWORD_OUT := 10.0
 ## Between swings the sword turns in the fist to lean this far instead, so the blade hangs down
@@ -143,6 +145,9 @@ static func build(facing: Node3D) -> WandererSkinned:
 	body.toe_in_hip = TOE_IN_HIP
 	body.toe_in_foot = TOE_IN_FOOT
 	body.swing_tuck = SWING_TUCK
+	body.calm_arms = CALM_ARMS
+	body.calm_elbows = CALM_ELBOWS
+	body.run_fist = 1.0   # (the hands close a little while he runs: the user's call)
 	body.add_face_void(FACE_VOID_OFFSET, FACE_VOID_RADII)
 	body.slash_speed = SLASH_SPEED
 	body.slash_key_rate = SLASH_KEY_RATE

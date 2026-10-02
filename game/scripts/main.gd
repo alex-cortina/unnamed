@@ -4,6 +4,8 @@ extends Node
 ## input, and runs every system in a fixed order each frame. The prison run's own parts in a room (its crystals, its
 ## fight) are RoomFlow's; the dev tools are the F1 menu (DebugAbilities), the inspect camera (Tab) and keys 1-3, L.
 
+const COVER_FRAMES := 2  # a new room's first frames, black (_create_view)
+
 ## Debug only, set by the scripted demo (demo_driver.gd): keep the charge through focus
 ## changes and take input events from the demo alone.
 var ignore_focus_loss := false
@@ -13,7 +15,7 @@ var _world: Node3D
 var _camera: CameraRig
 var _fire: ParticlePool
 var _smoke: ParticlePool
-var _stage: Stage  # the square prison, its gate hall, the opening cells, the Cloister or the desert (StageSelect)
+var _stage: Stage  # the square prison, its gate hall, or the desert (StageSelect)
 var _effects: Effects
 var _wizard: Wizard
 var _caster: Caster
@@ -27,6 +29,8 @@ var _transitioning := false
 var _game_over: GameOverScreen
 var _abilities: ElementalAbilities
 var _rooms: RoomFlow  # the prison run in this room: its crystals and its fight
+var _cover: ColorRect  # black over the 3D view for its first frames (_create_view)
+var _cover_left := 0
 
 
 func _ready() -> void:
@@ -39,7 +43,7 @@ func _ready() -> void:
 	_add_resolve_pass()
 
 	_fire = ParticlePool.new(3000, Mats.PARTICLE_FIRE, Mats.ORDER_FIRE)
-	_smoke = ParticlePool.new(400, Mats.PARTICLE_SMOKE, Mats.ORDER_SMOKE)
+	_smoke = ParticlePool.new(1600, Mats.PARTICLE_SMOKE, Mats.ORDER_SMOKE)  # (room for Winter Form's blizzard)
 	_world.add_child(_fire)
 	_world.add_child(_smoke)
 
@@ -89,6 +93,7 @@ func _ready() -> void:
 	_abilities.caster = _caster
 	_abilities.stage = _stage
 	_abilities.fire = _fire
+	_abilities.smoke = _smoke
 	_wizard.abilities = _abilities
 	_world.add_child(_abilities)
 	var debug_menu := DebugAbilities.new()   # (dev tool, key F1: every ability, click to take it; the dev settings)
@@ -136,6 +141,17 @@ func _create_view() -> Node3D:
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(container)
 
+	# a new SubViewport's first frame can show its texture before anything is drawn in it (the graphics card's
+	# leftover memory: a purple garble, the user saw it between rooms), so black covers it for COVER_FRAMES
+	var cover := ColorRect.new()
+	cover.color = Color.BLACK
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(cover)
+	_cover = cover
+	_cover_left = COVER_FRAMES
+	RenderingServer.frame_post_draw.connect(_count_cover)
+
 	var view := SubViewport.new()
 	view.use_hdr_2d = true
 	view.msaa_3d = Viewport.MSAA_4X
@@ -172,6 +188,19 @@ func _create_view() -> Node3D:
 	world.name = "World"
 	view.add_child(world)
 	return world
+
+
+func _count_cover() -> void:
+	_cover_left -= 1
+	if _cover_left > 0:
+		return
+	RenderingServer.frame_post_draw.disconnect(_count_cover)
+	_cover.queue_free()
+
+
+func _exit_tree() -> void:
+	if RenderingServer.frame_post_draw.is_connected(_count_cover):
+		RenderingServer.frame_post_draw.disconnect(_count_cover)
 
 
 ## Full-screen quad, drawn first among transparent things, that turns the lit scene
@@ -252,7 +281,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		_mouse = motion.position
 		# safety net: if the right-button release was missed (e.g. released outside the window), throw now
-		if _caster.uses_fire() and _caster.charging and (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) == 0:
+		if _caster.charged_spell() and _caster.charging and (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) == 0:
 			_caster.release_charge()
 		return
 	if event.is_action_pressed("swing"):

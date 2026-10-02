@@ -1,7 +1,7 @@
 class_name Stage
 extends Node3D
-## The place the player stands in: the prison run's rooms (low_poly_prison.gd), the opening cell block, the Ember
-## Cloister, or the daylight desert test scene (desert.gd). StageSelect picks one; main.gd drives it through this API.
+## The place the player stands in: the prison run's rooms (low_poly_prison.gd) or the daylight desert test scene
+## (desert.gd). StageSelect picks one; main.gd drives it through this API.
 
 ## Half the size of the walkable square; the player and thrown fireballs stay inside.
 ## The world's scale: level 1 is built at its target picture's measured size (the yard 11 m across) times this, so

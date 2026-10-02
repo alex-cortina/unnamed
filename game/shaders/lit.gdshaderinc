@@ -30,6 +30,26 @@
 //           well inside), each tinted a little differently (the prison yard's paths). room.gd's _paving_at repeats
 //           it, for the grass.
 //   TINT    multiplied by the vertex / instance color (COLOR; a MultiMesh's per-instance tint).
+//   WET     soaked by the instance's `wet` (0: dry, 1: soaked; a zombie Tidal Blade has hit): darker and a little
+//           bluer, with a cool sheen on its rims and on the faces turned up to the sky (no real specular: lit stays
+//           Lambert).
+//   FROST   chilled by the instance's `chill` (0: none, 1: chilled; a zombie the cold has hit): patches of pale blue
+//           frost over the model (in its UVs, so they stay on the body as it moves), thickest at its rims and on
+//           the faces turned up, with tiny crystals twinkling in them.
+//   BURN    burning by the instance's `burn` (0: none, 1: burning; a zombie the fire has hit): patches of the model
+//           charred dark (in its UVs), with cracks of glowing embers in them that flicker, and a warm glow on its rims.
+//   STONE   turned to stone by the instance's `stone` (0: flesh, 1: stone; the player in Diamond Form's dash): rough
+//           grey rock (keeping the model's own shading, so its shape still reads), with diamond crystals set in it,
+//           pale and clear, that flash as they catch the eye.
+//   WATER_FORM  turned to water by the instance's `water_form` (0: flesh, 1: water; the player in Water Form's
+//           dash): deep blue (keeping the model's own shading), with bright ripples flowing over it and a wet shine
+//           on its rims.
+//   SPIRIT  a spirit by the instance's `spirit` (0: flesh, 1: spirit; the player in Spirit Form's dash): the solid
+//           body is gone at 1 (its shadow stays whole), where spirit_ghost.gdshader (laid over it) draws him smoothly
+//           see-through instead; on the way in and out it stays whole, tinted faint green, the ghost fading over it
+//           (no dither: the user saw its grid).
+//   SERAPH  gilded by the instance's `seraph` (0: flesh, 1: seraph; the player in Seraph Form's dash): glowing gold
+//           (keeping the model's own shading), brightest at its rims and where it faces up, as if lit from within.
 #include "res://shaders/common.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
@@ -83,6 +103,48 @@ uniform float leaf_reach = 5.0;
 uniform float leaf_dark = 0.3;
 #endif
 
+#ifdef WET
+instance uniform float wet = 0.0;
+#endif
+
+#ifdef FROST
+instance uniform float chill = 0.0;
+#endif
+
+#ifdef BURN
+instance uniform float burn = 0.0;
+#endif
+
+#ifdef STONE
+instance uniform float stone = 0.0;
+#endif
+
+#ifdef WATER_FORM
+instance uniform float water_form = 0.0;
+#endif
+
+#ifdef SPIRIT
+instance uniform float spirit = 0.0;
+#endif
+
+#ifdef SERAPH
+instance uniform float seraph = 0.0;
+#endif
+
+#if defined(FROST) || defined(BURN) || defined(STONE) || defined(WATER_FORM)
+float fx_hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float fx_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(fx_hash(i), fx_hash(i + vec2(1.0, 0.0)), u.x),
+		mix(fx_hash(i + vec2(0.0, 1.0)), fx_hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+#endif
+
 #ifdef FADE
 instance uniform float fade = 0.0;
 
@@ -126,6 +188,11 @@ void fragment() {
 #endif
 #ifdef FADE
 	if (!IN_SHADOW_PASS && fade > fade_threshold(FRAGCOORD.xy)) {
+		discard;
+	}
+#endif
+#ifdef SPIRIT
+	if (!IN_SHADOW_PASS && spirit >= 0.999) {  // (gone at full spirit: spirit_ghost draws him; no dither on the way)
 		discard;
 	}
 #endif
@@ -188,4 +255,96 @@ void fragment() {
 	EMISSION = emissive;
 	vec3 world_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	IRRADIANCE = vec4(hemisphere(world_n) / PI, 1.0);
+#ifdef WET
+	if (wet > 0.0) {
+		ALBEDO *= mix(vec3(1.0), vec3(0.74, 0.77, 0.84), wet);
+		float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 4.0);
+		float sky = smoothstep(0.35, 0.95, world_n.y);
+		EMISSION += wet * vec3(0.05, 0.07, 0.1) * (rim * 0.6 + sky * 0.4);
+	}
+#endif
+#ifdef FROST
+	if (chill > 0.0) {
+		vec2 fp = UV * 36.0;
+		float n = fx_noise(fp) * 0.6 + fx_noise(fp * 2.6) * 0.3 + fx_noise(fp * 7.0) * 0.1;
+		float edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);
+		float up = smoothstep(0.2, 0.9, world_n.y);
+		// more of it the more chilled (a fading chill thins the patches before they go)
+		// (the user found it hard to read: thick patches, a cold tint between them, a bright icy rim)
+		float frost = smoothstep(0.5, 0.68, n + 0.35 * edge + 0.2 * up - 0.35 * (1.0 - chill)) * chill;
+		ALBEDO = mix(ALBEDO, ALBEDO * vec3(0.7, 0.85, 1.05), chill * 0.6);
+		ALBEDO = mix(ALBEDO, vec3(0.74, 0.87, 0.96), frost * 0.85);
+		vec2 cell = floor(fp * 4.0);
+		float h = fx_hash(cell);
+		float twinkle = step(0.9, h) * pow(max(0.0, sin(TIME * (2.0 + 4.0 * h) + h * 40.0)), 8.0);
+		float spark = twinkle * (1.0 - smoothstep(0.0, 0.35, length(fract(fp * 4.0) - 0.5)));
+		EMISSION += frost * (vec3(0.6, 0.8, 1.0) * spark) + chill * vec3(0.12, 0.22, 0.32) * edge;
+	}
+#endif
+#ifdef BURN
+	if (burn > 0.0) {
+		vec2 bp = UV * 30.0;
+		float n = fx_noise(bp) * 0.6 + fx_noise(bp * 2.4) * 0.3 + fx_noise(bp * 6.0) * 0.1;
+		// charred patches, more of them the hotter (a dying burn shrinks them before they go)
+		float char_ = smoothstep(0.5, 0.68, n - 0.3 * (1.0 - burn)) * burn;
+		ALBEDO *= mix(1.0, 0.25, char_);
+		// embers: thin ridges inside the char, flickering
+		float ridge = 1.0 - abs(fx_noise(bp * 1.7 + vec2(0.0, TIME * 0.3)) * 2.0 - 1.0);
+		float flicker = 0.65 + 0.35 * fx_noise(vec2(TIME * 7.0, n * 9.0));
+		float embers = pow(ridge, 7.0) * char_ * flicker;
+		float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
+		EMISSION += vec3(2.4, 0.8, 0.12) * embers + vec3(0.35, 0.1, 0.02) * rim * burn;
+	}
+#endif
+#ifdef STONE
+	if (stone > 0.0) {
+		vec2 sp = UV * 24.0;
+		float n = fx_noise(sp) * 0.55 + fx_noise(sp * 2.8) * 0.3 + fx_noise(sp * 8.0) * 0.15;
+		float luma = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+		vec3 rock = mix(vec3(0.2, 0.22, 0.25), vec3(0.5, 0.53, 0.57), n) * (0.6 + 0.8 * luma);
+		// diamonds: many cells of a grid, each a clear crystal cut in four facets (each its own shade), whose glint
+		// flashes as the eye passes it and, besides, twinkles on its own now and then
+		vec2 cell = floor(sp * 0.45);
+		float h = fx_hash(cell);
+		vec2 in_cell = fract(sp * 0.45) - 0.5;
+		float diamond = max(abs(in_cell.x + in_cell.y), abs(in_cell.x - in_cell.y));
+		float gem = step(0.5, h) * (1.0 - smoothstep(0.3, 0.38, diamond));
+		float cut = 0.75 + 0.25 * sign(in_cell.x) * sign(in_cell.y) + 0.2 * (1.0 - diamond / 0.38);  // facets, brightest at the point
+		vec3 facet = normalize(vec3(fx_hash(cell + 3.1) - 0.5, fx_hash(cell + 7.7) - 0.5, 0.7));
+		float flash = pow(max(0.0, dot(facet, normalize(VIEW + 0.3 * NORMAL))), 10.0);
+		float twinkle = pow(max(0.0, sin(TIME * (3.0 + 5.0 * h) + h * 50.0)), 16.0);
+		ALBEDO = mix(ALBEDO, mix(rock, vec3(0.78, 0.88, 0.96) * cut, gem), stone);
+		float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
+		EMISSION += stone * (gem * (vec3(0.22, 0.3, 0.4) * cut + vec3(1.8, 2.1, 2.5) * max(flash, twinkle))
+			+ vec3(0.12, 0.15, 0.2) * rim);
+	}
+#endif
+#ifdef WATER_FORM
+	if (water_form > 0.0) {
+		float luma = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+		vec2 wp = vec2(UV.x * 18.0, UV.y * 12.0 - TIME * 1.8);
+		float n = fx_noise(wp) * 0.65 + fx_noise(wp * 2.3 + vec2(TIME * 0.5, 0.0)) * 0.35;
+		float ripple = smoothstep(0.58, 0.78, n);
+		float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.5);
+		ALBEDO = mix(ALBEDO, vec3(0.02, 0.1, 0.3) * (0.6 + 0.8 * luma), water_form);
+		EMISSION += water_form * (vec3(0.01, 0.04, 0.1) + vec3(0.3, 0.55, 0.85) * ripple + vec3(0.15, 0.3, 0.5) * rim);
+	}
+#endif
+#ifdef SERAPH
+	if (seraph > 0.0) {
+		float luma = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+		float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.5);
+		float up = smoothstep(0.0, 1.0, world_n.y);
+		ALBEDO = mix(ALBEDO, vec3(0.75, 0.55, 0.22) * (0.5 + luma), seraph);
+		EMISSION += seraph * (vec3(0.12, 0.08, 0.02) + vec3(0.9, 0.65, 0.25) * rim + vec3(0.2, 0.14, 0.05) * up);
+	}
+#endif
+#ifdef SPIRIT
+	if (spirit > 0.0) {
+		float luma = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+		float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);
+		ALBEDO = mix(ALBEDO, vec3(0.3, 0.6, 0.3) * (0.5 + luma), spirit * 0.7);
+		EMISSION += spirit * (vec3(0.05, 0.16, 0.06) + vec3(0.25, 0.75, 0.3) * rim);
+	}
+#endif
 }

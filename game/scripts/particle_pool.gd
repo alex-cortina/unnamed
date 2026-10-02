@@ -3,7 +3,8 @@ extends MultiMeshInstance3D
 ## CPU particle pool drawn as one MultiMesh of soft round camera-facing quads.
 ## Same simulation as the sketch: ring-buffer spawn, drag, gravity, floor bounce, color ramps.
 
-enum Ramp { FIRE, EMBER, SMOKE, SPARK }
+## (MIST: Frost Blade's cold mist, pale; SNOW: Winter Form's blizzard flakes, white: both for the smoke pool)
+enum Ramp { FIRE, EMBER, SMOKE, SPARK, MIST, SNOW }
 
 const FLOATS := 16  # 12 transform + 4 custom (rgba)
 
@@ -19,6 +20,8 @@ var _grav := PackedFloat32Array()
 var _drag := PackedFloat32Array()
 var _bright := PackedFloat32Array()
 var _ramp := PackedInt32Array()
+var _spin := PackedFloat32Array()     # rad/s it whirls round _pivot's upright axis (0: none; Winter Form's blizzard)
+var _pivot := PackedVector3Array()
 var _buf := PackedFloat32Array()
 
 
@@ -34,6 +37,8 @@ func _init(count: int, shader: Shader, priority: int) -> void:
 	_pos.resize(count)
 	_vel.resize(count)
 	_ramp.resize(count)
+	_spin.resize(count)
+	_pivot.resize(count)
 	_life.fill(0.0)
 	_buf.resize(count * FLOATS)
 
@@ -56,7 +61,9 @@ func _init(count: int, shader: Shader, priority: int) -> void:
 	custom_aabb = mm.custom_aabb
 
 
-func spawn(p: Vector3, v: Vector3, life: float, s0: float, s1: float, ramp: Ramp, grav: float = 0.0, drag: float = 0.0, bright: float = 1.0) -> void:
+## `spin` (rad/s), `pivot`: it also whirls round the upright axis through pivot (its velocity turning with it).
+func spawn(p: Vector3, v: Vector3, life: float, s0: float, s1: float, ramp: Ramp, grav: float = 0.0, drag: float = 0.0, bright: float = 1.0,
+		spin: float = 0.0, pivot: Vector3 = Vector3.ZERO) -> void:
 	var i := _cursor
 	_cursor = (_cursor + 1) % max_count
 	_pos[i] = p
@@ -69,6 +76,8 @@ func spawn(p: Vector3, v: Vector3, life: float, s0: float, s1: float, ramp: Ramp
 	_grav[i] = grav
 	_drag[i] = drag
 	_bright[i] = bright
+	_spin[i] = spin
+	_pivot[i] = pivot
 
 
 func tick(dt: float) -> void:
@@ -85,6 +94,10 @@ func tick(dt: float) -> void:
 		var v := _vel[i]
 		v = Vector3(v.x * k, v.y * k + _grav[i] * dt, v.z * k)
 		var p := _pos[i] + v * dt
+		if _spin[i] != 0.0:
+			var turn := _spin[i] * dt
+			p = _pivot[i] + (p - _pivot[i]).rotated(Vector3.UP, turn)
+			v = v.rotated(Vector3.UP, turn)
 		if p.y < 0.02:
 			p.y = 0.02
 			v.y *= -0.3
@@ -137,5 +150,9 @@ static func _ramp_color(ramp: int, t: float, b: float) -> Color:
 			return Color(4.0 * b, 1.5 * b, 0.35 * b, 1.0 - t * t)
 		Ramp.SMOKE:
 			return Color(0.004, 0.0035, 0.003, 0.4 * sin(PI * t) * b)
+		Ramp.SNOW:
+			return Color(1.3 * b, 1.45 * b, 1.6 * b, 0.9 * minf(1.0, t * 8.0) * (1.0 - t))
+		Ramp.MIST:
+			return Color(0.55 * b, 0.75 * b, 0.95 * b, 0.35 * sin(PI * t))
 		_:
 			return Color(3.5 * b, 1.8 * b, 0.6 * b, sin(PI * t))

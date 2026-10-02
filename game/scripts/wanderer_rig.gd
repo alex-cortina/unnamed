@@ -34,6 +34,12 @@ var up := Vector3.UP        # skeleton space: straight up, and ...
 var to_left := Vector3.RIGHT  # ... toward his left, from the rest pose
 var fwd := Vector3.BACK     # ... and forward
 
+## Shoulder pads (a body that has them, wanderer I): a bone at each shoulder joint, lying on the upper arm at rest,
+## that carries the mantle over the arm. Each frame it turns this share of the way the upper arm turns, so the mantle
+## goes with the arm without tearing from the cloth that follows the back.
+const PAD_FOLLOW := 0.5
+var pads: Array[Vector2i] = []  # (pad bone, its upper arm)
+
 var _source := ""  # the model's file, for error messages
 
 
@@ -64,6 +70,9 @@ func _init(skel: Skeleton3D, source: String) -> void:
 	right = [bone("RightShoulder"), bone("RightArm"), bone("RightForeArm"), bone("RightHand")]
 	for side: String in ["Left", "Right"]:
 		legs.append(PackedInt32Array([bone(side + "UpLeg"), bone(side + "Leg"), bone(side + "Foot"), bone(side + "ToeBase")]))
+		var pad := find(side + "ShoulderPad")
+		if pad >= 0:
+			pads.append(Vector2i(pad, bone(side + "Arm")))
 	up = (rest_global[bone("Head")].origin - rest_global[hips].origin).normalized()
 	var across := rest_global[legs[0][0]].origin - rest_global[legs[1][0]].origin
 	to_left = (across - up * across.dot(up)).normalized()
@@ -78,6 +87,15 @@ func bone(short: String) -> int:
 			return i
 	push_error("%s: no bone named %s" % [_source, short])
 	return 0
+
+
+## Like bone, but -1 (and no error) when the skeleton has no such bone (a rig without finger bones).
+func find(short: String) -> int:
+	for prefix: String in ["mixamorig_", "mixamorig:", ""]:
+		var i := skeleton.find_bone(prefix + short)
+		if i >= 0:
+			return i
+	return -1
 
 
 ## Every bone back to its rest pose, in the given buffers.
@@ -95,8 +113,11 @@ func compute_globals() -> void:
 		global[i] = local if p < 0 else global[p] * local
 
 
-## Writes this frame's pose to the skeleton.
+## Writes this frame's pose to the skeleton (the shoulder pads first follow their arms, PAD_FOLLOW of the way).
 func apply() -> void:
+	for pad in pads:
+		pos[pad.x] = pos[pad.y]
+		rot[pad.x] = rest_rot[pad.x].slerp(rot[pad.y], PAD_FOLLOW).normalized()
 	for i in n:
 		skeleton.set_bone_pose_position(i, pos[i])
 		skeleton.set_bone_pose_rotation(i, rot[i])

@@ -78,6 +78,7 @@ var _hand := -1
 var _grip := Transform3D.IDENTITY  # the sword in the hand bone's space while swinging
 var _glow: Node3D                  # a copy of the sword in the glow material: its flash and fade
 var _glow_mat: ShaderMaterial
+var _overlay: Material            # the blade's enchantment, or null (overlay)
 var _fist := PackedInt32Array()
 var _fist_curl: Array[Quaternion] = []
 var _carry_w := 1.0               # how much the arm carries the sword (no swing has it): the carry's arm and wrist
@@ -92,7 +93,8 @@ var _dash_arm_w := 0.0                     # ... and how much of it still shows
 
 ## Puts the sword (WandererModel.build_sword) in the right hand: `grip` places it in the hand bone's space while he
 ## swings (its origin in the fist, its -Y along the blade), `carry_at` between swings. `fist_deg`: the curl of each of
-## FIST_BONES in degrees, about the axes of `fist_clip`'s own fist (its first frame); `idle` his standing clip.
+## FIST_BONES in degrees, about the axes of `fist_clip`'s own fist (its first frame); `idle` his standing clip. A rig
+## without finger bones skips the fist.
 func _init(r: WandererRig, grip: Transform3D, carry_at: Transform3D, fist_deg: PackedFloat32Array, fist_clip: AnimClip,
 		idle: AnimClip) -> void:
 	rig = r
@@ -119,11 +121,30 @@ func _init(r: WandererRig, grip: Transform3D, carry_at: Transform3D, fist_deg: P
 	rig.to_rest(rig.pos_c, rig.rot_c)
 	fist_clip.sample_at(0.0, rig.pos_c, rig.rot_c)
 	for k in FIST_BONES.size():
-		var b := rig.bone(FIST_BONES[k])
+		var b := rig.find(FIST_BONES[k])
+		if b < 0:
+			continue   # (a rig without finger bones: no fist to close)
 		var q := (rig.rest_rot[b].inverse() * rig.rot_c[b]).normalized()
+		if q.get_angle() < 0.001:
+			continue   # (no fist in the clip for this bone: a body whose clips leave the fingers as sculpted)
 		var axis := q.get_axis() if q.w >= 0.0 else -q.get_axis()
 		_fist.append(b)
 		_fist_curl.append(Quaternion(axis.normalized(), deg_to_rad(fist_deg[k])))
+
+
+## A blade's enchantment, laid over the sword (Sharpened Blade's glint, Tidal Blade's water: ElementalAbilities);
+## null takes it off.
+func overlay(material: Material) -> void:
+	if material == _overlay:
+		return
+	_overlay = material
+	for n in blade.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).material_overlay = material
+
+
+## The sword in world space (this frame's pose): its -Y along the blade (BLADE_BASE to BLADE_TIP).
+func blade_world() -> Transform3D:
+	return rig.skeleton.global_transform * rig.global[_hand] * blade.transform
 
 
 ## A swing asks for it: it appears (if it is away or going).
@@ -140,7 +161,7 @@ func out() -> bool:
 
 ## The sword's blade, where the trail runs, in world space: [base, tip] (from this frame's pose).
 func blade_points() -> PackedVector3Array:
-	var t := rig.skeleton.global_transform * rig.global[_hand] * blade.transform
+	var t := blade_world()
 	return PackedVector3Array([t * Vector3(0.0, BLADE_BASE, 0.0), t * Vector3(0.0, BLADE_TIP, 0.0)])
 
 

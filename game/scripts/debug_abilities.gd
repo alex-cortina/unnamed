@@ -1,7 +1,7 @@
 class_name DebugAbilities
 extends CanvasLayer
 ## Dev tool (key F1): every ability in the game at once, as a grid: the elements down the side (ElementCatalog), the
-## three slots across (spell, weapon, dash). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
+## columns across (weapon, dash, special, spell). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
 ## again ranks it up); its rank shows on it, and the ones held now are lit. A row above holds the base kit: the
 ## "None" to empty a slot, and earth's boulder throw (the spell slot's own: it clears the slot back to it). Hover for its text.
 ## Below it, the dev settings: a zombie, hurt and heal (also keys 1, 2, 3), the swing sound tests, and where the mana
@@ -9,6 +9,9 @@ extends CanvasLayer
 
 const KEY := KEY_F1
 const CELL := Vector2(230, 54)
+## The grid's columns, in the user's order (the special: key Q; no element has one yet).
+const COLUMNS: Array[StringName] = [&"weapon", &"dash", &"special", &"spell"]
+const ROWS: Array[StringName] = [&"water", &"life", &"holy", &"cold", &"fire", &"lightning"]  # (the menu's row order, after earth)
 const DEV_CELL := Vector2(195, 34)  # (the dev row's smaller buttons)
 
 ## Set by main before _ready.
@@ -41,10 +44,10 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 10)
 	_panel.add_child(col)
 	var title := Label.new()
-	title.text = "Abilities (debug) · click to take or rank up · F1 to close"
+	title.text = "Abilities (debug) · click to take or rank up · right-click to rank down · F1 to close"
 	col.add_child(title)
 	_grid = GridContainer.new()
-	_grid.columns = 1 + ElementCatalog.SLOTS.size()
+	_grid.columns = 1 + COLUMNS.size()
 	_grid.add_theme_constant_override("h_separation", 6)
 	_grid.add_theme_constant_override("v_separation", 6)
 	col.add_child(_grid)
@@ -83,35 +86,56 @@ func _rebuild() -> void:
 	for c in _grid.get_children():
 		c.queue_free()
 	_rebuild_dev()
-	# the header: the slots
+	# the header
 	_grid.add_child(_label(""))
-	for slot in ElementCatalog.SLOTS:
-		_grid.add_child(_label(String(slot).capitalize()))
-	# None per slot (the spell slot: no spell at all, not even the boulder)
+	for column in COLUMNS:
+		_grid.add_child(_label(String(column).capitalize()))
+	# None per slot (the spell slot: no spell at all, not even the boulder); the special: the sword's own, always held
 	_grid.add_child(_label("None"))
-	for slot in ElementCatalog.SLOTS:
-		var empty := _held(slot) == &"" and (slot != &"spell" or not caster.rock_unlocked)
+	for column in COLUMNS:
+		if column == &"special":
+			var sword := _button("Sword Special (held)", Color(0.5, 0.5, 0.5), true,
+				"Key Q: a dash forward into a wide slash. Every element's special replaces it, once there are some.", func() -> void: pass)
+			sword.disabled = true   # (always held: shown lit, not greyed out)
+			sword.add_theme_stylebox_override("disabled", sword.get_theme_stylebox("normal"))
+			sword.add_theme_color_override("font_disabled_color", sword.get_theme_color("font_color"))
+			_grid.add_child(sword)
+			continue
+		var empty := _held(column) == &"" and (column != &"spell" or not caster.rock_unlocked)
 		_grid.add_child(_button("None" + (" (held)" if empty else ""), Color(0.5, 0.5, 0.5), empty,
-			"Nothing on this slot.", _clear.bind(slot)))
-	# earth: the boulder throw (the spell slot's own: an empty spell slot with it unlocked); no earth weapon or dash yet
+			"Nothing on this slot.", _clear.bind(column)))
+	# earth: the boulder throw (the spell slot's own: an empty spell slot with it unlocked), Sharpened Blade, Diamond Form
 	_grid.add_child(_label("Earth"))
-	var earth := ElementCatalog.color(&"earth")
-	var boulder := abilities.spell_element == &"" and caster.rock_unlocked
-	_grid.add_child(_button("Boulder Throw" + (" (held)" if boulder else ""), earth, boulder,
-		"Lift a boulder, hold it a second, hurl it. 25 mana, 100 damage.", _take_boulder))
-	for i in ElementCatalog.SLOTS.size() - 1:
-		var none := _button("(none yet)", Color(0.35, 0.35, 0.35), false, "No earth ability for this slot yet.", func() -> void: pass)
-		none.disabled = true
-		_grid.add_child(none)
-	# every element's three
-	for element in ElementCatalog.ELEMENTS:
+	for column in COLUMNS:
+		if column == &"weapon" or column == &"dash":
+			var sharp := _held(column) == &"earth"
+			_grid.add_child(_button(ElementCatalog.title(&"earth", column) + (" (held)" if sharp else ""), ElementCatalog.color(&"earth"), sharp,
+				ElementCatalog.description(&"earth", column), _take.bind(&"earth", column), CELL, _drop.bind(&"earth", column)))
+		elif column == &"spell":
+			var boulder := abilities.spell_element == &"" and caster.rock_unlocked
+			_grid.add_child(_button("Boulder Throw" + (" (held)" if boulder else ""), ElementCatalog.color(&"earth"), boulder,
+				"Lift a boulder, hold it a second, hurl it. 25 mana, 100 damage.", _take_boulder, CELL, _drop_boulder))
+		else:
+			_grid.add_child(_none_yet("earth"))
+	# every element's abilities (no element specials yet)
+	for element in ROWS:
 		_grid.add_child(_label(String(element).capitalize()))
-		for slot in ElementCatalog.SLOTS:
-			var rank := abilities.rank_of(element, slot)
-			var held := _held(slot) == element
-			var text := ElementCatalog.title(element, slot) + ("  · rank %d" % rank if rank > 0 else "")
-			_grid.add_child(_button(text, ElementCatalog.color(element), held, ElementCatalog.description(element, slot),
-				_take.bind(element, slot)))
+		for column in COLUMNS:
+			if column == &"special":
+				_grid.add_child(_none_yet(String(element)))
+				continue
+			var rank := abilities.rank_of(element, column)
+			var held := _held(column) == element
+			var text := ElementCatalog.title(element, column) + ("  · rank %d" % rank if rank > 0 else "")
+			_grid.add_child(_button(text, ElementCatalog.color(element), held, ElementCatalog.description(element, column),
+				_take.bind(element, column), CELL, _drop.bind(element, column)))
+
+
+## A greyed-out cell: no ability of this element for this column yet.
+func _none_yet(element: String) -> Button:
+	var none := _button("(none yet)", Color(0.35, 0.35, 0.35), false, "No %s ability here yet." % element, func() -> void: pass)
+	none.disabled = true
+	return none
 
 
 ## The dev settings' row: each button does its thing, then the row shows the new state.
@@ -165,6 +189,16 @@ func _take(element: StringName, slot: StringName) -> void:
 	_rebuild()
 
 
+func _drop(element: StringName, slot: StringName) -> void:
+	abilities.rank_down(element, slot)
+	_rebuild()
+
+
+func _drop_boulder() -> void:
+	if abilities.spell_element == &"" and caster.rock_unlocked:
+		_clear(&"spell")
+
+
 func _take_boulder() -> void:
 	_clear(&"spell")
 	caster.rock_unlocked = true
@@ -194,8 +228,14 @@ func _label(text: String) -> Label:
 	return l
 
 
-func _button(text: String, color: Color, held: bool, tip: String, on_press: Callable, size := CELL) -> Button:
+func _button(text: String, color: Color, held: bool, tip: String, on_press: Callable, size := CELL,
+		on_right := Callable()) -> Button:
 	var b := Button.new()
+	if on_right.is_valid():
+		b.gui_input.connect(func(event: InputEvent) -> void:
+			var click := event as InputEventMouseButton
+			if click != null and click.button_index == MOUSE_BUTTON_RIGHT and click.pressed:
+				on_right.call())
 	b.text = text
 	b.tooltip_text = tip
 	b.custom_minimum_size = size
