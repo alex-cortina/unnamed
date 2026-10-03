@@ -322,7 +322,7 @@ func _try_bolt() -> void:
 	if spell_element == &"lightning":  # (its own cast: the left fist jabs out and the bolt strikes at full reach)
 		_bolt_delay = Wizard.ModelH.CAST_RELEASE
 		_strike_spot = caster.camera_rig.aim_point
-		wizard.begin_quick_cast()
+		wizard.begin_cast(&"lightning")
 		return
 	_bolt_delay = Wizard.SWIPE_RELEASE
 	wizard.begin_swipe()

@@ -64,21 +64,6 @@ const SWIPE_HOLD := 1.0
 const THROW_RELEASE := 0.11  # seconds after the button comes up
 const THROW_FOLLOW := 0.3
 const THROW_END := 0.62
-## The boulder's own arm move (the user's call: made for the boulder only), timed from the click (Caster.boulder_t),
-## so the push always lands on the launch (Caster.ROCK_HOLD). He reaches down as the rock tears up out of the floor
-## (BOULDER_REACH), sweeps up with it to hold it out in front of him, open hand toward it, trembling more and more
-## (BOULDER_HOLD), draws back (BOULDER_DRAW), and shoves it away, leaning in (BOULDER_PUSH). Then he eases back down.
-const BOULDER_REACH: Array[float] = [-0.15, -0.6, -0.2, 0.1, 0.14, 0.0, 0.0]
-const BOULDER_HOLD: Array[float] = [-0.25, -1.3, -0.3, 0.0, 0.02, 0.0, 0.0]
-const BOULDER_DRAW: Array[float] = [-0.1, -0.6, -1.0, 0.4, -0.08, 0.0, 0.0]
-const BOULDER_PUSH: Array[float] = [-0.3, -1.45, -0.05, -0.3, 0.2, 0.0, 0.0]
-const BOULDER_REACHED := 0.12  # s after the click: the hand is down (the blend in from wherever it was)
-const BOULDER_LIFTED := 0.4    # ... up with the rock, holding it
-const BOULDER_STRAIN := 0.62   # ... starts to draw back
-const BOULDER_GATHER := 0.9    # ... drawn back: the push starts (it lands on Caster.ROCK_HOLD)
-const BOULDER_STAY := 1.18     # ... still leaning into the push
-const BOULDER_END := 1.6       # ... back down
-const BOULDER_SHAKE := Vector2(0.008, 0.06)  # radians the held arm trembles, as it lifts .. just before the push
 const POSE_SPRING := 22.0    # ~0.22 s ease into / out of the hold
 
 # the sword trail: a ribbon through the blade's last few frames
@@ -109,9 +94,6 @@ var _dodge_sound: AudioStreamPlayer
 var _hit_sound: AudioStreamPlayer
 var yaw := 0.0
 var cast_pose := PackedFloat32Array(REST_L)
-## 0..1: how far the left hand is open, palm out (the boulder's hold and push; WandererSkinned bends the wrist and
-## opens the fingers).
-var palm := 0.0
 
 var lean: Node3D       # velocity lean, squash
 var facing: Node3D     # aim yaw
@@ -121,7 +103,6 @@ var _skinned: WandererSkinned  # the body (the wanderer)
 var _squash := 0.0
 var _cast_vel := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0])
 var _throw_from := PackedFloat32Array(REST_L)
-var _boulder_from := PackedFloat32Array(REST_L)  # the arm where the boulder click found it
 var swipe_t := -1.0  # seconds into Frost Bolt's swipe (begin_swipe), -1: none
 var _swipe_from := PackedFloat32Array(REST_L)
 var _swipe_across := false  # the side the last swipe went to (true: across to his right)
@@ -486,15 +467,19 @@ func begin_swipe() -> void:
 	_swipe_across = not _swipe_across
 	swipe_t = 0.0
 	caster.throw_t = -1.0  # (a swipe cuts a throw's follow-through short)
-	caster.boulder_t = -1.0
 
 
-## Lightning Bolt's cast begins: the left fist jabs out (WandererSkinned.quick_cast); it ends any swipe or throw.
-func begin_quick_cast() -> void:
+## A cast begins (WandererSkinned.cast; `kind`: &"lightning", Lightning Bolt's; &"boulder", the boulder throw's); it
+## ends any swipe or throw.
+func begin_cast(kind: StringName) -> void:
 	swipe_t = -1.0
 	caster.throw_t = -1.0
-	caster.boulder_t = -1.0
-	_skinned.quick_cast()
+	_skinned.cast(kind)
+
+
+## The cast stops where it is and the arm eases back (a dodge cut the boulder throw short).
+func cancel_cast() -> void:
+	_skinned.cancel_cast()
 
 
 func _tick_swipe(dt: float) -> void:
@@ -657,11 +642,6 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 
 # left arm + body: spring into the quarterback hold while charging, keyframed overhand throw on release
 func _tick_fire_arm(dt: float, time: float) -> void:
-	var open := caster.boulder_t >= 0.0 and caster.boulder_t < BOULDER_STAY
-	palm = move_toward(palm, 1.0 if open else 0.0, dt / 0.12)
-	if caster.boulder_t >= 0.0:
-		_tick_boulder_arm(dt, time)
-		return
 	if swipe_t >= 0.0 and caster.throw_t < 0.0 and not caster.charging and not caster.rock_holding:
 		_tick_swipe(dt)
 		return
@@ -690,47 +670,10 @@ func _tick_fire_arm(dt: float, time: float) -> void:
 	else:
 		var c := caster.charge if caster.charging else 0.0  # pull a touch further back as the charge grows
 		for k in POSE_N:
-			var target: float = COCK_L[k] + PULL_L[k] * c if caster.charging else (COCK_L[k] if caster.rock_holding else REST_L[k])
+			var target: float = COCK_L[k] + PULL_L[k] * c if caster.charging else REST_L[k]
 			if k == P.PITCH:
 				target += sin(time * 1.9) * 0.03
 			_spring_pose(k, target, dt)
-
-
-## The boulder's arm (see BOULDER_REACH): keyed on the time since the click, from wherever the arm was.
-func _tick_boulder_arm(dt: float, time: float) -> void:
-	if caster.boulder_t == 0.0:
-		_boulder_from = cast_pose.duplicate()
-	caster.boulder_t += dt
-	var t := caster.boulder_t
-	if t >= BOULDER_END:
-		caster.boulder_t = -1.0
-		_cast_vel.fill(0.0)
-		return
-	var shake := 0.0
-	if t > BOULDER_REACHED and t < BOULDER_GATHER:
-		shake = lerpf(BOULDER_SHAKE.x, BOULDER_SHAKE.y, U.ease_in_quad((t - BOULDER_REACHED) / (BOULDER_GATHER - BOULDER_REACHED)))
-	for k in POSE_N:
-		var v: float
-		if t < BOULDER_REACHED:
-			v = lerpf(_boulder_from[k], BOULDER_REACH[k], U.ease_in_out_quad(t / BOULDER_REACHED))
-		elif t < BOULDER_LIFTED:
-			v = lerpf(BOULDER_REACH[k], BOULDER_HOLD[k], U.ease_in_out_quad((t - BOULDER_REACHED) / (BOULDER_LIFTED - BOULDER_REACHED)))
-		elif t < BOULDER_STRAIN:
-			v = BOULDER_HOLD[k]
-		elif t < BOULDER_GATHER:
-			v = lerpf(BOULDER_HOLD[k], BOULDER_DRAW[k], U.ease_in_out_quad((t - BOULDER_STRAIN) / (BOULDER_GATHER - BOULDER_STRAIN)))
-		elif t < Caster.ROCK_HOLD:
-			v = lerpf(BOULDER_DRAW[k], BOULDER_PUSH[k], U.ease_in_quad((t - BOULDER_GATHER) / (Caster.ROCK_HOLD - BOULDER_GATHER)))
-		elif t < BOULDER_STAY:
-			v = BOULDER_PUSH[k]
-		else:
-			v = lerpf(BOULDER_PUSH[k], REST_L[k], U.ease_in_out_quad((t - BOULDER_STAY) / (BOULDER_END - BOULDER_STAY)))
-		if k == P.PITCH:
-			v += shake * sin(time * 47.0)
-		elif k == P.YAW:
-			v += shake * 0.7 * sin(time * 61.0 + 1.3)
-		_cast_vel[k] = (v - cast_pose[k]) / dt if dt > 0.0 else 0.0  # (so whatever takes the arm next picks it up smoothly)
-		cast_pose[k] = v
 
 
 # critically damped spring: eases in and out, and keeps velocity when interrupted

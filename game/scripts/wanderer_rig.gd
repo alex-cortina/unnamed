@@ -145,6 +145,26 @@ func aim_bone(b: int, end: int, dir: Vector3, weight: float) -> void:
 	turn_bone(b, q)
 
 
+## Bends a two-bone limb (bones `a`, `b`, `c`: thigh, shin, foot or upper arm, forearm, hand) so `c` reaches `target`
+## (skeleton space; as far as the limb reaches), its middle joint bending toward `pole`; `weight` of the way. Needs
+## fresh globals; leaves them fresh.
+func two_bone(a: int, b: int, c: int, target: Vector3, pole: Vector3, weight: float) -> void:
+	var pa := global[a].origin
+	var l1 := global[b].origin.distance_to(pa)
+	var l2 := global[c].origin.distance_to(global[b].origin)
+	var to := target - pa
+	var d := clampf(to.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
+	var dir := to.normalized()
+	var side := (pole - pa) - dir * (pole - pa).dot(dir)
+	side = side.normalized() if side.length() > 1e-4 else dir.cross(up).normalized()
+	var cos_a := clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)
+	var knee := pa + dir * l1 * cos_a + side * l1 * sqrt(1.0 - cos_a * cos_a)
+	aim_bone(a, b, (knee - pa).normalized(), weight)
+	compute_globals()
+	aim_bone(b, c, (pa + dir * d - global[b].origin).normalized(), weight)
+	compute_globals()
+
+
 ## Turns bone `b` by `q` in skeleton space (about its own origin). Needs fresh globals.
 func turn_bone(b: int, q: Quaternion) -> void:
 	var parent_g := global[skeleton.get_bone_parent(b)].basis.orthonormalized()
