@@ -16,7 +16,7 @@ export = args[args.index('--export') + 1] if '--export' in args else None
 dry = '--dry' in args
 FBX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mixamo", "wanderer-quickcast.fbx")
 P = 'mixamorig:'
-FIRST, LAST = 1, 40  # 1: the guard (then the fist draws in, the wind-up, and jabs); 40: the end of the hold
+FIRST, LAST = 1, 30  # 1: the guard (then the fist draws in, the wind-up, and jabs); 30: a short hold (the user: a long one looked stiff)
 NAME = 'cast_quick'
 
 sc = bpy.context.scene

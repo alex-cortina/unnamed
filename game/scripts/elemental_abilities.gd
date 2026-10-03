@@ -389,8 +389,7 @@ func _strike(at: Vector3) -> void:
 	_zap_sound.pitch_scale = randf_range(0.95, 1.05)
 	_zap_sound.play()
 	_sky.strike(spot)
-	_zap_sparks(spot + Vector3.UP * 0.1, 18, true)
-	ring(spot, STRIKE_RADIUS, &"lightning")
+	_zap_sparks(spot + Vector3.UP * 0.1, 18, false)  # (sparks only: SkyStrike's ground streaks mark the spot, no circle)
 	_zap_sparks(wizard.left_hand.global_position, 6, false)  # (a crackle at his fist)
 	var struck: Zombie = null
 	var nearest := STRIKE_RADIUS + Zombie.BODY_RADIUS

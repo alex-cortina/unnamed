@@ -118,6 +118,18 @@ func _process(_delta: float) -> bool:
 		var cl := xf.basis * (s.rig.chest_frame() * s.rig.to_left)
 		var wl := Vector3.UP.cross(f3)
 		line += " chest_off=%.0fdeg aimyaw=%.2f vel=(%.1f,%.1f)" % [rad_to_deg(atan2(cl.dot(f3), cl.dot(wl))), w.yaw, w.vel.x, w.vel.z]
+		var fa := xf * s.rig.global[s.rig.left[2]].origin
+		var wr := xf * s.rig.global[s.rig.left[3]].origin
+		var mid := xf * s.rig.global[s.rig.find("LeftHandIndex1")].origin
+		line += " wrist_bend=%.0fdeg hand_down=%.2f" % [rad_to_deg((wr - fa).angle_to(mid - wr)), (mid - wr).normalized().y]
+		var tip := xf * s.rig.global[s.rig.find("LeftHandIndex4")].origin
+		line += " curl=%.0fdeg" % rad_to_deg((mid - wr).angle_to(tip - mid))
+		var th := xf * s.rig.global[s.rig.find("LeftHandThumb1")].origin
+		var pn := (mid - wr).cross(th - wr).normalized()
+		var sh2 := xf * s.rig.global[s.rig.left[1]].origin
+		line += " palm_fwd=%.2f palm_up=%.2f elbow=%.0fdeg" % [pn.dot(f3), pn.y, rad_to_deg((fa - sh2).angle_to(wr - fa))]
+		var ch_l := xf.basis * (s.rig.chest_frame() * s.rig.to_left)
+		line += " chest_twist=%.0fdeg" % rad_to_deg(atan2(ch_l.dot(f3), ch_l.dot(Vector3.UP.cross(f3))))
 		if zap or (frame - _last_click) == 17:
 			var sky: SkyStrike = ab.get("_sky")
 			for st: SkyStrike.Strike in sky._strikes:

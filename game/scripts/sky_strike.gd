@@ -19,6 +19,9 @@ const GLOW_FALLOFF := 2.5
 const SHADER := preload("res://shaders/fx_bolt.gdshader")
 const BRANCHES := 3        # short forks off the bolt ...
 const BRANCH_LENGTH := Vector2(1.2, 2.6)  # ... this long (m)
+const STREAKS := 6         # thin streaks crawling out flat over the ground from the spot (the user's call: no circle) ...
+const STREAK_LENGTH := Vector2(0.9, 1.6)  # ... this long (m) ...
+const STREAK_LIFT := 0.04  # ... just over the ground
 const LIFE := 0.3          # s: the flash, a flicker and the fade
 const CORE_COLOR := Vector3(1.5, 1.35, 2.0)    # linear, over 1: white-hot
 const GLOW_COLOR := Vector3(0.5, 0.24, 0.95)  # the lightning violet (ElementCatalog: 0xc16bff)
@@ -84,6 +87,16 @@ func strike(at: Vector3) -> void:
 		var away := Vector3(randf_range(-1.0, 1.0), -randf_range(0.6, 1.2), randf_range(-1.0, 1.0)).normalized()
 		var length := randf_range(BRANCH_LENGTH.x, BRANCH_LENGTH.y)
 		forks.append(_path(from, from + away * length, KINK * length / HEIGHT * 2.0, BRANCH_SPLITS))
+	var streaks: Array[PackedVector3Array] = []
+	var turn := randf() * TAU
+	for i in STREAKS:
+		var angle := turn + TAU * (i + randf_range(-0.3, 0.3)) / STREAKS
+		var start := ground + Vector3.UP * STREAK_LIFT
+		var end := start + Vector3(cos(angle), 0.0, sin(angle)) * randf_range(STREAK_LENGTH.x, STREAK_LENGTH.y)
+		var path := _path(start, end, 0.35, 4)
+		for k in path.size():
+			path[k].y = STREAK_LIFT  # (flat on the ground)
+		streaks.append(path)
 	var cam := get_viewport().get_camera_3d()
 	var view := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
 	for part: Array in [[s.core, CORE_WIDTH], [s.glow, GLOW_WIDTH]]:
@@ -95,6 +108,8 @@ func strike(at: Vector3) -> void:
 		_band(im, main, width, view, false)
 		for f in forks:
 			_band(im, f, width * 0.55, view, true)
+		for g in streaks:
+			_band(im, g, width * 0.6, Vector3.UP, true)  # (lying flat: facing up)
 		im.surface_end()
 		mi.global_transform = Transform3D.IDENTITY
 		mi.visible = true

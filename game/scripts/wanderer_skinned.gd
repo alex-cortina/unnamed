@@ -159,6 +159,7 @@ const RUN_FIST_DEG: Array[float] = [15.0, 15.0, 8.0, 6.0, 6.0]
 var _fist_bones := PackedInt32Array()
 var _fist_axes: Array[Vector3] = []   # each one's curl axis, in its own rest frame
 var _fist_deg := PackedFloat32Array()
+var _fist_left: Array[bool] = []  # (each of _fist_bones: on the left hand)
 var _calm_ref: Array[Quaternion] = []  # the idle's first frame: left shoulder, upper arm, forearm, right ones
 
 var _body: Node3D  # the glb instance; turns with the legs
@@ -337,6 +338,7 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 			_heavy_next.append(AnimClip.new(player.get_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))), rig.skeleton))
 	if player.has_animation(CAST_CLIP):
 		_cast_clip = AnimClip.new(player.get_animation(CAST_CLIP), rig.skeleton)
+		_cast_knuckle = rig.find("LeftHandIndex1")
 		# its rotations of the left collarbone and the bones under it only (the export fills the other bones' tracks with
 		# the rest pose; the bones keep their own lengths)
 		for i in _cast_clip.bones.size():
@@ -423,11 +425,19 @@ func animate(dt: float, w: Wizard) -> void:
 	_balance_on = w.caster.charging  # (the right arm's balancing pose only for the charged fireball: the boulder throw
 	                                 # leaves it down, as the walk has it; the user's call)
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
+	var body := _cast_body(_cast_t + dt)
+	if body != Vector2.ZERO:
+		cp = cp.duplicate()
+		cp[Wizard.P.TWIST] += body.x
+		cp[Wizard.P.LEAN] += body.y
 	_turn_spine(cp)
 	rig.compute_globals()
 	_pose_left_arm(cp, w.palm)
 	_open_left_hand(w.palm * _arm_w)
+	_cast_palm = 0.0
 	_pose_cast(dt)
+	_open_left_hand(_cast_palm)
+	_spread_left_hand(_cast_palm)
 	_pose_right_arm(cp)
 	if _sword != null:
 		_sword.pose_fist()
@@ -757,6 +767,29 @@ func _open_left_hand(w: float) -> void:
 		rig.rot[b] = rig.rot[b].slerp(rig.rest_rot[b], w).normalized()
 
 
+## The cast's open palm (CAST_SPREAD_DEG): the left index finger and thumb turn back about their curl axes (as in
+## _run_clench, the other way), `w` of the way.
+func _spread_left_hand(w: float) -> void:
+	if w <= 0.001:
+		return
+	if _spread_bones.is_empty():
+		var palm := -rig.to_left
+		for k in RUN_FIST_BONES.size():
+			var nm := RUN_FIST_BONES[k]
+			var b := rig.find("Left" + nm)
+			var tip := rig.find("Left" + nm.left(-1) + str(nm.right(1).to_int() + 1))
+			if b < 0 or tip < 0:
+				continue
+			var d := (rig.rest_global[tip].origin - rig.rest_global[b].origin).normalized()
+			var n := (palm - d * palm.dot(d)).normalized()
+			_spread_bones.append(b)
+			_spread_axes.append((rig.rest_global[b].basis.orthonormalized().inverse() * d.cross(n)).normalized())
+			_spread_deg.append(CAST_SPREAD_DEG[k])
+	for k in _spread_bones.size():
+		var b := _spread_bones[k]
+		rig.rot[b] = (rig.rot[b] * Quaternion(_spread_axes[k], deg_to_rad(_spread_deg[k]) * w)).normalized()
+
+
 ## The running clench (see run_fist): each finger bone turns about its curl axis (across the finger, the finger turning
 ## toward the palm, which faces his middle at rest), on top of its pose.
 func _run_clench() -> void:
@@ -775,11 +808,13 @@ func _run_clench() -> void:
 				var d := (rig.rest_global[tip].origin - rig.rest_global[b].origin).normalized()
 				var n := (palm - d * palm.dot(d)).normalized()
 				_fist_bones.append(b)
+				_fist_left.append(side == "Left")
 				_fist_axes.append((rig.rest_global[b].basis.orthonormalized().inverse() * d.cross(n)).normalized())
 				_fist_deg.append(RUN_FIST_DEG[k])
 	for k in _fist_bones.size():
 		var b := _fist_bones[k]
-		rig.rot[b] = (rig.rot[b] * Quaternion(_fist_axes[k], deg_to_rad(_fist_deg[k]) * w)).normalized()
+		var wk := w * (1.0 - _cast_palm) if _fist_left[k] else w  # (the cast's open palm wins over the clench)
+		rig.rot[b] = (rig.rot[b] * Quaternion(_fist_axes[k], deg_to_rad(_fist_deg[k]) * wk)).normalized()
 
 
 ## Turns the feet forward while running (see toe_in_hip / toe_in_foot): each thigh twists
@@ -876,7 +911,22 @@ func _pose_right_arm(cp: PackedFloat32Array) -> void:
 ## CAST_IN, and the jab's timing is the same every click (cast_speed: the hand reaches out at ModelH.CAST_RELEASE).
 const CAST_CLIP := &"cast_quick"
 const CAST_IN := 0.14   # s: from wherever the arm was to the clip (the game's one blend time)
-const CAST_OUT := 0.2   # s: after the clip's end (its hold), back to the body's own arm
+const CAST_OUT := 0.25  # s: after the clip's end (its hold), back to the body's own arm
+## The body joins in (the user's call: only the arm moving looked stiff): s after the click, the chest's twist (positive
+## pulls the casting shoulder back) and lean (positive: forward), in radians, eased from key to key. He coils back in
+## the wind-up, turns and leans into the jab as the fist reaches out (ModelH.CAST_RELEASE), and settles back.
+const CAST_BODY: Array[Vector3] = [Vector3(0.0, 0.0, 0.0), Vector3(0.15, 0.12, -0.03), Vector3(0.25, -0.22, 0.08),
+	Vector3(0.42, -0.12, 0.04), Vector3(0.7, 0.0, 0.0)]
+const CAST_KICK := Vector3(0.25, 0.3, 0.46)  # s: the arm kicks up as the bolt strikes, at its highest, settled again ...
+const CAST_KICK_DEG := 8.0                     # ... this far (degrees)
+const CAST_WRIST := 0.8  # how far the hand lines up with the forearm (the clip's wrist bends 21 deg: the fist drooped)
+## The open palm (the user's call: the fist made it read as a punch, not a cast): as the jab goes out the hand opens
+## flat and bends back this far, so the palm (down in the clip's jab) pushes out at the spot, fingers up ...
+const CAST_PALM_DEG := 65.0
+const CAST_PALM_T := Vector2(0.14, 0.24)  # ... between these s after the click (full by the strike)
+## ... and the fingers straighten past the relaxed hand (it curls 42 deg at rest): degrees each of these bones turns
+## back (against RUN_FIST_BONES' curl: index 1-3, thumb 2-3; the other fingers follow the index)
+const CAST_SPREAD_DEG: Array[float] = [-25.0, -20.0, -15.0, -12.0, -10.0]
 var cast_key_rate := 1.0  # the clip's keys are stored this many times slower than it plays (see quickcast.py)
 var cast_speed := 1.0     # ... and it plays this fast against its source's own pace
 var cast_turn := Vector2.ZERO  # degrees: the whole arm turned at the shoulder (x: about his up, y: about his left), see
@@ -886,6 +936,25 @@ var _cast_t := -1.0       # s since the click, -1: not casting
 var _cast_bones := PackedInt32Array()
 var _cast_from: Array[Quaternion] = []  # the left arm at the click (held while the clip blends in)
 var _cast_last: Array[Quaternion] = []  # the left arm as last shown
+var _cast_knuckle := -1  # the index finger's root (the hand's line, for CAST_WRIST)
+var _cast_palm := 0.0    # how open the hand is now (CAST_PALM_DEG)
+var _spread_bones := PackedInt32Array()  # (_spread_left_hand)
+var _spread_axes: Array[Vector3] = []
+var _spread_deg := PackedFloat32Array()
+
+
+## The chest's twist and lean from the cast now (CAST_BODY), `t` s after the click; none under the whole-body swings.
+func _cast_body(t: float) -> Vector2:
+	if _cast_t < 0.0:
+		return Vector2.ZERO
+	var v := Vector2.ZERO
+	for k in CAST_BODY.size() - 1:
+		var a := CAST_BODY[k]
+		var b := CAST_BODY[k + 1]
+		if t >= a.x and t < b.x:
+			var u := smoothstep(a.x, b.x, t)
+			v = Vector2(lerpf(a.y, b.y, u), lerpf(a.z, b.z, u))
+	return v * (1.0 - _heavy_w)
 
 
 ## Lightning Bolt's cast starts (again, from wherever the arm is, if it was still casting).
@@ -923,11 +992,23 @@ func _pose_cast(dt: float) -> void:
 			var aim := Basis(Vector3.UP, -_body_yaw())  # (upright, facing the aim: see _turn_spine)
 			var fix := chest.slerp(aim, 1.0 - _heavy_w) * chest.inverse()
 			var frame := fix * chest
-			var turn := Basis((frame * rig.to_left).normalized(), deg_to_rad(cast_turn.y)) 				* Basis((frame * rig.up).normalized(), deg_to_rad(cast_turn.x)) * fix
+			var kick := CAST_KICK_DEG * (smoothstep(CAST_KICK.x, CAST_KICK.y, _cast_t) - smoothstep(CAST_KICK.y, CAST_KICK.z, _cast_t))
+			# (cast_turn.y: positive turns the arm down, so the kick up is taken off it)
+			var turn := Basis((frame * rig.to_left).normalized(), deg_to_rad(cast_turn.y - kick)) \
+				* Basis((frame * rig.up).normalized(), deg_to_rad(cast_turn.x)) * fix
 			var cw := w_in * w
 			var upper := rig.left[1]
 			var g := Basis(Quaternion.IDENTITY.slerp(turn.get_rotation_quaternion(), cw)) * rig.global[upper].basis.orthonormalized()
 			rig.rot[upper] = (rig.global[rig.parent[upper]].basis.orthonormalized().inverse() * g).get_rotation_quaternion()
+			# the hand lined up with the forearm (a straight wrist behind the fist)
+			rig.compute_globals()
+			var hand := rig.left[3]
+			var fore := (rig.global[hand].origin - rig.global[rig.left[2]].origin).normalized()
+			var palm := smoothstep(CAST_PALM_T.x, CAST_PALM_T.y, _cast_t) * w
+			var bend := (fore.cross(rig.up)).normalized()
+			var reach := Basis(bend, deg_to_rad(CAST_PALM_DEG) * palm) * fore  # (fingers bent up from the forearm's line)
+			rig.aim_bone(hand, _cast_knuckle, reach, lerpf(CAST_WRIST * cw, 1.0, palm))
+			_cast_palm = palm
 	for k in _cast_bones.size():
 		_cast_last[k] = rig.rot[_cast_bones[k]]
 
