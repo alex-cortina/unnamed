@@ -7,6 +7,8 @@ Run them on the wanderer's own file, `../../wanderer-i.blend` (rig `wanderer_rig
 - `sprint.py`: `running` from `wanderer-sprint.fbx` (Mixamo "Run Forward"). Prints `STRIDE` (the game's RUN_STRIDE).
 - `mstop.py`: `run_stop` and `run_stop_right` from `wanderer-run-to-stop.fbx`. Prints `ENTRY` (the game's STOP_ENTRY).
 - `slash.py`: `slash_1..3` from `wanderer-sword-slash.fbx` (Mixamo "Sword And Shield Slash").
+- `quickcast.py`: `cast_quick` (Lightning Bolt's jab, left arm only) from `wanderer-quickcast.fbx` (Mixamo quick cast).
+  Prints `REACH` (the game's CAST_REACH).
 - `heavy.py`: `slash_heavy` (ActionForge "Sword Heavy A"), `slash_heavy_2/3` (`sword-heavy-combo.glb`, with `--src`,
   `--name`, `--to`, `--gather`), and `slash_dash` (`wanderer-upward-thrust.fbx`, `--sub 1`).
 

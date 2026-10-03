@@ -1,0 +1,137 @@
+extends SceneTree
+## Temporary (Lightning Bolt quick cast): boots the desert stage, equips Lightning Bolt, clicks at --clicks=f1,f2,...
+## (frames), optionally walking (--move=1), and prints one line per frame: time since the last click, the left fist's
+## reach (from the chest, along the aim and up), its speed, the biggest left-arm bone turn this frame (a snap shows as
+## a spike), and ZAP on the frame the zap leaves (with the fist's place). --out=DIR films every 2 frames.
+##   godot --path game --fixed-fps 60 --resolution 1280x720 -s res://tests/tmp_quickcast_film.gd -- --clicks=60 --cam=front
+
+var main: Node
+var frame := 0
+var out := ""
+var cam := "game"
+var move := false
+var clicks: Array[int] = []
+var swings: Array[int] = []
+var dashes: Array[int] = []
+var end := 0
+var pending := ""
+var _last_hand := Vector3.ZERO
+var _last_rot: Array[Quaternion] = []
+var _last_click := -1
+var _was_delay := -1.0
+
+
+func _initialize() -> void:
+	seed(12345)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+		if a.begins_with("--cam="):
+			cam = a.substr(6)
+		if a.begins_with("--move="):
+			move = a.substr(7) == "1"
+		if a.begins_with("--swing="):
+			for c in a.substr(8).split(","):
+				swings.append(c.to_int())
+		if a.begins_with("--dash="):
+			for c in a.substr(7).split(","):
+				dashes.append(c.to_int())
+		if a.begins_with("--clicks="):
+			for c in a.substr(9).split(","):
+				clicks.append(c.to_int())
+	end = clicks.max() + 60
+	StageSelect.kind = StageSelect.Kind.DESERT
+	StageSelect.chosen = true
+	main = (load("res://main.tscn") as PackedScene).instantiate()
+	get_root().add_child(main)
+	RenderingServer.frame_post_draw.connect(_after_draw)
+
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	var wv: Variant = main.get("_wizard")
+	if not wv is Wizard:
+		return frame > 600
+	var w: Wizard = wv
+	var camera: CameraRig = main.get("_camera")
+	var ab: ElementalAbilities = main.get("_abilities")
+	if frame == 2:
+		w.max_health = 1.0e9
+		w.health = w.max_health
+		w.max_mana = 1.0e6
+		main.set("demo_input_only", true)
+		main.set("ignore_focus_loss", true)
+		ab.equip(&"lightning", &"spell")
+	if frame >= 2:
+		w.mana = w.max_mana
+		var sp := camera.unproject_position(w.position + Vector3.UP * 1.0)
+		main.set("_mouse", sp + Vector2(0, 260))
+	if move and frame >= 20:
+		Input.action_press("move_right")
+	for pair: Array in [[swings, &"swing"], [dashes, &"dash"]]:
+		var at: Array[int] = pair[0]
+		for down: bool in [true, false]:
+			if frame - (0 if down else 2) in at:
+				var ev := InputEventAction.new()
+				ev.action = pair[1]
+				ev.pressed = down
+				ev.device = DemoDriver.DEVICE
+				main.call("_unhandled_input", ev)
+	if frame in clicks:
+		ab.press_cast()
+		_last_click = frame
+	if cam == "front" and frame >= 3:
+		var yaw := w.yaw + 0.6
+		var center := w.position + Vector3(0, 0.95, 0)
+		var eye := center + Vector3(sin(yaw) * cos(0.18), sin(0.18), cos(yaw) * cos(0.18)) * 3.2
+		InspectCamera.active = true
+		InspectCamera.yaw = yaw
+		InspectCamera.tilt = 0.18
+		InspectCamera.dist = 3.2
+		camera.close_up(eye, center, 40.0)
+	var s: WandererSkinned = w.get("_skinned")
+	var xf := s.rig.skeleton.global_transform
+	var hand := s.left_hand.global_position
+	var hv := (hand - _last_hand) * 60.0
+	_last_hand = hand
+	var bones: Array[int] = [s.rig.left[0], s.rig.left[1], s.rig.left[2], s.rig.left[3]]
+	var turn := 0.0
+	if _last_rot.size() == bones.size():
+		for k in bones.size():
+			turn = maxf(turn, rad_to_deg(_last_rot[k].angle_to(s.rig.rot[bones[k]])))
+	_last_rot.clear()
+	for b in bones:
+		_last_rot.append(s.rig.rot[b])
+	var delay: float = ab.get("_bolt_delay")
+	var zap := _was_delay >= 0.0 and delay < 0.0
+	_was_delay = delay
+	if frame >= 60 and frame <= end:
+		var chest := xf * s.rig.global[s.rig.spine[2]].origin
+		var f3 := Vector3(sin(w.yaw), 0, cos(w.yaw))
+		var rel := hand - chest
+		var line := "f=%d t=%.3f casting=%s reach_fwd=%.2f up=%.2f side=%.2f hand_spd=%.2f arm_turn=%.1fdeg" % [
+			frame, (frame - _last_click) / 60.0, s.casting(), rel.dot(f3), rel.y, rel.dot(Vector3.UP.cross(f3)), hv.length(), turn]
+		var sh := xf * s.rig.global[s.rig.left[1]].origin
+		var rs := hand - sh
+		var hz := Vector2(rs.dot(f3), rs.dot(Vector3.UP.cross(f3)))
+		line += " from_shoulder fwd=%.2f up=%.2f left=%.2f yaw_off=%.0fdeg pitch=%.0fdeg" % [hz.x, rs.y, hz.y, rad_to_deg(atan2(hz.y, hz.x)), rad_to_deg(atan2(rs.y, hz.length()))]
+		var cl := xf.basis * (s.rig.chest_frame() * s.rig.to_left)
+		var wl := Vector3.UP.cross(f3)
+		line += " chest_off=%.0fdeg aimyaw=%.2f vel=(%.1f,%.1f)" % [rad_to_deg(atan2(cl.dot(f3), cl.dot(wl))), w.yaw, w.vel.x, w.vel.z]
+		if zap or (frame - _last_click) == 17:
+			var sky: SkyStrike = ab.get("_sky")
+			for st: SkyStrike.Strike in sky._strikes:
+				if st.age >= 0.0:
+					line += " GLOW_AABB=%s CORE_AABB=%s" % [st.glow.get_aabb(), st.core.get_aabb()]
+		if zap:
+			line += " ZAP hand_y=%.2f shoulder_y=%.2f" % [hand.y, sh.y]
+		print(line)
+		if out != "" and frame % 2 == 0:
+			pending = "%s/%04d.jpg" % [out, frame]
+	return frame > end
+
+
+func _after_draw() -> void:
+	if pending != "":
+		get_root().get_texture().get_image().save_jpg(pending, 0.85)
+		pending = ""

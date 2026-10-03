@@ -43,10 +43,11 @@ const BOLT_SPEED := 22.0     # ... how fast it flies (m/s) ...
 const BOLT_RANGE := 12.0     # ... how far (m) ...
 const BOLT_RADIUS := 0.5     # ... how near an enemy it strikes him (m) ...
 const BOLT_HEIGHT := 1.2     # ... and how high it flies (m)
-const ZAP_DAMAGE := 20.0     # Lightning Bolt's zap (BOLT_ pace, cost, reach): its damage (at rank 1; double wet) ...
+const ZAP_DAMAGE := 20.0     # Lightning Bolt's strike (BOLT_ pace and cost): its damage (at rank 1; double wet) ...
+const STRIKE_RADIUS := 0.5   # ... the spot it strikes (m: 1 m across; it hits a foe whose body reaches into it) ...
 const ZAP_JUMP := 4.5        # ... jumping on to one more foe this near the first (m) ...
-const ZAP_SOUND := preload("res://assets/audio/spells/zap.wav")  # ... its crack (placeholder: art/audio/make_zap.py) ...
-const ZAP_SOUND_DB := -26.0  # ... quiet to start (Claude's first guesses run loud)
+const STRIKE_SOUND := preload("res://assets/audio/spells/lightning_strike.ogg")  # ... its crack (art/audio) ...
+const STRIKE_SOUND_DB := -16.0  # ... a big moment, but Claude's first guesses run loud
 const BOLT_LAY :=Basis(Vector3.RIGHT, -PI / 2.0)  # (its shard's point, up its +Y, laid along -Z: its flight)
 const WAVE_COST := 25.0     # Tidal Wave (as the boulder): its mana ...
 const WAVE_GATHER := 1.0     # ... the seconds he gathers it, walking slowly, before it rolls out ...
@@ -126,6 +127,8 @@ var _bolt_wait := 0.0
 var _bolt_buffer := 0.0
 var _bolt_delay := -1.0
 var _zap_sound: AudioStreamPlayer
+var _sky: SkyStrike
+var _strike_spot := Vector3.ZERO  # where Lightning Bolt strikes: the spot under the mouse at the click
 var _bolt_element: StringName = &"cold"  # (the swipe's spell: Frost Bolt or Lightning Bolt)
 var _gather_left := 0.0  # s of Tidal Wave's gathering left (0: not gathering)
 var _gather_arm := false
@@ -181,10 +184,12 @@ func _ready() -> void:
 	_water_mat = ShaderMaterial.new()
 	_water_mat.shader = preload("res://shaders/blade_water.gdshader")
 	_zap_sound = AudioStreamPlayer.new()
-	_zap_sound.stream = ZAP_SOUND
-	_zap_sound.volume_db = ZAP_SOUND_DB
+	_zap_sound.stream = STRIKE_SOUND
+	_zap_sound.volume_db = STRIKE_SOUND_DB
 	_zap_sound.max_polyphony = 3
 	add_child(_zap_sound)
+	_sky = SkyStrike.new()
+	add_child(_sky)
 	_spirit_mat = ShaderMaterial.new()
 	_spirit_mat.shader = preload("res://shaders/spirit_ghost_depth.gdshader")
 	_spirit_mat.render_priority = 1
@@ -277,7 +282,7 @@ func press_cast() -> void:
 	if spell_element == &"water":
 		_start_gather()
 		return
-	if spell_element == &"cold" or spell_element == &"lightning":  # (Frost Bolt, Lightning Bolt: the swipe)
+	if spell_element == &"cold" or spell_element == &"lightning":  # (Frost Bolt: the swipe; Lightning Bolt: the jab)
 		_bolt_buffer = BOLT_BUFFER
 		_try_bolt()
 		return
@@ -313,8 +318,13 @@ func _try_bolt() -> void:
 	wizard.mana -= BOLT_COST
 	_bolt_buffer = 0.0
 	_bolt_wait = BOLT_EVERY
-	_bolt_delay = Wizard.SWIPE_RELEASE
 	_bolt_element = spell_element
+	if spell_element == &"lightning":  # (its own cast: the left fist jabs out and the bolt strikes at full reach)
+		_bolt_delay = Wizard.ModelH.CAST_RELEASE
+		_strike_spot = caster.camera_rig.aim_point
+		wizard.begin_quick_cast()
+		return
+	_bolt_delay = Wizard.SWIPE_RELEASE
 	wizard.begin_swipe()
 
 func _tick_bolts(dt: float) -> void:
@@ -329,7 +339,7 @@ func _tick_bolts(dt: float) -> void:
 			var dir := Vector3(aim.x - wizard.position.x, 0.0, aim.z - wizard.position.z)
 			dir = dir.normalized() if dir.length() > 0.3 else Vector3(sin(wizard.yaw), 0.0, cos(wizard.yaw))
 			if _bolt_element == &"lightning":
-				_zap(dir)
+				_strike(_strike_spot)
 			else:
 				_throw_bolt(dir)
 	var flying: Array[Bolt] = _bolts.duplicate()
@@ -370,39 +380,30 @@ func _throw_bolt(dir: Vector3) -> void:
 	_bolts.append(bolt)
 	burst(bolt.pos, &"cold", 8)
 
-## Lightning Bolt's zap (the user's design: Frost Bolt's swipe, an instant zap): a jagged bolt from his hand along
-## `dir` to the first foe within BOLT_RADIUS of its line (out to BOLT_RANGE, or a wall), ZAP_DAMAGE (double on a wet
-## foe: element_hit), then it jumps to the nearest other foe within ZAP_JUMP for the same. Nothing there: it cracks out
-## into the air.
-func _zap(dir: Vector3) -> void:
-	var from := wizard.position + dir * 0.5 + Vector3.UP * BOLT_HEIGHT
-	var reach := BOLT_RANGE
-	if stage != null:  # (a wall cuts it short)
-		var step := 0.5
-		while step < reach and stage.contains_projectile(from + dir * step, 0.1):
-			step += 0.5
-		reach = minf(reach, step)
-	var end := from + dir * reach
-	var struck: Zombie = null
-	var nearest := reach + 1.0
-	for foe in foes():
-		var rel := foe.position - wizard.position
-		var along := rel.dot(dir)
-		var near := Geometry3D.get_closest_point_to_segment(Vector3(foe.position.x, from.y, foe.position.z), from, end)
-		if along > 0.0 and along < nearest and Vector2(near.x - foe.position.x, near.z - foe.position.z).length() < BOLT_RADIUS:
-			nearest = along
-			struck = foe
-	var strength := power(&"lightning", &"spell")
-	_zap_sound.pitch_scale = randf_range(0.9, 1.1)
+## Lightning Bolt's strike (the user's design): wherever he cast it (the spot under the mouse at the click), a bolt
+## strikes down from the sky (SkyStrike) the moment his jabbing fist is fully out. It hits the foe nearest the spot whose
+## body reaches into it (STRIKE_RADIUS; Zombie.BODY_RADIUS) for ZAP_DAMAGE (double on a wet foe: element_hit), then it
+## jumps to the nearest other foe within ZAP_JUMP for the same. Nothing there: it strikes the ground.
+func _strike(at: Vector3) -> void:
+	var spot := Vector3(at.x, 0.0, at.z)
+	_zap_sound.pitch_scale = randf_range(0.95, 1.05)
 	_zap_sound.play()
-	_zap_sparks(from, 8, false)  # (a crackle at his hand as it leaves)
+	_sky.strike(spot)
+	_zap_sparks(spot + Vector3.UP * 0.1, 18, true)
+	ring(spot, STRIKE_RADIUS, &"lightning")
+	_zap_sparks(wizard.left_hand.global_position, 6, false)  # (a crackle at his fist)
+	var struck: Zombie = null
+	var nearest := STRIKE_RADIUS + Zombie.BODY_RADIUS
+	for foe in foes():
+		var d := Vector2(foe.position.x - spot.x, foe.position.z - spot.z).length()
+		if d <= nearest:
+			nearest = d
+			struck = foe
 	if struck == null:
-		beam(from, end, &"lightning")
-		_zap_sparks(end, 10, false)
 		return
-	var at := struck.position + Vector3.UP * 1.1
-	beam(from, at, &"lightning")
-	_zap_sparks(at, 18, true)
+	var strength := power(&"lightning", &"spell")
+	var at_foe := struck.position + Vector3.UP * 1.1
+	_zap_sparks(at_foe, 12, true)
 	struck.element_hit(ZAP_DAMAGE * strength, &"lightning", strength)
 	var next: Zombie = null
 	var best := ZAP_JUMP
@@ -413,7 +414,7 @@ func _zap(dir: Vector3) -> void:
 			next = foe
 	if next != null:
 		var to := next.position + Vector3.UP * 1.1
-		beam(at, to, &"lightning")
+		beam(at_foe, to, &"lightning")
 		_zap_sparks(to, 12, true)
 		next.element_hit(ZAP_DAMAGE * strength, &"lightning", strength)
 

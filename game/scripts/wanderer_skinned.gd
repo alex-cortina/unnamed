@@ -335,6 +335,18 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 			_special_clip = AnimClip.new(player.get_animation(SPECIAL_CLIP), rig.skeleton)
 		while player.has_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))):
 			_heavy_next.append(AnimClip.new(player.get_animation(StringName(HEAVY_NEXT % (_heavy_next.size() + 2))), rig.skeleton))
+	if player.has_animation(CAST_CLIP):
+		_cast_clip = AnimClip.new(player.get_animation(CAST_CLIP), rig.skeleton)
+		# its rotations of the left collarbone and the bones under it only (the export fills the other bones' tracks with
+		# the rest pose; the bones keep their own lengths)
+		for i in _cast_clip.bones.size():
+			var bone := _cast_clip.bones[i]
+			var up := bone
+			while up >= 0 and up != rig.left[0]:
+				up = rig.parent[up]
+			if up >= 0 and _cast_clip.is_rot[i] and not _cast_bones.has(bone):
+				_cast_bones.append(bone)
+				_cast_last.append(rig.rest_rot[bone])
 	player.queue_free()  # the clips are sampled by hand (see animate)
 
 	for n in rig.skeleton.find_children("*", "MeshInstance3D", true, false):
@@ -415,6 +427,7 @@ func animate(dt: float, w: Wizard) -> void:
 	rig.compute_globals()
 	_pose_left_arm(cp, w.palm)
 	_open_left_hand(w.palm * _arm_w)
+	_pose_cast(dt)
 	_pose_right_arm(cp)
 	if _sword != null:
 		_sword.pose_fist()
@@ -850,6 +863,73 @@ func _pose_right_arm(cp: PackedFloat32Array) -> void:
 	var sh := chest * Basis.from_euler(Vector3(BAL_PITCH, BAL_YAW, 0.0), EULER_ORDER_YXZ)
 	var elbow := sh * Basis(Vector3.RIGHT, BAL_ELBOW)
 	rig.override_chain(rig.right, [sh * rig.hang[rig.right[1]], elbow * rig.hang[rig.right[2]], elbow * rig.hang[rig.right[3]]], clampf(bal, 0.0, 1.0))
+
+
+# =====================================================================
+# Quick cast (Lightning Bolt)
+# =====================================================================
+
+## Lightning Bolt's cast (the user's pick: Mixamo's quick cast, the left arm only; quickcast.py makes "cast_quick"):
+## each click the left fist jabs out at the aim and holds a moment, then the arm eases back to what the body is doing.
+## It lays over everything else on the left arm (CAST_BONES: collarbone, arm, forearm, hand, fingers), so he can cast
+## while he walks, runs or swings the sword. It blends in from wherever the arm is (the pose at the click, held) over
+## CAST_IN, and the jab's timing is the same every click (cast_speed: the hand reaches out at ModelH.CAST_RELEASE).
+const CAST_CLIP := &"cast_quick"
+const CAST_IN := 0.14   # s: from wherever the arm was to the clip (the game's one blend time)
+const CAST_OUT := 0.2   # s: after the clip's end (its hold), back to the body's own arm
+var cast_key_rate := 1.0  # the clip's keys are stored this many times slower than it plays (see quickcast.py)
+var cast_speed := 1.0     # ... and it plays this fast against its source's own pace
+var cast_turn := Vector2.ZERO  # degrees: the whole arm turned at the shoulder (x: about his up, y: about his left), see
+                               # ModelH.CAST_TURN
+var _cast_clip: AnimClip
+var _cast_t := -1.0       # s since the click, -1: not casting
+var _cast_bones := PackedInt32Array()
+var _cast_from: Array[Quaternion] = []  # the left arm at the click (held while the clip blends in)
+var _cast_last: Array[Quaternion] = []  # the left arm as last shown
+
+
+## Lightning Bolt's cast starts (again, from wherever the arm is, if it was still casting).
+func quick_cast() -> void:
+	if _cast_clip == null:
+		return
+	_cast_from = _cast_last.duplicate()
+	_cast_t = 0.0
+
+
+func casting() -> bool:
+	return _cast_t >= 0.0
+
+
+func _pose_cast(dt: float) -> void:
+	if _cast_t >= 0.0:
+		_cast_t += dt
+		var rate := cast_key_rate * cast_speed
+		var past := _cast_t - _cast_clip.length / rate  # s after the clip's end
+		if past >= CAST_OUT:
+			_cast_t = -1.0
+		else:
+			_cast_clip.sample_at(_cast_t * rate, rig.pos_c, rig.rot_c)
+			var w_in := smoothstep(0.0, CAST_IN, _cast_t)
+			var w := 1.0 - smoothstep(0.0, CAST_OUT, past)
+			for k in _cast_bones.size():
+				var b := _cast_bones[k]
+				var clip := _cast_from[k].slerp(rig.rot_c[b], w_in)
+				rig.rot[b] = rig.rot[b].slerp(clip, w).normalized()
+			# the arm as if his chest stood upright facing the aim (running, it sways and leans: the jab still goes at the
+			# aim), then turned at the shoulder by cast_turn (the clip's body stands turned, left shoulder forward). Under
+			# the whole-body sword swings (they spin him round) the arm goes with his chest instead.
+			rig.compute_globals()
+			var chest := rig.chest_frame()
+			var aim := Basis(Vector3.UP, -_body_yaw())  # (upright, facing the aim: see _turn_spine)
+			var fix := chest.slerp(aim, 1.0 - _heavy_w) * chest.inverse()
+			var frame := fix * chest
+			var turn := Basis((frame * rig.to_left).normalized(), deg_to_rad(cast_turn.y)) 				* Basis((frame * rig.up).normalized(), deg_to_rad(cast_turn.x)) * fix
+			var cw := w_in * w
+			var upper := rig.left[1]
+			var g := Basis(Quaternion.IDENTITY.slerp(turn.get_rotation_quaternion(), cw)) * rig.global[upper].basis.orthonormalized()
+			rig.rot[upper] = (rig.global[rig.parent[upper]].basis.orthonormalized().inverse() * g).get_rotation_quaternion()
+	for k in _cast_bones.size():
+		_cast_last[k] = rig.rot[_cast_bones[k]]
 
 
 # =====================================================================

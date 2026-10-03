@@ -52,6 +52,16 @@ const SWORD_CARRY_LEAN := 60.0
 const SWORD_CARRY_OUT := 25.0
 ## The fist around it, in degrees: thumb 1-3, index 1-3 (middle to little follow the index).
 const FIST_CURL: Array[float] = [40.0, 45.0, 20.0, 45.0, 45.0, 45.0]
+## Lightning Bolt's cast (quickcast.py's "cast_quick", the left arm only): its keys' storage (60 fps source at the
+## blend's 24 fps), when its fist reaches out at its own pace (quickcast.py prints it: REACH), and when it reaches out
+## in the game, seconds after the click (the zap leaves the hand then: ElementalAbilities._try_bolt).
+const CAST_KEY_RATE := 60.0 / 24.0
+const CAST_REACH := 0.25
+const CAST_RELEASE := 0.25  # (the user's pick: the arm rises with a wind-up, then the strike is instant)
+## Mixamo's caster stands turned, left shoulder forward, so on him the jab went 50 deg out to his left and 10 deg up
+## (measured from the shoulder at full reach): the arm is turned at the shoulder this far (degrees: about his up, about
+## his left) so the fist goes out along the aim.
+const CAST_TURN := Vector2(-50.0, 10.0)
 ## The heavy first swing (heavy.py's "slash_heavy"): how fast it plays against the source clip's own
 ## pace, and its keys' storage (heavy.py samples it at 60 fps, stored at the blend's 24 fps: 2.5 times slower).
 const HEAVY_SPEED := 1.0
@@ -152,6 +162,9 @@ static func build(facing: Node3D) -> WandererSkinned:
 	body.slash_speed = SLASH_SPEED
 	body.slash_key_rate = SLASH_KEY_RATE
 	body.add_sword(sword_grip(SWORD_LEAN, SWORD_OUT), sword_grip(SWORD_CARRY_LEAN, SWORD_CARRY_OUT), PackedFloat32Array(FIST_CURL))
+	body.cast_key_rate = CAST_KEY_RATE
+	body.cast_speed = CAST_REACH / CAST_RELEASE
+	body.cast_turn = CAST_TURN
 	body.heavy_speed = HEAVY_SPEED
 	body.heavy_key_rate = HEAVY_KEY_RATE
 	body.heavy_free = HEAVY_FREE
