@@ -227,6 +227,12 @@ void fragment() {
 	c.rgb *= mix(1.0, leaf_dark, smoothstep(0.0, leaf_reach, leaf_out));
 #endif
 #ifdef GLTF
+	// Cloth is one layer of faces, drawn on both sides. The engine turns the normal round on a face seen from its
+	// back, so the back of every small fold was lit as if it faced away: dark specks on the cloak under the hood while
+	// he runs (measured 2026-10-03). Both sides take the front's light.
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
 	if (use_normal_map) {
 		NORMAL_MAP = texture(normal_map, UV * map_repeat).rgb;
 		NORMAL_MAP_DEPTH = normal_depth;
