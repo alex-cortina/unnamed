@@ -489,6 +489,14 @@ func begin_swipe() -> void:
 	caster.boulder_t = -1.0
 
 
+## Lightning Bolt's cast begins: the left fist jabs out (WandererSkinned.quick_cast); it ends any swipe or throw.
+func begin_quick_cast() -> void:
+	swipe_t = -1.0
+	caster.throw_t = -1.0
+	caster.boulder_t = -1.0
+	_skinned.quick_cast()
+
+
 func _tick_swipe(dt: float) -> void:
 	swipe_t += dt
 	var t := swipe_t

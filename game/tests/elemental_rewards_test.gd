@@ -137,11 +137,17 @@ func _run() -> void:
 			var mana_after := wizard.mana
 			for _i in 8: ability.press_cast()
 			_check(wizard.mana == mana_after and mana_after < 100.0, "Cast spam bypassed cost/cooldown")
-			ability.tick(Wizard.THROW_RELEASE + 0.01)
+			var a_before := a.health
+			var b_before := b.health
+			var c_before := c.health
+			if element == &"lightning":  # (it strikes when his fist is fully out)
+				for _i in ceili((Wizard.ModelH.CAST_RELEASE + 0.03) * 60.0): ability.tick(1.0 / 60.0)
+			else:
+				ability.tick(Wizard.THROW_RELEASE + 0.01)
 			_check(a.health < 1000.0, "Elemental spell did no damage: " + String(element))
 			if element == &"water": _check(a.wet_left > 0.0, "Wave did not wet")
 			if element == &"cold": _check(a.chill_left > 0.0, "Lance did not chill")
-			if element == &"lightning": _check(b.health < 1000.0 and c.health < 1000.0, "Lightning did not chain")
+			if element == &"lightning": _check(a_before - a.health > c_before - c.health and b_before - b.health > c_before - c.health, "Lightning did not strike its spot and jump to one more")  # (c: only what else hit all three)
 			if element == &"life": _check(wizard.health > 50.0, "Life pulse did not heal")
 		wizard.mana = 0.0
 		caster._pending = false
