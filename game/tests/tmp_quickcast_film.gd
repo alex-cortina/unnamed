@@ -13,6 +13,8 @@ var move := false
 var clicks: Array[int] = []
 var swings: Array[int] = []
 var dashes: Array[int] = []
+var rock := false  # --rock=1: the boulder throw (no spell equipped) instead of Lightning Bolt
+var _was_holding := false
 var end := 0
 var pending := ""
 var _last_hand := Vector3.ZERO
@@ -28,6 +30,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		if a.begins_with("--cam="):
 			cam = a.substr(6)
+		if a.begins_with("--rock="):
+			rock = a.substr(7) == "1"
 		if a.begins_with("--move="):
 			move = a.substr(7) == "1"
 		if a.begins_with("--swing="):
@@ -61,7 +65,11 @@ func _process(_delta: float) -> bool:
 		w.max_mana = 1.0e6
 		main.set("demo_input_only", true)
 		main.set("ignore_focus_loss", true)
-		ab.equip(&"lightning", &"spell")
+		if not rock:
+			ab.equip(&"lightning", &"spell")
+		else:
+			var c0: Caster = main.get("_caster")
+			c0.rock_unlocked = true
 	if frame >= 2:
 		w.mana = w.max_mana
 		var sp := camera.unproject_position(w.position + Vector3.UP * 1.0)
@@ -78,7 +86,11 @@ func _process(_delta: float) -> bool:
 				ev.device = DemoDriver.DEVICE
 				main.call("_unhandled_input", ev)
 	if frame in clicks:
-		ab.press_cast()
+		if rock:
+			var c1: Caster = main.get("_caster")
+			c1.throw_rock()
+		else:
+			ab.press_cast()
 		_last_click = frame
 	if cam == "front" and frame >= 3:
 		var yaw := w.yaw + 0.6
@@ -135,6 +147,41 @@ func _process(_delta: float) -> bool:
 			for st: SkyStrike.Strike in sky._strikes:
 				if st.age >= 0.0:
 					line += " GLOW_AABB=%s CORE_AABB=%s" % [st.glow.get_aabb(), st.core.get_aabb()]
+		# the hand's twist about the forearm's line, against its rest twist (swing-twist of its local turn from rest)
+		var hb := s.rig.left[3]
+		var dq := s.rig.rest_rot[hb].inverse() * s.rig.rot[hb]
+		var axis := s.rig.rest_pos[s.rig.find("LeftHandIndex1")].normalized()
+		var proj := Vector3(dq.x, dq.y, dq.z).dot(axis)
+		var tw := Quaternion(axis.x * proj, axis.y * proj, axis.z * proj, dq.w).normalized()
+		var fb := s.rig.left[2]
+		var dqf := s.rig.rest_rot[fb].inverse() * s.rig.rot[fb]
+		var axf := s.rig.rest_pos[hb].normalized()
+		var pf := Vector3(dqf.x, dqf.y, dqf.z).dot(axf)
+		var twf := Quaternion(axf.x * pf, axf.y * pf, axf.z * pf, dqf.w).normalized()
+		line += " wrist_twist=%.0fdeg fore_twist=%.0fdeg" % [rad_to_deg(tw.get_angle()) * signf(proj), rad_to_deg(twf.get_angle()) * signf(pf)]
+		var hp := xf * s.rig.global[s.rig.hips].origin
+		var lf := xf * s.rig.global[s.rig.legs[0][2]].origin
+		var rf := xf * s.rig.global[s.rig.legs[1][2]].origin
+		var rh := xf * s.rig.global[s.rig.right[3]].origin
+		var grip := (xf * s.rig.global[s.rig.left[2]].origin).lerp(wr, 0.15) - Vector3.UP * 0.04
+		var rsh := xf * s.rig.global[s.rig.right[1]].origin
+		var rel2 := xf * s.rig.global[s.rig.right[2]].origin
+		line += " rarm_len=%.2f rsh_grip=%.2f rpalm_grip=%.2f" % [rsh.distance_to(rel2) + rel2.distance_to(rh), rsh.distance_to(grip), (xf * s.rig.global[s.rig.find("RightHandIndex1")].origin).lerp(rh, 0.5).distance_to(grip)]
+		var hd := xf * s.rig.global[s.rig.bone("Head")].origin
+		var tip2 := xf * s.rig.global[s.rig.find("LeftHandIndex4")].origin
+		line += " head_y=%.2f wrist_y=%.2f tip_y=%.2f elbow2=%.0fdeg" % [hd.y, wr.y, tip2.y, rad_to_deg((fa - (xf * s.rig.global[s.rig.left[1]].origin)).angle_to(wr - fa))]
+		line += " hips_y=%.3f lfoot=(%.3f,%.3f,%.3f) rfoot=(%.3f,%.3f,%.3f) rhand_grip=%.2f" % [hp.y, lf.x, lf.y, lf.z, rf.x, rf.y, rf.z, rh.distance_to(grip)]
+		if rock:
+			var c: Caster = main.get("_caster")
+			var rocks: Rocks = main.get("_rocks")
+			if c.rock_holding:
+				var rp := rocks.held_position()
+				var to_rock := (rp - hand).normalized()
+				var shr := rp - sh
+				line += " hand_rock=%.2f palm_at_rock=%.2f rock_down=%.0fdeg hand_down_from_sh=%.0fdeg" % [hand.distance_to(rp), absf(pn.dot(to_rock)), rad_to_deg(atan2(-shr.y, Vector2(shr.x, shr.z).length())), rad_to_deg(atan2(-rs.y, Vector2(rs.x, rs.z).length()))]
+			if _was_holding and not c.rock_holding:
+				line += " LAUNCH"
+			_was_holding = c.rock_holding
 		if zap:
 			line += " ZAP hand_y=%.2f shoulder_y=%.2f" % [hand.y, sh.y]
 		print(line)

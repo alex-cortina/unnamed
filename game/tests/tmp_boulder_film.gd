@@ -107,7 +107,7 @@ func _process(_delta: float) -> bool:
 		var l3 := Vector3.UP.cross(f3)
 		var ua := (ps[1] - ps[0]).normalized()
 		var fa := (ps[2] - ps[1]).normalized()
-		line += " upper(f,u,l)=(%.2f,%.2f,%.2f) fore=(%.2f,%.2f,%.2f) pose=%s palm=%.2f" % [ua.dot(f3), ua.y, ua.dot(l3), fa.dot(f3), fa.y, fa.dot(l3), str(w.cast_pose), w.palm]
+		line += " upper(f,u,l)=(%.2f,%.2f,%.2f) fore=(%.2f,%.2f,%.2f) pose=%s" % [ua.dot(f3), ua.y, ua.dot(l3), fa.dot(f3), fa.y, fa.dot(l3), str(w.cast_pose)]
 		if rock != null:
 			var rp := rock.global_position
 			var aabb := rock.get_aabb()
