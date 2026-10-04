@@ -1040,8 +1040,10 @@ func _cast_high(t: float) -> float:
 ## the hand straight up from the forearm, palm turned to face ahead. `aim`: his facing (skeleton space, flat). Needs
 ## fresh globals; leaves them fresh.
 func _pose_high(h: float, aim: Vector3) -> void:
+	# (his left of the aim: which way round is fixed from the rest pose; checked against the turned skeleton it flipped
+	# when walking sideways turned his legs near 90 deg from the aim, and the hand went across his body)
 	var left := rig.up.cross(aim).normalized()
-	if left.dot(rig.to_left) < 0.0:
+	if rig.up.cross(_facing()).dot(rig.to_left) < 0.0:
 		left = -left
 	var sh := rig.global[rig.left[1]].origin
 	var wrist := sh + rig.up * CAST_HIGH.x + aim * CAST_HIGH.y + left * CAST_HIGH.z

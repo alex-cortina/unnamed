@@ -16,6 +16,14 @@ scale with the rest. Level 1 (the prison yard) for now; later levels add their o
   Every tall piece must match it, or the walls step up and down where they meet.
 - **Front walls are 40% of the back walls,** and fade where they hide the player.
 
+## Creatures
+
+Creatures are not scaled by `Stage.WORLD_SCALE`: like the player, they stay at their own size.
+
+| Piece | Size (m) | In players | Where | Notes |
+|---|---|---|---|---|
+| **The Shackled** (look test) | 2.4 tall (the model is 1.9 m as built; the game scales it, `shackled.gd` SIZE) | 1.3 tall | Any room; key 2 puts one in front of the player | A heavier enemy (concept: `art/concepts/shackled-concept.png`). Meshy "Ironbound Colossus" remesh, 99k faces, 4K colour and normal maps (checked close up: no dots); rigged by Mixamo; built by `art/models/shackled/scripts/build.py`. 2.4 m is a first try (the user's to judge in the game). For now only walks. Chest chain rebuilt by `scripts/chain.py` (2026-10-03, the user's ask: even links all round): Meshy's chain is pressed flat into the skin, and 26 identical links (wire 1.6 cm, 5.5 x 9.3 cm, the old links' size) are laid on its loop, flat and standing in turn, coloured from the old chain where each lies. His fingers hold still in his clips (Meshy joined them; the walk's claw curl melted them). |
+
 ## Level 1: the prison yard
 
 Two target pictures, the user's call ("the layout of the golden one, but the look of the original"):
