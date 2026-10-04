@@ -52,6 +52,27 @@ const SWORD_CARRY_LEAN := 60.0
 const SWORD_CARRY_OUT := 25.0
 ## The fist around it, in degrees: thumb 1-3, index 1-3 (middle to little follow the index).
 const FIST_CURL: Array[float] = [40.0, 45.0, 20.0, 45.0, 45.0, 45.0]
+## Lightning Bolt's cast (quickcast.py's "cast_quick", the left arm only): its keys' storage (60 fps source at the
+## blend's 24 fps), when its fist reaches out at its own pace (quickcast.py prints it: REACH), and when it reaches out
+## in the game, seconds after the click (the zap leaves the hand then: ElementalAbilities._try_bolt).
+const CAST_KEY_RATE := 60.0 / 24.0
+const CAST_REACH := 0.25
+const CAST_RELEASE := 0.25  # (the user's pick: the arm rises with a wind-up, then the strike is instant)
+## Mixamo's caster stands turned, left shoulder forward, so on him the jab went 50 deg out to his left and 10 deg up
+## (measured from the shoulder at full reach): the arm is turned at the shoulder this far (degrees: about his up, about
+## his left) so the fist goes out along the aim.
+const CAST_TURN := Vector2(-50.0, 10.0)
+## The boulder throw's cast (the user's picture: "a high five, but higher", then a swipe forward): the open hand goes
+## up over his head as the boulder rises (up BOULDER_REACHED s after the click), holds it there, trembling more and
+## more, and swipes forward and down from Caster.ROCK_GATHER, landing at the boulder as it flies (Caster.ROCK_HOLD).
+const BOULDER_REACHED := 0.35
+## The swipe: from BOULDER_SWIPE.x before the launch to BOULDER_SWIPE.y after it, eased, so it is fastest about the
+## launch and slows into its end (its follow-through; sped up all the way into the launch, it stopped dead: 18 m/s to 1
+## in a frame).
+const BOULDER_SWIPE := Vector2(0.1, 0.06)
+## The boulder hangs at chest height (Caster.ROCK_UP 1.2 m, ROCK_AHEAD 1.05 m) and his shoulder is at 1.48 m: 16 deg
+## down from it. The cast points this far down, so the palm faces the boulder, not over it.
+const BOULDER_DOWN_DEG := 15.0
 ## The heavy first swing (heavy.py's "slash_heavy"): how fast it plays against the source clip's own
 ## pace, and its keys' storage (heavy.py samples it at 60 fps, stored at the blend's 24 fps: 2.5 times slower).
 const HEAVY_SPEED := 1.0
@@ -152,6 +173,9 @@ static func build(facing: Node3D) -> WandererSkinned:
 	body.slash_speed = SLASH_SPEED
 	body.slash_key_rate = SLASH_KEY_RATE
 	body.add_sword(sword_grip(SWORD_LEAN, SWORD_OUT), sword_grip(SWORD_CARRY_LEAN, SWORD_CARRY_OUT), PackedFloat32Array(FIST_CURL))
+	body.cast_key_rate = CAST_KEY_RATE
+	body.casts = casts()
+	body.cast_turn = CAST_TURN
 	body.heavy_speed = HEAVY_SPEED
 	body.heavy_key_rate = HEAVY_KEY_RATE
 	body.heavy_free = HEAVY_FREE
@@ -168,6 +192,27 @@ static func build(facing: Node3D) -> WandererSkinned:
 	body.add_special_swing(SPECIAL_FREE, SPECIAL_STRIKE, SPECIAL_PEAK, SPECIAL_SPEED, SPECIAL_LUNGE, SPECIAL_LUNGE_T)
 	facing.add_child(body)
 	return body
+
+
+## The casts (WandererSkinned.CastMove): Lightning Bolt's jab and the boulder throw's hold and push.
+static func casts() -> Dictionary[StringName, WandererSkinned.CastMove]:
+	var bolt := WandererSkinned.CastMove.new()
+	bolt.clip = [Vector3(0.0, 0.0, 0.0), Vector3(CAST_RELEASE, CAST_REACH, 0.0)]
+	# he coils back in the wind-up, turns and leans into the jab as the fist reaches out, and settles back
+	bolt.body = [Vector3(0.0, 0.0, 0.0), Vector3(0.15, 0.12, -0.03), Vector3(CAST_RELEASE, -0.22, 0.08),
+		Vector3(0.42, -0.12, 0.04), Vector3(0.7, 0.0, 0.0)]
+	bolt.palm = Vector2(0.14, CAST_RELEASE - 0.01)
+	bolt.kick = Vector3(CAST_RELEASE, CAST_RELEASE + 0.05, CAST_RELEASE + 0.21)
+	bolt.kick_deg = 8.0
+	var rock := WandererSkinned.CastMove.new()
+	var hold := Caster.ROCK_HOLD
+	# under the raised hand the clip waits at its full reach, the swipe's end (then its short hold plays on)
+	rock.clip = [Vector3(0.0, CAST_REACH, 0.0), Vector3(hold + BOULDER_SWIPE.y, CAST_REACH, 0.0)]
+	rock.high = Vector4(0.0, BOULDER_REACHED, hold - BOULDER_SWIPE.x, hold + BOULDER_SWIPE.y)
+	# (only the arm moves: no chest turn, no lean, no stance; the user's call)
+	rock.palm = Vector2(0.05, BOULDER_REACHED - 0.05)
+	rock.down_deg = BOULDER_DOWN_DEG
+	return {&"lightning": bolt, &"boulder": rock}
 
 
 ## The sword's place in the hand bone's space: its -Y (the blade) along the hand's -Z, its X

@@ -22,15 +22,18 @@ var _music: AudioStreamPlayer
 var _veil: ColorRect
 var _starting := false
 
+## Esc in the game asks for the menu itself: the dev skips below do not apply then (static: it survives the scene change).
+static var asked_for := false
+
 
 func _ready() -> void:
-	if DEV_START_IN_DESERT and OS.get_cmdline_user_args().is_empty():   # (while working on his body: straight to the desert)
+	if DEV_START_IN_DESERT and not asked_for and OS.get_cmdline_user_args().is_empty():   # (while working on his body: straight to the desert)
 		StageSelect.kind = StageSelect.Kind.DESERT
 		StageSelect.chosen = true
 		_open_dev_level.call_deferred()
 		return
 	for flag in DEV_FLAGS:
-		if flag in OS.get_cmdline_user_args():
+		if flag in OS.get_cmdline_user_args() and not asked_for:
 			_open_dev_level.call_deferred()
 			return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
