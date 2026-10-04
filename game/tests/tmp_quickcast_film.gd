@@ -121,7 +121,7 @@ func _process(_delta: float) -> bool:
 		var chest := xf * s.rig.global[s.rig.spine[2]].origin
 		var f3 := Vector3(sin(w.yaw), 0, cos(w.yaw))
 		var rel := hand - chest
-		var line := "f=%d t=%.3f casting=%s reach_fwd=%.2f up=%.2f side=%.2f hand_spd=%.2f arm_turn=%.1fdeg" % [
+		var line := "swinging=%s " % w.sword_busy() + "f=%d t=%.3f casting=%s reach_fwd=%.2f up=%.2f side=%.2f hand_spd=%.2f arm_turn=%.1fdeg" % [
 			frame, (frame - _last_click) / 60.0, s.casting(), rel.dot(f3), rel.y, rel.dot(Vector3.UP.cross(f3)), hv.length(), turn]
 		var sh := xf * s.rig.global[s.rig.left[1]].origin
 		var rs := hand - sh

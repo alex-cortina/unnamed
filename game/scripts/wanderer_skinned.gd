@@ -419,7 +419,6 @@ func animate(dt: float, w: Wizard) -> void:
 	_sounds.swing_tick(dt, cut, DASH_ID if dash_swing() else _slash_i, _cut_seconds_guess() if cut >= 0.0 else 0.0)
 	rig.compute_globals()
 	_toe_in()
-	_cast_stance(_cast_t + dt)
 	var cp := w.cast_pose
 	var arm_on := w.caster.charging or w.caster.throw_t >= 0.0 or w.swipe_t >= 0.0
 	_balance_on = w.caster.charging  # (the right arm's balancing pose only for the charged fireball: the boulder throw
@@ -921,10 +920,6 @@ const CAST_PALM_DEG := 65.0
 ## ... and the fingers straighten past the relaxed hand (it curls 42 deg at rest): degrees each of these bones turns
 ## back (against RUN_FIST_BONES' curl: index 1-3, thumb 2-3; the other fingers follow the index)
 const CAST_SPREAD_DEG: Array[float] = [-25.0, -20.0, -15.0, -12.0, -10.0]
-## The strain (the boulder's hold: the user's pick, it is heavy and he fights to hold it): he sinks this far (m), his
-## hips this far back (m), the feet staying planted (the knees bend) ...
-const CAST_SINK := 0.1
-const CAST_SINK_BACK := 0.04
 ## The raised hand (the boulder's hold, the user's picture: "a high five", then "a little lower than a high five"): the
 ## wrist this far from the shoulder (m: up, ahead along the aim, out to his left), the palm about his chin, the elbow
 ## bent (the arm is 0.46 m to the wrist) and out to his left; the palm faces ahead, fingers up. It holds still (the
@@ -945,7 +940,6 @@ class CastMove:
 	var kick := Vector3.ZERO     # the arm kicks up: from, at its highest, settled again ...
 	var kick_deg := 0.0          # ... this far (degrees)
 	var down_deg := 0.0          # the whole cast points this far down (degrees: at the boulder, below his shoulder)
-	var strain := Vector4.ZERO   # he sinks into the strain from x to y, and rises out of it from z to w (none: all 0)
 	## the hand goes up (CAST_HIGH) from x to y, and swipes forward and down out of it from z to w (eased: fastest in
 	## the middle, slowing into its end, its follow-through; none: all 0)
 	var high := Vector4.ZERO
@@ -1019,39 +1013,12 @@ func _cast_end() -> float:
 	return last.x + _cast_clip.length / cast_key_rate - last.y
 
 
-## How much of a CastMove part (`v`: in from x to y, out from z to w) there is `t` s after the click; eased out with the
-## cast (and held where it was when cut short).
-func _cast_curve(v: Vector4, t: float) -> float:
-	if _cast_t < 0.0 or v.y <= 0.0:
-		return 0.0
-	var tc := minf(t, _cast_cut) if _cast_cut >= 0.0 else t
-	return (smoothstep(v.x, v.y, tc) - smoothstep(v.z, v.w, tc)) * (1.0 - smoothstep(0.0, CAST_OUT, t - _cast_end()))
-
-
 ## Skeleton space: the way he faces at rest (his toes), flat.
 func _facing() -> Vector3:
 	if _ahead == Vector3.ZERO:
 		var toe := rig.rest_global[rig.legs[0][3]].origin - rig.rest_global[rig.legs[0][2]].origin
 		_ahead = (toe - rig.up * toe.dot(rig.up)).normalized()
 	return _ahead
-
-
-## The strain's stance (CastMove.strain): the hips sink and go back, each foot stays where it was (the leg bends at the
-## knee, forward) and keeps its turn. Needs fresh globals; leaves them fresh.
-func _cast_stance(t: float) -> void:
-	var s := _cast_curve(_cast.strain, t) if _cast_t >= 0.0 else 0.0
-	if s <= 0.001:
-		return
-	var feet: Array[Transform3D] = [rig.global[rig.legs[0][2]], rig.global[rig.legs[1][2]]]
-	var knees: Array[Vector3] = [rig.global[rig.legs[0][1]].origin, rig.global[rig.legs[1][1]].origin]
-	rig.pos[rig.hips] -= (rig.up * CAST_SINK + _facing() * CAST_SINK_BACK) * s  # (the hips are the root bone: skeleton space)
-	rig.compute_globals()
-	for side in 2:
-		var leg := rig.legs[side]
-		rig.two_bone(leg[0], leg[1], leg[2], feet[side].origin, knees[side] + _facing() * 0.5, 1.0)
-		var foot := leg[2]
-		rig.rot[foot] = (rig.global[rig.parent[foot]].basis.orthonormalized().inverse() * feet[side].basis.orthonormalized()).get_rotation_quaternion()
-		rig.compute_globals()
 
 
 ## How far up the raised hand is (CastMove.high) `t` s after the click: eased up, eased down (the swipe: fastest in
@@ -1323,6 +1290,11 @@ func special_swing() -> bool:
 ## attack is dash_swing().
 func swing_index() -> int:
 	return _slash_i
+
+
+## True while a sword swing plays (the combo's, the heavy one, the dash attack, the special), or waits to start.
+func swinging() -> bool:
+	return _slash_on or _heavy_on or _heavy_pending
 
 
 ## True while the swing playing is the dash attack.

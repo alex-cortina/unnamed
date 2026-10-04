@@ -205,20 +205,13 @@ static func casts() -> Dictionary[StringName, WandererSkinned.CastMove]:
 	bolt.kick = Vector3(CAST_RELEASE, CAST_RELEASE + 0.05, CAST_RELEASE + 0.21)
 	bolt.kick_deg = 8.0
 	var rock := WandererSkinned.CastMove.new()
-	var push := Caster.ROCK_GATHER
 	var hold := Caster.ROCK_HOLD
 	# under the raised hand the clip waits at its full reach, the swipe's end (then its short hold plays on)
 	rock.clip = [Vector3(0.0, CAST_REACH, 0.0), Vector3(hold + BOULDER_SWIPE.y, CAST_REACH, 0.0)]
 	rock.high = Vector4(0.0, BOULDER_REACHED, hold - BOULDER_SWIPE.x, hold + BOULDER_SWIPE.y)
-	# (holding it up he coils, the casting shoulder back, leaning back against its weight; he turns and leans into the
-	# swipe as it lands)
-	rock.body = [Vector3(0.0, 0.0, 0.0), Vector3(BOULDER_REACHED, 0.1, -0.05), Vector3(push, 0.12, -0.07),
-		Vector3(hold, -0.24, 0.12), Vector3(hold + 0.2, -0.14, 0.05), Vector3(hold + 0.45, 0.0, 0.0)]
+	# (only the arm moves: no chest turn, no lean, no stance; the user's call)
 	rock.palm = Vector2(0.05, BOULDER_REACHED - 0.05)
 	rock.down_deg = BOULDER_DOWN_DEG
-	# the strain (the user's pick): he sinks as he takes its weight; after the throw he rises out of it slowly (rising
-	# with the swipe, 10 cm in 0.15 s, read as a bounce at the knees)
-	rock.strain = Vector4(0.15, BOULDER_REACHED + 0.1, hold + 0.1, hold + 0.5)
 	return {&"lightning": bolt, &"boulder": rock}
 
 
