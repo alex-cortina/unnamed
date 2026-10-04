@@ -101,6 +101,7 @@ func _ready() -> void:
 	debug_menu.caster = _caster
 	debug_menu.wizard = _wizard
 	debug_menu.spawn_zombie = _spawn_zombie
+	debug_menu.spawn_shackled = _spawn_shackled
 	add_child(debug_menu)
 	_rooms = RoomFlow.new()
 	_rooms.world = _world
@@ -249,11 +250,25 @@ func _spawn_zombie() -> void:
 		_rooms.encounter.track(zombie)
 
 
+## Key 2 (dev tool): stands a new Shackled in front of the player; each press adds one.
+func _spawn_shackled() -> void:
+	var shackled := Shackled.new()
+	shackled.target = _wizard
+	_world.add_child(shackled)
+	shackled.place(_wizard.position, _camera.aim_point)
+	if _rooms.encounter != null:
+		shackled.arena = _stage as LowPolyPrison
+		shackled.position = shackled.arena.constrain_enemy(_wizard.position, shackled.position)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _transitioning or _game_over != null or _wizard.health <= 0.0:
 		return
 	if demo_input_only and event.device != DemoDriver.DEVICE:
 		return  # recording: ignore the real mouse and keyboard
+	if event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE and (event as InputEventKey).pressed 			and not (event as InputEventKey).echo:   # (the spell pickup's own Esc closes its window first)
+		_return_to_menu()
+		return
 	if _rooms.choosing() or _rooms.handle_input(event):
 		return
 	if InspectCamera.handle_input(event) or StageSelect.handle_input(event, get_tree()):
@@ -271,11 +286,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_1:   # (dev tool: a zombie in front of him)
 			_spawn_zombie()
 			return
-		if key.pressed and not key.echo and key.keycode == KEY_2:  # (dev tool: try the health bar)
-			_wizard.take_damage(10.0)
-			return
-		if key.pressed and not key.echo and key.keycode == KEY_3:
-			_wizard.heal_full()
+		if key.pressed and not key.echo and key.keycode == KEY_2:   # (dev tool: a Shackled in front of him)
+			_spawn_shackled()
 			return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
@@ -384,6 +396,30 @@ func _restart_from_cell() -> void:
 		_transitioning = false
 		_game_over.allow_retry()
 		push_error("Could not restart the run: %s" % error)
+
+
+## Esc: back to the main menu, at once (for now, with no question). The run ends.
+func _return_to_menu() -> void:
+	_transitioning = true
+	_rooms.cancel_choices()
+	_wizard.vel = Vector3.ZERO
+	_caster.cancel_charge()
+	_clear_gameplay_input()
+	_open_menu.call_deferred()
+
+
+func _open_menu() -> void:
+	InspectCamera.active = false
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	SpellswornStartMenu.asked_for = true
+	var error := get_tree().change_scene_to_file("res://start_menu.tscn")
+	if error == OK:
+		PrisonRun.clear()
+	else:
+		SpellswornStartMenu.asked_for = false
+		_transitioning = false
+		push_error("Could not open the main menu: %s" % error)
 
 
 func _gate_target(point: Vector2, include_locked: bool = false) -> int:

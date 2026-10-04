@@ -19,6 +19,7 @@ var abilities: ElementalAbilities
 var caster: Caster
 var wizard: Wizard
 var spawn_zombie: Callable
+var spawn_shackled: Callable
 
 var _panel: PanelContainer
 var _grid: GridContainer
@@ -145,8 +146,7 @@ func _rebuild_dev() -> void:
 	var grey := Color(0.6, 0.6, 0.6)
 	var steered := "by swing" if WandererSounds.whoosh_steered else "its own"
 	_dev.add_child(_button("Zombie (1)", grey, false, "A zombie in front of him.", spawn_zombie, DEV_CELL))
-	_dev.add_child(_button("Hurt 10 (2)", grey, false, "Takes 10 health.", wizard.take_damage.bind(10.0), DEV_CELL))
-	_dev.add_child(_button("Heal (3)", grey, false, "Full health.", wizard.heal_full, DEV_CELL))
+	_dev.add_child(_button("Shackled (2)", grey, false, "A Shackled in front of him.", spawn_shackled, DEV_CELL))
 	_dev.add_child(_button("Swing sound %d of %d" % [WandererSounds.whoosh_pick + 1, WandererSounds.WHOOSHES.size()], grey,
 		false, "Which whoosh the sword plays (1: the light whoosh, made fuller).", _next_whoosh, DEV_CELL))
 	_dev.add_child(_button("Sound speed: " + steered, grey, false,

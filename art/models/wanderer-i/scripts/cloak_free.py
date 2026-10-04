@@ -11,6 +11,8 @@
 # How, for each side in SIDES:
 #   1. Cloak faces = the cloak's paint (blue under 0.86 of green, red under 1.3 of green) on half or more of 9
 #      samples; a lone face among faces of the other kind takes their kind.
+#      A cloak-painted face that rides the forearm more than INNER, with nothing between it and the arm's bone, is
+#      the arm's own surface: it is not cloak.
 #   2. A point used by cloak faces and by other faces, that rides the forearm or the hand, is split in two: the cloak
 #      takes a copy, the arm keeps its own. No face is deleted, so no hole opens in the cloak.
 #   3. Every cloak point of that side gives its forearm, hand and finger weight to the upper arm.
@@ -25,7 +27,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 OUT = args[0]; KN = dict(a.split("=", 1) for a in args[1:] if "=" in a)
 SIDES = ([a for a in args[1:] if "=" not in a] or ["Right"])[0].split(",")
 def kn(k, d): return type(d)(KN.get(k, d))
-RING, PASSES, TIE, SPLIT = kn("ring", 3), kn("passes", 10), kn("tie", 0.010), kn("split", 0.02)
+RING, PASSES, TIE, SPLIT, INNER = kn("ring", 3), kn("passes", 10), kn("tie", 0.010), kn("split", 0.02), kn("inner", 0.3)
 m = bpy.data.objects["wanderer"]; me = m.data; rig = bpy.data.objects["wanderer_rig"]; sc = bpy.context.scene
 MW = np.array(m.matrix_world)
 img = bpy.data.images["texture_0.001"]; TW, TH = img.size
@@ -88,6 +90,26 @@ play("BEFORE")
 stored = np.empty(nf * 9, np.float32); me.corner_normals.foreach_get("vector", stored); stored = stored.reshape(-1, 3)
 fore = np.zeros(nv)
 for s in SIDES: fore += Wt[:, fore_g[s]].sum(1)
+# (the arm's own surface is in places painted as cloak: Meshy's shell runs the arm's tube into the cloak. A
+# cloak-painted face that rides the forearm, with nothing between it and the arm's bone, is the innermost surface
+# there: the arm itself. It stays with the arm. Taken for cloak, it left the forearm open at the elbow: a black crack,
+# and a hole when the forearm turned.)
+from mathutils.bvhtree import BVHTree
+bvh = BVHTree.FromPolygons([Vector(v) for v in co], [tuple(int(i) for i in f) for f in pv])
+cen = co[pv].mean(1); inner = 0
+for side in SIDES:
+    J = [np.array(rig.matrix_world @ rig.data.bones["mixamorig:" + side + b].head_local) for b in ("Arm", "ForeArm", "Hand")]
+    f = Wt[:, fore_g[side]].sum(1)[pv].mean(1)
+    for t in np.nonzero(fcloak & (f > INNER))[0]:
+        best = None
+        for a, b in ((J[0], J[1]), (J[1], J[2])):
+            ab = b - a; u = float(np.clip((cen[t] - a) @ ab / (ab @ ab), 0, 1)); q = a + u * ab
+            if best is None or np.linalg.norm(cen[t] - q) < np.linalg.norm(cen[t] - best): best = q
+        d = best - cen[t]; L = float(np.linalg.norm(d))
+        if L < 1e-4 or L > 0.12: continue
+        d /= L; hit = bvh.ray_cast(Vector(cen[t] + d * 0.001), Vector(d), L - 0.001)
+        if hit[0] is None: fcloak[t] = False; inner += 1
+print("ARM surface painted as cloak (nothing between the face and the arm's bone): %d faces stay with the arm" % inner)
 # (a cloak-painted face whose three points are all shared with the arm is paint on the arm's own surface: it stays
 # with the arm. Split off, it was a loose chip at the elbow, and the forearm had a hole there.)
 onarm = 0

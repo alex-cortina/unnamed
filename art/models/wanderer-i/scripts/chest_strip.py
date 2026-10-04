@@ -61,6 +61,10 @@ for i in np.nonzero(cloak & ~ins & (co[:, 0] < 0) & (co[:, 2] > 1.0) & (co[:, 2]
 for r in extra:
     s = np.nonzero(root == r)[0]; pieces.append(s); ins[s] = True
 print("SLIVERS: %d small cloak pieces (up to %d points each) touch the tail; %d points in all now" % (len(extra), SLIVER, ins.sum()))
+# (cloak-painted points that still ride the forearm are the arm's own surface near the elbow, see cloak_free.py: for
+# the blend their forearm share counts as upper arm, as it does for the cloak)
+fg = [g.index for g in groups if g.name.startswith("mixamorig:" + side + "ForeArm") or g.name.startswith("mixamorig:" + side + "Hand")]
+W0[:, arm] += W0[:, fg].sum(1); W0[:, fg] = 0
 over = np.nonzero(cloak & ~ins & (W0[:, arm] > FLAP) & (co[:, 0] < 0))[0]; kd = KDTree(len(over))
 for k, i in enumerate(over): kd.insert(Vector(co[i]), k)
 kd.balance(); tail = np.nonzero(ins)[0]; acc = np.zeros(NG); far = 0.0
