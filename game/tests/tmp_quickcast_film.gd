@@ -10,6 +10,7 @@ var frame := 0
 var out := ""
 var cam := "game"
 var move := false
+var move_dir := "move_right"  # --dir=up|down|left|right: the key held with --move=1
 var clicks: Array[int] = []
 var swings: Array[int] = []
 var dashes: Array[int] = []
@@ -32,6 +33,8 @@ func _initialize() -> void:
 			cam = a.substr(6)
 		if a.begins_with("--rock="):
 			rock = a.substr(7) == "1"
+		if a.begins_with("--dir="):
+			move_dir = "move_" + a.substr(6)
 		if a.begins_with("--move="):
 			move = a.substr(7) == "1"
 		if a.begins_with("--swing="):
@@ -75,7 +78,7 @@ func _process(_delta: float) -> bool:
 		var sp := camera.unproject_position(w.position + Vector3.UP * 1.0)
 		main.set("_mouse", sp + Vector2(0, 260))
 	if move and frame >= 20:
-		Input.action_press("move_right")
+		Input.action_press(move_dir)
 	for pair: Array in [[swings, &"swing"], [dashes, &"dash"]]:
 		var at: Array[int] = pair[0]
 		for down: bool in [true, false]:
@@ -158,6 +161,9 @@ func _process(_delta: float) -> bool:
 		var axf := s.rig.rest_pos[hb].normalized()
 		var pf := Vector3(dqf.x, dqf.y, dqf.z).dot(axf)
 		var twf := Quaternion(axf.x * pf, axf.y * pf, axf.z * pf, dqf.w).normalized()
+		var aim_left := Vector3.UP.cross(f3).normalized()
+		var wr_rel := wr - (xf * s.rig.global[s.rig.left[1]].origin)
+		line += " hand_out_left=%.2f hand_up=%.2f hand_ahead=%.2f" % [wr_rel.dot(aim_left), wr_rel.y, wr_rel.dot(f3)]
 		line += " wrist_twist=%.0fdeg fore_twist=%.0fdeg" % [rad_to_deg(tw.get_angle()) * signf(proj), rad_to_deg(twf.get_angle()) * signf(pf)]
 		var hp := xf * s.rig.global[s.rig.hips].origin
 		var lf := xf * s.rig.global[s.rig.legs[0][2]].origin
