@@ -39,6 +39,7 @@ var fwd := Vector3.BACK     # ... and forward
 ## goes with the arm without tearing from the cloth that follows the back.
 const PAD_FOLLOW := 0.5
 var pads: Array[Vector2i] = []  # (pad bone, its upper arm)
+const TWIST_SHARE := 0.5   # the forearm's share of its hand's twist (see _share_twist)
 
 var _source := ""  # the model's file, for error messages
 
@@ -113,7 +114,8 @@ func compute_globals() -> void:
 		global[i] = local if p < 0 else global[p] * local
 
 
-## Writes this frame's pose to the skeleton (the shoulder pads first follow their arms, PAD_FOLLOW of the way).
+## Writes this frame's pose to the skeleton (the shoulder pads first follow their arms, PAD_FOLLOW of the way; the
+## forearms then take their share of the hands' twist).
 func apply() -> void:
 	for pad in pads:
 		pos[pad.x] = pos[pad.y]
@@ -121,6 +123,20 @@ func apply() -> void:
 	for i in n:
 		skeleton.set_bone_pose_position(i, pos[i])
 		skeleton.set_bone_pose_rotation(i, rot[i])
+	_share_twist(left[2], left[3])
+	_share_twist(right[2], right[3])
+
+
+## A hand's twist about its forearm's long axis all lands on the few points of the wrist and pinches it thin (the dash
+## attack turns the sword hand 91 degrees, the heavy swing 117). TWIST_SHARE of it goes to the forearm, as in a real
+## arm; the hand ends where it was. Written to the skeleton only: the pose buffers keep the clip's own pose.
+func _share_twist(forearm: int, hand: int) -> void:
+	var turn := rot[hand] * rest_rot[hand].inverse()   # the hand's turn from rest, in the forearm's frame
+	if turn.w < 0.0:
+		turn = -turn
+	var twist := Quaternion(Vector3.UP, 2.0 * atan2(turn.y, turn.w) * TWIST_SHARE)   # (a bone's long axis is its Y)
+	skeleton.set_bone_pose_rotation(forearm, (rot[forearm] * twist).normalized())
+	skeleton.set_bone_pose_rotation(hand, (twist.inverse() * rot[hand]).normalized())
 
 
 ## Where a leg's toe bone is (skeleton space) in a pose (`leg`: thigh, shin, foot, toe; the thigh a

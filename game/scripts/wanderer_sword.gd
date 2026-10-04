@@ -49,7 +49,6 @@ const WINDUP_UPPER := Vector3(0.3, 0.7, 0.85)  # out, down, back
 const WINDUP_FORE := Vector3(0.05, -0.1, -0.95)  # out, down (up: negative), back (forward: negative)
 const WINDUP_IN := 0.06
 const WINDUP_OUT := Vector2(0.14, 0.22)
-const WINDUP_WRIST_MAX := deg_to_rad(90.0)
 ## ... then its thrust, straight at the target: the arm reaching out ahead of him (a little down to the forearm,
 ## level from there), the blade level along the lunge; from THRUST_IN.x to .y s after the click it takes the arm
 ## over from the wind-up, holds (through the swing's held stance, heavy_freeze / heavy_hold), then lets go over
@@ -60,6 +59,23 @@ const THRUST_IN := Vector2(0.1, 0.2)
 const THRUST_OUT := Vector2(0.46, 0.86)
 ## ... the left arm with it: straight out behind him (a fencer's counterweight), out, down, back.
 const THRUST_LEFT := Vector3(0.3, 0.45, 0.85)
+## ... gripped overhand: the palm down, the knuckles up (the forearm rolls about its own length, the way a forearm
+## turns over). Without it the thrust left the palm up (measured: its up part +0.7), an underhand hold. It holds for
+## the whole dash attack, at full strength from its first frame to its last (he carries the sword palm down, so
+## nothing jumps; tied to the coil and the thrust, it let the palm turn up for a frame or two between them, and again
+## as the arm came back down).
+## ... and the wrist bends no more than a wrist can. To put the blade on the target the hand alone bent 66 degrees
+## (measured in the thrust; the user: "a more natural movement"). Now the wrist bends DASH_WRIST at most, the sword
+## turns in the fist DASH_PIVOT more (the handle lies slanted across the palm, as in a real thrust), and the forearm
+## takes the rest.
+const DASH_WRIST := deg_to_rad(30.0)
+const DASH_PIVOT := deg_to_rad(20.0)
+## ... and the handle sits deep in the fist: DASH_SEAT further to the palm's side than the grip has it. With the back
+## of the hand up, the handle showed through the knuckles (the user: "make sure the sword is actually in his hand").
+const DASH_SEAT := 0.04
+## The way the right palm faces, in the hand bone's own axes (measured on the body in Blender, 2026-10-03: the flat
+## plane of the hand's points, the side the thumb and the curled fingers are on, squared to the bone's length).
+const PALM := Vector3(0.952, 0.0, -0.306)
 ## When the dash attack ends (say, into the combo's swing 1), its arm pose (laid over the
 ## clip) fades out over DASH_ARM_OUT s instead of dropping in one frame: the arm eases into
 ## what comes next.
@@ -89,6 +105,7 @@ var _t := 0.0                     # seconds in the state
 var _flash := 99.0                # seconds since it appeared (its flash fades over SWORD_FLASH)
 var _dash_arm_rot: Array[Quaternion] = []  # the arms' last dash pose (in _dash_arm_bones' order) ...
 var _dash_arm_w := 0.0                     # ... and how much of it still shows
+var _dash_pivot := Quaternion.IDENTITY     # ... and how the sword was turned in the fist (see DASH_PIVOT)
 
 
 ## Puts the sword (WandererModel.build_sword) in the right hand: `grip` places it in the hand bone's space while he
@@ -357,7 +374,24 @@ func _dash_arm_fade(dt: float) -> bool:
 	var bones := _dash_arm_bones()
 	for k in mini(bones.size(), _dash_arm_rot.size()):
 		rig.rot[bones[k]] = rig.rot[bones[k]].slerp(_dash_arm_rot[k], w).normalized()
+	_pivot_blade(Quaternion.IDENTITY.slerp(_dash_pivot, w), DASH_SEAT * w)
 	return true
+
+
+## Where the dash attack's blade points (skeleton space): along the stab; locked on, from the hand into the target.
+func _dash_blade_to(fwd: Vector3, aim_on: bool, aim_l: Vector3) -> Vector3:
+	if aim_on:
+		var to_h := aim_l - rig.global[_hand].origin
+		if to_h.length() > 0.05:
+			return to_h.normalized()
+	return fwd
+
+
+## The sword turned in the fist by `q` (in the hand's own frame) and moved `seat` m to the palm's side, from where
+## the grip has it.
+func _pivot_blade(q: Quaternion, seat: float) -> void:
+	blade.transform = Transform3D(Basis(q) * blade.transform.basis, blade.transform.origin + PALM * seat)
+	_glow.transform = blade.transform.scaled_local(Vector3.ONE * 1.04)
 
 
 ## The dash attack's coil and thrust (see dash_arm). True if it moved.
@@ -366,8 +400,6 @@ func _dash_windup(tau: float, clip_t: float, fire_arm: float, aim_on: bool, aim:
 	var coil := smoothstep(0.0, WINDUP_IN, tau) * (1.0 - smoothstep(WINDUP_OUT.x, WINDUP_OUT.y, tau))
 	var thrust := smoothstep(THRUST_IN.x, THRUST_IN.y, tau) * release
 	var w := maxf(coil, thrust)
-	if w <= 0.001:
-		return false
 	var share := thrust / maxf(coil + thrust, 1e-6)  # (how much of the pose is the thrust's, against the coil's)
 	var fwd := rig.fwd  # (the stab's way: the body faces it; the fighting stance turns his chest aside)
 	var arm := rig.right[1]
@@ -387,21 +419,41 @@ func _dash_windup(tau: float, clip_t: float, fire_arm: float, aim_on: bool, aim:
 	rig.compute_globals()
 	rig.aim_bone(fore, _hand, fore_t, w)
 	rig.compute_globals()
-	# the blade level at the target
-	var hand_g := rig.global[_hand].basis.orthonormalized()
-	var dir := (hand_g * blade.transform.basis.orthonormalized() * Vector3.DOWN).normalized()
-	var dir_to := fwd
-	if aim_on:  # the blade from the hand into the target
-		var to_h := aim_l - rig.global[_hand].origin
-		if to_h.length() > 0.05:
-			dir_to = to_h.normalized()
-	var qb := Quaternion(dir, dir_to)
-	if qb.get_angle() > WINDUP_WRIST_MAX:
-		qb = Quaternion(qb.get_axis().normalized(), WINDUP_WRIST_MAX)
-	var wb := smoothstep(0.0, 0.05, tau) * release  # (at the target at once)
-	qb = Quaternion.IDENTITY.slerp(qb, maxf(w, wb))
-	rig.turn_bone(_hand, qb)
+	# the grip overhand: the wrist straight, then the forearm rolls the palm down
+	rig.rot[_hand] = rig.rest_rot[_hand]
 	rig.compute_globals()
+	var along := (rig.global[_hand].origin - rig.global[fore].origin).normalized()
+	var palm := rig.global[_hand].basis.orthonormalized() * PALM
+	var flat := palm - along * palm.dot(along)
+	var down := -rig.up - along * (-rig.up).dot(along)
+	if flat.length() > 1e-5 and down.length() > 0.05:
+		rig.turn_bone(fore, Quaternion(along, flat.normalized().signed_angle_to(down.normalized(), along)))
+		rig.compute_globals()
+	# the blade level at the target (locked on: from the hand into the target). The wrist bends DASH_WRIST of the way
+	# at most, the sword turns in the fist DASH_PIVOT more, and the forearm takes what is left (the elbow bends, the
+	# hand a little off the line).
+	var wb := smoothstep(0.0, 0.05, tau) * release  # (at the target at once)
+	var aim_w := maxf(w, wb)
+	var sword_b := blade.transform.basis.orthonormalized()
+	var dir := (rig.global[_hand].basis.orthonormalized() * sword_b * Vector3.DOWN).normalized()
+	var qb := Quaternion(dir, _dash_blade_to(fwd, aim_on, aim_l))
+	var rest_of := qb.get_angle() - DASH_WRIST - DASH_PIVOT
+	if rest_of > 0.0:
+		rig.turn_bone(fore, Quaternion(qb.get_axis().normalized(), rest_of * aim_w))
+		rig.compute_globals()
+		dir = (rig.global[_hand].basis.orthonormalized() * sword_b * Vector3.DOWN).normalized()
+		qb = Quaternion(dir, _dash_blade_to(fwd, aim_on, aim_l))
+	if qb.get_angle() > DASH_WRIST:
+		qb = Quaternion(qb.get_axis().normalized(), DASH_WRIST)
+	rig.turn_bone(_hand, Quaternion.IDENTITY.slerp(qb, aim_w))
+	rig.compute_globals()
+	var hand_new := rig.global[_hand].basis.orthonormalized()
+	dir = (hand_new * sword_b * Vector3.DOWN).normalized()
+	var pv := Quaternion(dir, _dash_blade_to(fwd, aim_on, aim_l))
+	if pv.get_angle() > DASH_PIVOT:
+		pv = Quaternion(pv.get_axis().normalized(), DASH_PIVOT)
+	_dash_pivot = (hand_new.inverse() * Basis(Quaternion.IDENTITY.slerp(pv, aim_w)) * hand_new).get_rotation_quaternion()
+	_pivot_blade(_dash_pivot, DASH_SEAT * smoothstep(0.0, 0.05, tau))
 	# the left arm straight out behind him (not over a fire cast, which has that arm)
 	var wl := thrust * (1.0 - fire_arm)
 	if wl > 0.001:

@@ -254,6 +254,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if demo_input_only and event.device != DemoDriver.DEVICE:
 		return  # recording: ignore the real mouse and keyboard
+	if event is InputEventKey and (event as InputEventKey).keycode == KEY_ESCAPE and (event as InputEventKey).pressed 			and not (event as InputEventKey).echo:   # (the spell pickup's own Esc closes its window first)
+		_return_to_menu()
+		return
 	if _rooms.choosing() or _rooms.handle_input(event):
 		return
 	if InspectCamera.handle_input(event) or StageSelect.handle_input(event, get_tree()):
@@ -384,6 +387,30 @@ func _restart_from_cell() -> void:
 		_transitioning = false
 		_game_over.allow_retry()
 		push_error("Could not restart the run: %s" % error)
+
+
+## Esc: back to the main menu, at once (for now, with no question). The run ends.
+func _return_to_menu() -> void:
+	_transitioning = true
+	_rooms.cancel_choices()
+	_wizard.vel = Vector3.ZERO
+	_caster.cancel_charge()
+	_clear_gameplay_input()
+	_open_menu.call_deferred()
+
+
+func _open_menu() -> void:
+	InspectCamera.active = false
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	SpellswornStartMenu.asked_for = true
+	var error := get_tree().change_scene_to_file("res://start_menu.tscn")
+	if error == OK:
+		PrisonRun.clear()
+	else:
+		SpellswornStartMenu.asked_for = false
+		_transitioning = false
+		push_error("Could not open the main menu: %s" % error)
 
 
 func _gate_target(point: Vector2, include_locked: bool = false) -> int:
