@@ -477,6 +477,11 @@ func begin_cast(kind: StringName) -> void:
 	_skinned.cast(kind)
 
 
+## True while he swings the sword: no spell starts then (the user's call: a spell click during a swing is ignored).
+func sword_busy() -> bool:
+	return _skinned.swinging()
+
+
 ## The cast stops where it is and the arm eases back (a dodge cut the boulder throw short).
 func cancel_cast() -> void:
 	_skinned.cancel_cast()

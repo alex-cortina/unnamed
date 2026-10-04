@@ -100,6 +100,9 @@ func throw_rock() -> void:
 
 
 func _try_rock() -> void:
+	if wizard.sword_busy():  # (a click remembered from before the swing is dropped: no spells while he swings)
+		_rock_buffer = 0.0
+		return
 	if wizard.abilities != null and wizard.abilities.spell_element != &"":
 		_rock_buffer = 0.0
 		return

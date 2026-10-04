@@ -271,7 +271,7 @@ func rank_down(element: StringName, slot: StringName) -> void:
 		PrisonRun.ability_ranks.assign(ranks)
 
 func press_cast() -> void:
-	if wizard.health <= 0.0 or get_tree().paused:
+	if wizard.health <= 0.0 or get_tree().paused or wizard.sword_busy():  # (no spells while he swings: ignored, not remembered)
 		return
 	if spell_element == &"":
 		caster.throw_rock()
@@ -310,6 +310,9 @@ func release_cast() -> void:
 ## last) and a bolt of ice leaves the hand mid-swipe (Wizard.SWIPE_RELEASE) toward the aim: BOLT_COST each, one every
 ## BOLT_EVERY s; a click too early is remembered (BOLT_BUFFER), so held spam swipes back and forth at that pace.
 func _try_bolt() -> void:
+	if wizard.sword_busy():  # (a click remembered from before the swing is dropped: no spells while he swings)
+		_bolt_buffer = 0.0
+		return
 	if _bolt_buffer <= 0.0 or _bolt_wait > 0.0 or wizard.dodging() or caster._rock_pending or caster.charging:
 		return
 	if wizard.mana < BOLT_COST:
@@ -389,8 +392,8 @@ func _strike(at: Vector3) -> void:
 	_zap_sound.pitch_scale = randf_range(0.95, 1.05)
 	_zap_sound.play()
 	_sky.strike(spot)
-	_zap_sparks(spot + Vector3.UP * 0.1, 18, false)  # (sparks only: SkyStrike's ground streaks mark the spot, no circle)
-	_zap_sparks(wizard.left_hand.global_position, 6, false)  # (a crackle at his fist)
+	_zap_sparks(spot + Vector3.UP * 0.1, 18)  # (sparks only: SkyStrike's ground streaks mark the spot, no circle)
+	_zap_sparks(wizard.left_hand.global_position, 6)  # (a crackle at his fist)
 	var struck: Zombie = null
 	var nearest := STRIKE_RADIUS + Zombie.BODY_RADIUS
 	for foe in foes():
@@ -402,7 +405,7 @@ func _strike(at: Vector3) -> void:
 		return
 	var strength := power(&"lightning", &"spell")
 	var at_foe := struck.position + Vector3.UP * 1.1
-	_zap_sparks(at_foe, 12, true)
+	_zap_sparks(at_foe, 12)  # (no ring: the user's call, no circle for Lightning Bolt)
 	struck.element_hit(ZAP_DAMAGE * strength, &"lightning", strength)
 	var next: Zombie = null
 	var best := ZAP_JUMP
@@ -414,19 +417,15 @@ func _strike(at: Vector3) -> void:
 	if next != null:
 		var to := next.position + Vector3.UP * 1.1
 		beam(at_foe, to, &"lightning")
-		_zap_sparks(to, 12, true)
+		_zap_sparks(to, 12)
 		next.element_hit(ZAP_DAMAGE * strength, &"lightning", strength)
 
-## A zap's sparks at `at`: `count` small sparks flung out fast, falling, and (where it strikes, `flash`) a brief bright
-## flash and a ring.
-func _zap_sparks(at: Vector3, count: int, flash: bool) -> void:
+## A zap's sparks at `at`: `count` small sparks flung out fast, falling (no flash or ring: Lightning Bolt has no circle,
+## the user's call).
+func _zap_sparks(at: Vector3, count: int) -> void:
 	for _i in count:
 		var v := U.random_unit() * randf_range(2.5, 6.0) + Vector3.UP * 1.5
 		mote(at, v, randf_range(0.12, 0.25), randf_range(0.02, 0.04), &"lightning", false, 9.0)
-	if flash:
-		mote(at, Vector3.ZERO, 0.08, 0.45, &"lightning")
-		mote(at, Vector3.ZERO, 0.14, 0.25, &"lightning")
-		ring(Vector3(at.x, 0.05, at.z), 0.7, &"lightning")
 
 ## The bolt: a slim shard of ice, its point up its +Y (laid along its flight by BOLT_LAY).
 func _bolt_mesh() -> Mesh:
