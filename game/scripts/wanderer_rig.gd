@@ -41,6 +41,21 @@ const PAD_FOLLOW := 0.5
 var pads: Array[Vector2i] = []  # (pad bone, its upper arm)
 const TWIST_SHARE := 0.5   # the forearm's share of its hand's twist (see _share_twist)
 
+## The cloak's swing (a body with a "CapeSwing" bone, wanderer I: art/models/wanderer-i/scripts/cape_bone.py). The
+## back of the cloak hangs from that bone. Each frame it turns back, about his left-right line, just far enough to
+## stay behind the rearmost point of his legs (knees, shins, ankles, toes, each with its thickness), so a foot that
+## kicks up behind him pushes the cloak back and does not go through it. A rule from the pose, not physics: it goes
+## out with the leg at once and comes back at CAPE_FALL at the fastest (it stays out while he runs, and does not flap
+## with every step).
+const CAPE_LEAN := deg_to_rad(7.0)    # the cloth hangs this far behind the bone's own line
+const CAPE_FALL := deg_to_rad(120.0)  # a second
+const CAPE_MAX := deg_to_rad(80.0)
+const CAPE_FOOT := 0.10   # m: a foot's thickness, with room for the cloth
+const CAPE_SHIN := 0.08
+const CAPE_TOE := 0.07    # m: the toes reach this far past the toe bone
+var cape := -1
+var _cape_angle := 0.0
+
 var _source := ""  # the model's file, for error messages
 
 
@@ -74,6 +89,7 @@ func _init(skel: Skeleton3D, source: String) -> void:
 		var pad := find(side + "ShoulderPad")
 		if pad >= 0:
 			pads.append(Vector2i(pad, bone(side + "Arm")))
+	cape = find("CapeSwing")
 	up = (rest_global[bone("Head")].origin - rest_global[hips].origin).normalized()
 	var across := rest_global[legs[0][0]].origin - rest_global[legs[1][0]].origin
 	to_left = (across - up * across.dot(up)).normalized()
@@ -112,6 +128,41 @@ func compute_globals() -> void:
 		var local := Transform3D(Basis(rot[i]), pos[i])
 		var p := parent[i]
 		global[i] = local if p < 0 else global[p] * local
+
+
+## The cloak swings back behind his legs (see CAPE_LEAN). Needs fresh globals; call it before apply.
+func swing_cape(dt: float) -> void:
+	if cape < 0:
+		return
+	var hips_g := global[hips]
+	var base := hips_g * (rest_global[hips].affine_inverse() * rest_global[cape])   # the bone with no swing
+	var at := base.origin
+	var turn := hips_g.basis.orthonormalized() * rest_global[hips].basis.orthonormalized().inverse()
+	var back := turn * -fwd
+	back = (back - up * back.dot(up)).normalized()
+	var across := up.cross(back).normalized()
+	var along := (base.basis.orthonormalized() * Vector3.UP).normalized()   # (a bone's long axis is its Y)
+	var cloth := atan2(along.dot(back), -along.dot(up)) + CAPE_LEAN
+	var need := 0.0
+	for leg in legs:
+		var knee := global[leg[1]].origin
+		var ankle := global[leg[2]].origin
+		var toe := global[leg[3]].origin
+		var tip := toe + (toe - ankle).normalized() * CAPE_TOE
+		var points: Array[Vector3] = [knee, (knee + ankle) * 0.5, ankle, toe, tip]
+		for k in points.size():
+			var rel := points[k] - at
+			var b := rel.dot(back)
+			var down := -rel.dot(up)
+			var reach := Vector2(b, down).length()
+			if reach < 0.15:
+				continue
+			var thick := CAPE_SHIN if k < 2 else CAPE_FOOT
+			need = maxf(need, atan2(b, down) + asin(minf(1.0, thick / reach)) - cloth)
+	need = clampf(need, 0.0, CAPE_MAX)
+	_cape_angle = maxf(need, _cape_angle - CAPE_FALL * dt)
+	var swung := Basis(Quaternion(across, -_cape_angle)) * base.basis.orthonormalized()
+	rot[cape] = (hips_g.basis.orthonormalized().inverse() * swung).get_rotation_quaternion().normalized()
 
 
 ## Writes this frame's pose to the skeleton (the shoulder pads first follow their arms, PAD_FOLLOW of the way; the
