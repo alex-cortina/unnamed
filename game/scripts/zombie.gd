@@ -847,11 +847,16 @@ func _react(i: int, stun: float, own_speed: bool) -> void:
 
 ## Freezes the whole game for `frames` frames.
 func _hitstop(frames: int) -> void:
+	freeze(frames)
+
+
+## The hitstop itself, for anything the sword hits (the Shackled too): one freeze at a time, shared.
+static func freeze(frames: int) -> void:
 	if _stop_until >= 0:
 		return
 	Engine.time_scale = 0.0
 	_stop_until = Engine.get_process_frames() + frames
-	var tree := get_tree()
+	var tree := Engine.get_main_loop() as SceneTree
 	if not tree.process_frame.is_connected(_tick_hitstop):
 		tree.process_frame.connect(_tick_hitstop)
 

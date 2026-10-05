@@ -193,7 +193,41 @@ func debug_state() -> String:
 
 
 func request_dash() -> void:
+	if grabbed():
+		return
 	_dash_buffer = DASH_BUFFER
+
+
+## The Shackled's chain (Shackled): while grab_to is set, he is pulled straight to it at grab_speed, and the move
+## keys, the dodge and his attacks wait (main.gd too). Vector3.INF: free.
+var grab_to := Vector3.INF
+var grab_speed := 0.0
+
+
+func grab(to: Vector3, speed: float) -> void:
+	grab_to = Vector3(to.x, 0.0, to.z)
+	grab_speed = speed
+	_dash_t = 0.0
+	_dash_buffer = 0.0
+
+
+func release() -> void:
+	grab_to = Vector3.INF
+	vel = Vector3.ZERO  # (he lands where the pull dropped him: no slide on)
+
+
+func grabbed() -> bool:
+	return grab_to != Vector3.INF
+
+
+## Where the pull takes him this frame: straight at grab_to, landing on it.
+func _grab_velocity(dt: float) -> Vector3:
+	var to := Vector3(grab_to.x - position.x, 0.0, grab_to.z - position.z)
+	if dt <= 0.0:
+		return Vector3.ZERO
+	if to.length() <= grab_speed * dt:
+		return to / dt
+	return to.normalized() * grab_speed
 
 
 ## The sword's blade in world space, [base, tip], while it cuts (its trail glows); empty
@@ -215,12 +249,15 @@ const LUNGE_STOP_CONE := deg_to_rad(60.0)
 ## `ahead` (LUNGE_STOP, LUNGE_STOP_CONE).
 func _enemy_ahead(ahead: Vector3) -> bool:
 	for n in get_tree().get_nodes_in_group(&"enemies"):
-		if not (n is Zombie and (n as Zombie).blocks_lunge()):
+		var reach := LUNGE_STOP
+		if n is Shackled:
+			reach += Shackled.BULK
+		elif not (n is Zombie and (n as Zombie).blocks_lunge()):
 			continue
-		var to := (n as Zombie).position - position
+		var to := (n as Node3D).position - position
 		to.y = 0.0
 		var d := to.length()
-		if d <= LUNGE_STOP and (d < 0.001 or ahead.angle_to(to) <= LUNGE_STOP_CONE):
+		if d <= reach and (d < 0.001 or ahead.angle_to(to) <= LUNGE_STOP_CONE):
 			return true
 	return false
 
@@ -381,7 +418,7 @@ var _special_cut: Dictionary[int, bool] = {}   # (the enemies its dash has cut, 
 
 
 func request_special() -> void:
-	if dodging() or _special_since < SPECIAL_COOLDOWN:
+	if dodging() or grabbed() or _special_since < SPECIAL_COOLDOWN:
 		return
 	if _skinned.request_special():
 		_special_since = 0.0
@@ -432,6 +469,8 @@ func play_hit(swing: int) -> void:
 
 
 func request_swing() -> void:
+	if grabbed():
+		return
 	_skinned.request_slash()  # (a body without a sword ignores it)
 
 
@@ -556,7 +595,7 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	# dodge
 	_dash_since += dt
 	_dash_buffer -= dt
-	if _dash_buffer > 0.0 and _dash_t <= 0.0 and _dash_since >= DASH_COOLDOWN:
+	if _dash_buffer > 0.0 and _dash_t <= 0.0 and _dash_since >= DASH_COOLDOWN and not grabbed():
 		_dash_buffer = 0.0
 		_dash_since = 0.0
 		_dash_dir = move if has_input else Vector3(sin(yaw), 0.0, cos(yaw))
@@ -577,7 +616,9 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 	_skinned.dash_window = _dash_since < DASH_TIME + DASH_ATTACK_GRACE and not _dash_locked
 
 	var max_speed := MOVE_SPEED * (CHARGE_MOVE_MUL if caster.charging else (Caster.ROCK_WALK if caster.rock_holding else 1.0))
-	if _dash_t > 0.0:
+	if grabbed():
+		vel = _grab_velocity(dt)  # the chain has him: nothing else moves him
+	elif _dash_t > 0.0:
 		_dash_t -= dt
 		if not _dash_locked and _skinned.dash_attack_active():
 			_dash_locked = true

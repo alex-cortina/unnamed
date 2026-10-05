@@ -14,6 +14,11 @@
 #  - `walk` loops. Its forward travel (a linear trend over the loop) is taken out: he walks in place and the game
 #    moves him. It prints STRIDE: the metres per loop and the speed the game needs at this build's size (shackled.gd
 #    WALK_CLIP_SPEED, times its scale), and, to check it, how fast his planted foot then slides back under him.
+#  - `hit` (../mixamo/shackled-hit.fbx, Mixamo "Standing React Small From Left"): only his torso and head (TORSO: the
+#    user's call), so the game can lay the flinch over whatever the rest of him is doing (shackled.gd _flinch). The
+#    source's slow start is cut: the clip starts HIT_LEAD frames before the snap (the first frame the torso turns
+#    faster than HIT_SNAP of its fastest). It prints HIT: the length, and IMPACT, the time of the snap's fastest
+#    frame (the "struck" pose the game jumps to: shackled.gd HIT_IMPACT).
 import bpy, math, os, sys
 from mathutils import Matrix, Quaternion, Vector
 
@@ -21,6 +26,9 @@ OUT = sys.argv[sys.argv.index('--') + 1]
 HERE = os.path.dirname(os.path.abspath(__file__))
 MIX = os.path.join(HERE, "..", "mixamo")
 HIPS = 'mixamorig:Hips'
+TORSO = ['mixamorig:' + n for n in ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head')]
+HIT_SNAP = 0.25  # of the torso's fastest turn per frame: the snap has started
+HIT_LEAD = 2     # frames kept before that
 
 
 def is_finger(name):
@@ -136,6 +144,40 @@ top = max(v.co.z for v in mesh.data.vertices)
 print("STRIDE walk %.4f m per loop (%.3f s at %d fps) -> speed %.4f m/s; forward is -Y: %.4f, side drift %.4f; "
       "planted foot slides back %.4f m/s (%d samples); height %.3f m"
       % (travel.length, n / fps, fps, travel.length * fps / n, -travel.y, travel.x, speed, len(speeds), top))
+
+# ---- the hit: torso and head only
+hit_arm, extra = import_fbx("shackled-hit.fbx")
+for o in extra:
+    bpy.data.objects.remove(o)
+hit_src = hit_arm.animation_data.action
+f0, f1 = (int(f) for f in hit_src.frame_range)
+hit_frames = [sample(hit_arm, f)[0] for f in range(f0, f1 + 1)]
+gaps = [0.0] + [sum(hit_frames[i][b][1].rotation_difference(hit_frames[i - 1][b][1]).angle for b in TORSO)
+                for i in range(1, len(hit_frames))]
+snap = next(i for i, g in enumerate(gaps) if g > HIT_SNAP * max(gaps))
+cut = max(0, snap - HIT_LEAD)
+hit_frames = hit_frames[cut:]
+impact = max(range(1, len(hit_frames)), key=lambda i: gaps[cut + i])
+far = max(sum(p[b][1].rotation_difference(hit_frames[0][b][1]).angle for b in TORSO) for p in hit_frames)
+end = sum(hit_frames[-1][b][1].rotation_difference(hit_frames[0][b][1]).angle for b in TORSO)
+hit = bpy.data.actions.new("hit")
+hit.use_fake_user = True
+arm.animation_data.action = hit
+for i, pose in enumerate(hit_frames):
+    for name in TORSO:
+        pb = arm.pose.bones[name]
+        pb.rotation_quaternion = pose[name][1]
+        pb.keyframe_insert("rotation_quaternion", frame=i + 1)
+for sl in hit.slots:
+    sl.name_display = "shackled_rig"
+bpy.data.objects.remove(hit_arm)
+bpy.data.actions.remove(hit_src)
+for pb in arm.pose.bones:
+    pb.rotation_quaternion = Quaternion()
+print("HIT source frames %d..%d: %.3f s (the source's first %.3f s cut); IMPACT at %.3f s; the torso turns up to "
+      "%.0f deg from its first pose (summed over %d bones), ends %.0f deg from it"
+      % (f0 + cut, f1, (len(hit_frames) - 1) / fps, cut / fps, impact / fps, math.degrees(far), len(TORSO),
+         math.degrees(end)))
 
 # ---- his maps
 mat = bpy.data.materials.new("shackled")
