@@ -870,8 +870,14 @@ func _splash(dt: float) -> void:
 ## What of a blow of `amount` (struck by `from`, if anyone) reaches his health. The life dash is the only one with
 ## i-frames: while it lasts, nothing hurts him (a green flicker shows the blow missed). Else Seraph Form's barrier
 ## takes what it can and smites whoever struck it; spent, it breaks in a flash of gold.
+## True while Spirit Form makes him untouchable (Life on the dash, mid-dodge): nothing can hurt or grab him (the
+## user's call: the only invincible moment in the game, for now).
+func spirit() -> bool:
+	return dash_element == &"life" and wizard.dodging()
+
+
 func absorb_damage(amount: float, from: Node3D = null) -> float:
-	if dash_element == &"life" and wizard.dodging():
+	if spirit():
 		burst(wizard.position + Vector3.UP, &"life", 10)
 		return 0.0
 	var absorbed := minf(amount, _ward)

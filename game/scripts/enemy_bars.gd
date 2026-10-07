@@ -1,6 +1,6 @@
 class_name EnemyBars
 extends Control
-## The enemies' health bars: a small one under each enemy (the "enemies" group: a Zombie, his health), shown
+## The enemies' health bars: a small one under each enemy (the "enemies" group: a Zombie or a Shackled, his health), shown
 ## from the first time he is hurt until he dies (the user's call: untouched enemies stay clean, as in Hades). Each is
 ## the player's bar in little (health_bar.gdshader: the glass tube, the churning red, the lost part lingering, then
 ## draining after a hit, a flash).
@@ -41,12 +41,18 @@ func _process(dt: float) -> void:
 	var size_px := (SIZE * k).round()
 	var seen: Dictionary[int, bool] = {}
 	for n in get_tree().get_nodes_in_group(&"enemies"):
-		if not n is Zombie:
+		var health := 0.0
+		var max_health := 0.0
+		if n is Zombie:
+			health = (n as Zombie).health
+			max_health = Zombie.MAX_HEALTH
+		elif n is Shackled:
+			health = (n as Shackled).health
+			max_health = Shackled.MAX_HEALTH
+		else:
 			continue
-		var e := n as Zombie
+		var e := n as Node3D
 		var id := e.get_instance_id()
-		var health := e.health
-		var max_health := Zombie.MAX_HEALTH
 		if health >= max_health and not _bars.has(id):
 			continue   # (not hurt yet: no bar)
 		seen[id] = true

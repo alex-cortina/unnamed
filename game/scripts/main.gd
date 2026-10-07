@@ -296,6 +296,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _caster.charged_spell() and _caster.charging and (motion.button_mask & MOUSE_BUTTON_MASK_RIGHT) == 0:
 			_caster.release_charge()
 		return
+	if _wizard.grabbed() and (event.is_action_pressed("swing") or event.is_action_pressed("dash")
+			or event.is_action_pressed("charge") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_Q)):
+		return  # (the Shackled's chain has him: Wizard.grab)
 	if event.is_action_pressed("swing"):
 		_wizard.request_swing()
 	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_Q and (event as InputEventKey).pressed \

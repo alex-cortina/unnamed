@@ -1,12 +1,26 @@
 class_name Shackled
 extends Node3D
 ## The Shackled (art/models/shackled): a huge prisoner brute, "a heavier enemy". The Meshy model "Ironbound Colossus",
-## rigged by Mixamo, built by art/models/shackled/scripts/build.py. For now he only walks after `target` (Mixamo
-## "Mutant Walking"), so the user can judge his look and size next to the player: no attacks yet, and the player's
-## hits pass through him (he is not in the "enemies" group). Key 2 puts a new one in front of the player (see
+## rigged by Mixamo, built by art/models/shackled/scripts/build.py. Key 2 puts a new one in front of the player (see
 ## main.gd). He faces +Z, like the wanderer.
+## He walks after `target` (Mixamo "Mutant Walking"). Close in, he punches (the user's call: PUNCH_DAMAGE). Further off,
+## he throws his chain (the user's design): a wind-up while he turns to aim, whirling the chain over his head like a
+## lasso, still walking at him (the user's asks: see LASSO_LENGTH), then it whips out and flies straight and fast; if
+## it catches the player, he yanks him all the way in, right in front of him, and punches. Out of its line is the only
+## way out (the user's call: the hook is "kind of OP" for now, to be tested); Spirit Form alone lets it pass through.
+## He has MAX_HEALTH (the user's call). Sword hits take it (as on a zombie: the same damage per swing, the same
+## hitstop), but do not stagger him: he is heavy. He flinches, though, torso and head only (the user's call: Mixamo
+## "Standing React Small From Left", see HIT_IMPACT), over whatever the rest of him is doing. Spells and rocks do not reach him yet (they only know zombies).
+## At 0 he bursts into his bones, as a zombie does.
+## Placeholder animation (the user's call): only the walk and the flinch are clips. The throw, the yank and the punch bend his arms in
+## code (_aim_arm), over the walk (held still, but for the wind-up).
+
+signal died
+
+enum State { WALK, THROW, CHAIN_OUT, CHAIN_BACK, PULL, PUNCH }
 
 const SCENE := preload("res://assets/characters/shackled/shackled.glb")
+const CHAIN_TEX := preload("res://assets/characters/shackled/shackled_shackled-chain-baked.png")
 const SPAWN_DIST := 4.0  # metres in front of the player
 ## His height (the user's call to try: 2.4 m, 1.3 players; the model is MODEL_HEIGHT m as built).
 const HEIGHT := 2.4
@@ -16,25 +30,160 @@ const SIZE := HEIGHT / MODEL_HEIGHT
 ## clip's own speed (times SIZE) keeps his feet from sliding.
 const WALK_CLIP_SPEED := 1.6201
 const WALK_SPEED := WALK_CLIP_SPEED * SIZE
-const TURN := deg_to_rad(90.0)  # per second: slow, he is heavy
-const STOP_DIST := 2.0  # he stops (and his walk holds still) this close to the target
-const BLEND := 0.14  # seconds: every clip change blends in over this fixed time
+const TURN := deg_to_rad(90.0)       # per second, walking: slow, he is heavy
+const AIM_TURN := deg_to_rad(240.0)  # per second, winding up a throw or a punch
+const BLEND := 0.14  # seconds: every move blends in over this fixed time
+## How much further out than a zombie the player's swings stop at him (Wizard.LUNGE_STOP): he is bigger.
+const BULK := 0.5
+
+## His health (the user's call: 200), and what the player's sword takes from it (as from a zombie: the combo's swings
+## 33, 25 and 50, the dash attack 40).
+const MAX_HEALTH := 200.0
+const SWING_DAMAGE: Array[float] = [33.0, 25.0, 50.0]
+const DASH_DAMAGE := 40.0
+## His body, for sword hits: a capsule from his hips to his head, and one from his hips down to the ground.
+const BODY_RADIUS := 0.65
+const LEGS_RADIUS := 0.4
+## The flinch (clip `hit`: torso and head only, 1.117 s): a sword hit jumps it straight to its "struck" pose (HIT_IMPACT
+## s in, the snap's fastest frame: build.py prints it), with no blend in, so he is already struck while the hitstop
+## holds the game still; then it plays on to its end, where it is back at its first pose. It is laid over the walk as
+## the turn each bone makes from the clip's first pose (so his walk's hunch stays). A hit during it starts it again.
+const HIT_IMPACT := 0.167
+const FLINCH_BONES: Array[String] = ["Spine", "Spine1", "Spine2", "Neck", "Head"]
+const BLADE_STEPS := 4  # the blade is tested at this many places between last frame's and this frame's
+
+## The punch (the user's call: 50 damage). He starts it when the player is within PUNCH_RANGE; the fist draws back over
+## PUNCH_WINDUP s (he turns to the player in its first PUNCH_TRACK of it), drives out over PUNCH_STRIKE s and lands at
+## their end: it hits if the player is then within PUNCH_REACH m of his middle and PUNCH_CONE of his facing. He stands
+## PUNCH_RECOVER s more before he moves again.
+const PUNCH_RANGE := 2.3
+const PUNCH_WINDUP := 0.55
+const PUNCH_TRACK := 0.7
+const PUNCH_STRIKE := 0.12
+const PUNCH_RECOVER := 0.6
+const PUNCH_REACH := 2.6
+const PUNCH_CONE := deg_to_rad(55.0)
+const PUNCH_DAMAGE := 50.0
+## After a yank the fist is already back: its wind-up is this short (a quick dodge can still get out).
+const YANK_WINDUP := 0.45
+
+## The chain (the user's design). He throws it when the player is CHAIN_MIN to CHAIN_MAX m away, at most every
+## CHAIN_COOLDOWN s (the first CHAIN_FIRST s after he appears). Its wind-up (THROW_WINDUP s) turns him to aim; then the
+## aim is locked: the chain flies straight at CHAIN_SPEED, aimed CHAIN_LEAD of the way to where the player is heading
+## (his speed times its flight), out to CHAIN_MAX + CHAIN_OVER. It catches him if he is within CATCH_RADIUS of its head
+## as it passes. Then it yanks him in at PULL_SPEED to PULL_STOP m in front of him (or for at most PULL_MAX s, if a wall
+## is in the way) and the punch follows. A miss comes back at CHAIN_BACK_SPEED.
+const CHAIN_MIN := 3.5
+const CHAIN_MAX := 10.0
+const CHAIN_OVER := 1.0
+const CHAIN_COOLDOWN := 4.0
+const CHAIN_FIRST := 1.0
+const THROW_WINDUP := 0.6
+const CHAIN_SPEED := 26.0
+const CHAIN_LEAD := 0.5
+const CATCH_RADIUS := 0.9
+const CHAIN_BACK_SPEED := 30.0
+const PULL_SPEED := 14.0
+const PULL_STOP := 1.6
+const PULL_MAX := 1.2
+## The lasso (the user's ask: "winding up the chain, kind of like a whip"): through the wind-up he whirls LASSO_LENGTH
+## of chain over his head, LASSO_TURNS times round, faster and faster; its end trails up to LASSO_LAG behind his hand
+## (a spiral). The last turn ends with his hand at his right, swinging the way he throws: the whirl whips straight on
+## into the throw, the chain uncurling over LASSO_UNCURL s. His forearm circles with it, leaning LASSO_HAND out from
+## straight up. The thrown chain's head comes down from his raised hand to CHAIN_HEIGHT (the player's chest) over its
+## first CHAIN_DROP m.
+const LASSO_LENGTH := 2.0
+const LASSO_TURNS := 1.75
+const LASSO_LAG := deg_to_rad(110.0)
+const LASSO_UNCURL := 0.12
+const LASSO_HAND := 0.35
+const LASSO_ARM := Vector3(0.3, 0.95, 0.0)  # the upper arm, raised
+const CHAIN_HEIGHT := 1.1
+const CHAIN_DROP := 3.0
+## Its links: his chest chain's (art/models/shackled/scripts/chain.py: 5.5 x 9.3 cm, wire 1.6 cm, one every 5.94 cm),
+## at his size; coloured with the first link's tile of the chest chain's texture.
+const LINK_WIDE := 0.055 * SIZE
+const LINK_LONG := 0.093 * SIZE
+const LINK_WIRE := 0.016 * SIZE
+const LINK_PITCH := 0.0594 * SIZE
+
+## The placeholder arm poses, as directions in his own frame (x: his right, y: up, z: ahead) for the upper arm and the
+## forearm. The throwing arm is his right; the punching arm his left.
+const THROW_OUT: Array[Vector3] = [Vector3(0.2, 0.15, 1.0), Vector3(0.05, 0.05, 1.0)]  # flung out at the player
+const YANK: Array[Vector3] = [Vector3(0.7, -0.3, -0.6), Vector3(0.4, -0.1, 0.5)]       # hauled back to his hip
+## The punch is an overhead hammer blow: a straight jab hid behind his body from the game's high camera.
+const PUNCH_BACK: Array[Vector3] = [Vector3(-0.3, 0.8, -0.4), Vector3(-0.1, 0.9, 0.3)]  # the left fist raised high
+const PUNCH_OUT: Array[Vector3] = [Vector3(-0.1, -0.1, 1.0), Vector3(0.0, -0.4, 1.0)]   # smashed forward and down
 
 var target: Node3D
 var arena: LowPolyPrison
+var health := MAX_HEALTH
 var _anim: AnimationPlayer
+var _skeleton: Skeleton3D
+var _bones: Dictionary[String, int] = {}
+var _state := State.WALK
+var _state_t := 0.0
+var _chain_ready := CHAIN_FIRST
+var _chain_from := Vector3.ZERO   # where the thrown chain started (his hand at the release)
+var _chain_dir := Vector3.FORWARD
+var _chain_out := 0.0             # metres of chain out
+var _chain_head := Vector3.ZERO
+var _chain_view: MultiMeshInstance3D
+var _lasso_tip := Vector3.ZERO    # where the whirling chain's end was last (the throw uncurls from there)
+var _punch_windup := PUNCH_WINDUP
+var _punched := false
+var _dead := false
+var _hit_clip: Animation
+var _walk_clip: Animation
+var _flinch: Array[Vector3i] = []        # FLINCH_BONES: bone, its rotation track in `hit`, and in `walk`
+var _flinch_first: Array[Quaternion] = []  # ... its rotation on `hit`'s first frame
+var _flinch_t := -1.0  # s into `hit`, or -1: none
+var _blade_last := PackedVector3Array()
+var _cut_hit := false
 
 
 func _init() -> void:
 	name = "Shackled"
+	add_to_group(&"enemies")
 	var body := SCENE.instantiate() as Node3D
 	body.scale = Vector3.ONE * SIZE
 	add_child(body)
 	for n in body.find_children("*", "MeshInstance3D", true, false):
 		WandererSkinned.setup_mesh(n as MeshInstance3D)
 	_anim = body.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	_skeleton = body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for bone_name: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm",
+			"LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg",
+			"LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
+		for prefix: String in ["mixamorig:", "mixamorig_"]:
+			var i := _skeleton.find_bone(prefix + bone_name)
+			if i >= 0:
+				_bones[bone_name] = i
+	_walk_clip = _anim.get_animation("walk")
+	_hit_clip = _anim.get_animation("hit")
+	for bone_name in FLINCH_BONES:
+		var b := _bones[bone_name]
+		var hit_track := _rotation_track(_hit_clip, b)
+		_flinch.append(Vector3i(b, hit_track, _rotation_track(_walk_clip, b)))
+		_flinch_first.append(_hit_clip.rotation_track_interpolate(hit_track, 0.0))
 	_anim.get_animation("walk").loop_mode = Animation.LOOP_LINEAR
+	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL  # (advanced in _process,
+	# then the arms laid over it)
 	_anim.play("walk", BLEND)
+	_build_chain_view()
+
+
+## The clip's rotation track for a bone (-1: none).
+func _rotation_track(clip: Animation, bone: int) -> int:
+	for t in clip.get_track_count():
+		if clip.track_get_type(t) == Animation.TYPE_ROTATION_3D 				and clip.track_get_path(t).get_concatenated_subnames() == _skeleton.get_bone_name(bone):
+			return t
+	push_error("shackled: no rotation track for %s" % _skeleton.get_bone_name(bone))
+	return -1
+
+
+func _ready() -> void:
+	BoneBurst.warmup(_skeleton)
 
 
 ## Stands him SPAWN_DIST in front of `from`, toward `toward` (the aim), facing back at `from`.
@@ -47,17 +196,379 @@ func place(from: Vector3, toward: Vector3) -> void:
 
 
 func _process(dt: float) -> void:
+	if _dead:
+		return
 	if target == null or (target is Wizard and (target as Wizard).health <= 0.0):
-		_anim.speed_scale = 0.0
+		_let_go()
+		_chain_view.visible = false
 		return
-	var to := Vector3(target.position.x - position.x, 0.0, target.position.z - position.z)
-	if to.length() <= STOP_DIST:
-		_anim.speed_scale = 0.0
-		return
-	_anim.speed_scale = 1.0
-	var turn := wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
-	rotation.y = wrapf(rotation.y + clampf(turn, -TURN * dt, TURN * dt), -PI, PI)
+	var walking := (_state == State.WALK or _state == State.THROW) and _distance() > PUNCH_RANGE
+	_anim.advance(dt if walking else 0.0)
+	_check_sword()
+	_state_t += dt
+	_chain_ready -= dt
 	var previous := position
-	position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * WALK_SPEED * dt
+	match _state:
+		State.WALK:
+			var d := _distance()
+			if d <= PUNCH_RANGE:
+				_start_punch(PUNCH_WINDUP)
+			elif d >= CHAIN_MIN and d <= CHAIN_MAX and _chain_ready <= 0.0:
+				_start(State.THROW)
+				_chain_ready = CHAIN_COOLDOWN
+			else:
+				_turn_to(target.position, TURN, dt)
+				position += _ahead() * WALK_SPEED * dt
+		State.THROW:
+			_turn_to(target.position, AIM_TURN, dt)
+			if walking:
+				position += _ahead() * WALK_SPEED * dt  # (the user's call: he keeps walking as he whirls it)
+			if _state_t >= THROW_WINDUP:
+				_release_chain()
+		State.CHAIN_OUT:
+			var was := _chain_head
+			_chain_out = minf(_chain_out + CHAIN_SPEED * dt, CHAIN_MAX + CHAIN_OVER)
+			_chain_head = _chain_at(_chain_out)
+			if _catches(was, _chain_head):
+				_start(State.PULL)
+				var stop := position + _ahead() * PULL_STOP
+				(target as Wizard).grab(stop, PULL_SPEED)
+			elif _chain_out >= CHAIN_MAX + CHAIN_OVER:
+				_start(State.CHAIN_BACK)
+		State.CHAIN_BACK:
+			_chain_out = maxf(0.0, _chain_out - CHAIN_BACK_SPEED * dt)
+			_chain_head = _chain_at(_chain_out)
+			if _chain_out <= 0.0:
+				_start(State.WALK)
+		State.PULL:
+			_chain_head = target.position + Vector3.UP * 1.0
+			var stop := position + _ahead() * PULL_STOP
+			var there := Vector2(target.position.x - stop.x, target.position.z - stop.z).length() < 0.05
+			if there or _state_t >= PULL_MAX or not (target as Wizard).grabbed():
+				_let_go()
+				_start_punch(YANK_WINDUP)
+		State.PUNCH:
+			if _state_t < _punch_windup * PUNCH_TRACK:
+				_turn_to(target.position, AIM_TURN, dt)
+			if not _punched and _state_t >= _punch_windup + PUNCH_STRIKE:
+				_punched = true
+				_land_punch()
+			if _state_t >= _punch_windup + PUNCH_STRIKE + PUNCH_RECOVER:
+				_start(State.WALK)
 	if arena != null:
 		position = arena.constrain_enemy(previous, position)
+	_pose_arms()
+	_tick_flinch(dt)
+	_show_chain()
+
+
+func _start(state: State) -> void:
+	_state = state
+	_state_t = 0.0
+
+
+func _start_punch(windup: float) -> void:
+	_start(State.PUNCH)
+	_punch_windup = windup
+	_punched = false
+
+
+func _ahead() -> Vector3:
+	return Vector3(sin(rotation.y), 0.0, cos(rotation.y))
+
+
+## How far the target is along the ground.
+func _distance() -> float:
+	return Vector2(target.position.x - position.x, target.position.z - position.z).length()
+
+
+## Turns toward `point` (at most turn_rate a second).
+func _turn_to(point: Vector3, turn_rate: float, dt: float) -> void:
+	var to := Vector3(point.x - position.x, 0.0, point.z - position.z)
+	if to.length_squared() < 1e-6:
+		return
+	var turn := wrapf(atan2(to.x, to.z) - rotation.y, -PI, PI)
+	rotation.y = wrapf(rotation.y + clampf(turn, -turn_rate * dt, turn_rate * dt), -PI, PI)
+
+
+func _bone_point(bone: String) -> Vector3:
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_bones[bone]).origin
+
+
+## Where the thrown chain's head is with `out` metres of it out: along its line, down from his hand to CHAIN_HEIGHT.
+func _chain_at(out: float) -> Vector3:
+	var p := _chain_from + _chain_dir * out
+	p.y = lerpf(_chain_from.y, CHAIN_HEIGHT, smoothstep(0.0, CHAIN_DROP, out))
+	return p
+
+
+## The lasso's turn now (radians; 0: at his right, growing toward ahead of him): it ends the wind-up at 0.
+func _lasso_angle() -> float:
+	var p := clampf(_state_t / THROW_WINDUP, 0.0, 1.0)
+	return TAU * LASSO_TURNS * (pow(p, 1.5) - 1.0)
+
+
+## A flat direction in the world for a turn `a` in his own frame (0: his right, a quarter turn: ahead).
+func _round(a: float) -> Vector3:
+	var own := global_transform.basis.orthonormalized()
+	return -own.x * cos(a) + own.z * sin(a)
+
+
+## The throw: the aim locks (CHAIN_LEAD ahead of where the player is heading), and the chain leaves his hand.
+func _release_chain() -> void:
+	_start(State.CHAIN_OUT)
+	_chain_from = _bone_point("RightHand")
+	var at := target.position
+	if target is Wizard:
+		var flight := Vector2(at.x - _chain_from.x, at.z - _chain_from.z).length() / CHAIN_SPEED
+		at += (target as Wizard).vel * flight * CHAIN_LEAD
+	var dir := Vector3(at.x - _chain_from.x, 0.0, at.z - _chain_from.z)
+	_chain_dir = dir.normalized() if dir.length() > 0.01 else _ahead()
+	_chain_out = 0.0
+	_chain_head = _chain_from
+
+
+## True when the chain's head, moving from a to b this frame, passes within CATCH_RADIUS of the player (along the
+## ground), and nothing protects him (Spirit Form).
+func _catches(a: Vector3, b: Vector3) -> bool:
+	if not target is Wizard:
+		return false
+	var w := target as Wizard
+	if w.abilities != null and w.abilities.spirit():
+		return false
+	var p := Geometry2D.get_closest_point_to_segment(Vector2(w.position.x, w.position.z), Vector2(a.x, a.z),
+		Vector2(b.x, b.z))
+	return p.distance_to(Vector2(w.position.x, w.position.z)) <= CATCH_RADIUS
+
+
+func _let_go() -> void:
+	if _state == State.PULL and target is Wizard:
+		(target as Wizard).release()
+
+
+func _land_punch() -> void:
+	var to := Vector3(target.position.x - position.x, 0.0, target.position.z - position.z)
+	if to.length() > PUNCH_REACH or (to.length() > 0.01 and _ahead().angle_to(to) > PUNCH_CONE):
+		return
+	if target is Wizard:
+		(target as Wizard).take_damage(PUNCH_DAMAGE, self)
+
+
+# =====================================================================
+# The sword on him
+# =====================================================================
+
+func _check_sword() -> void:
+	var blade := PackedVector3Array()
+	if target is Wizard:
+		blade = (target as Wizard).sword_cut()
+	if blade.is_empty():
+		_blade_last = blade
+		_cut_hit = false
+		return
+	var last := _blade_last if not _blade_last.is_empty() else blade
+	_blade_last = blade
+	if _cut_hit:
+		return
+	var hips := _bone_point("Hips")
+	var head := _bone_point("Head")
+	var feet := Vector3(hips.x, global_position.y, hips.z)
+	for k in BLADE_STEPS + 1:
+		var f := float(k) / BLADE_STEPS
+		var base := last[0].lerp(blade[0], f)
+		var tip := last[1].lerp(blade[1], f)
+		if _near(base, tip, hips, head, BODY_RADIUS) or _near(base, tip, feet, hips, LEGS_RADIUS):
+			_cut_hit = true
+			_sword_hit()
+			return
+
+
+func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> bool:
+	var p := Geometry3D.get_closest_points_between_segments(a, b, c, d)
+	return p[0].distance_to(p[1]) <= radius
+
+
+## A sword hit: the hitstop and the damage, as on a zombie; no reaction (he is heavy).
+func _sword_hit() -> void:
+	var w := target as Wizard
+	Zombie.freeze(w.sword_hitstop())
+	var swing := w.sword_swing()
+	w.play_hit(swing)
+	_flinch_t = HIT_IMPACT  # (straight to the struck pose)
+	health = maxf(0.0, health - (DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)]))
+	if health <= 0.0:
+		_die(position - w.position)
+
+
+## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
+func _die(push: Vector3) -> void:
+	_let_go()
+	_dead = true
+	remove_from_group(&"enemies")
+	died.emit()
+	var flat := Vector3(push.x, 0.0, push.z)
+	get_parent().add_child(BoneBurst.new(_skeleton, _bones, flat.normalized() if flat.length() > 0.01 else Vector3.ZERO))
+	queue_free()
+
+
+## The flinch, laid over the walk's torso and head (see HIT_IMPACT).
+func _tick_flinch(dt: float) -> void:
+	if _flinch_t < 0.0:
+		return
+	_flinch_t += dt
+	if _flinch_t >= _hit_clip.length:
+		_flinch_t = -1.0
+		return
+	var walk_t := _anim.current_animation_position
+	for i in _flinch.size():
+		var f := _flinch[i]
+		var turn := _flinch_first[i].inverse() * _hit_clip.rotation_track_interpolate(f.y, _flinch_t)
+		_skeleton.set_bone_pose_rotation(f.x, _walk_clip.rotation_track_interpolate(f.z, walk_t) * turn)
+
+
+# =====================================================================
+# Placeholder arms
+# =====================================================================
+
+## The arms' poses for this moment, laid over the walk (held still while he attacks), blended in over BLEND.
+func _pose_arms() -> void:
+	match _state:
+		State.THROW:
+			var a := _lasso_angle()
+			_aim_arm("Right", LASSO_ARM, Vector3(LASSO_HAND * cos(a), 1.0, LASSO_HAND * sin(a)),
+				smoothstep(0.0, BLEND, _state_t))
+		State.CHAIN_OUT:
+			var k := smoothstep(0.0, 0.08, _state_t)
+			_aim_arm("Right", _mix(LASSO_ARM, THROW_OUT[0], k), _mix(Vector3(LASSO_HAND, 1.0, 0.0), THROW_OUT[1], k), 1.0)
+		State.CHAIN_BACK:
+			_aim_arm("Right", THROW_OUT[0], THROW_OUT[1], 1.0 - smoothstep(0.0, 0.3, _state_t))
+		State.PULL:
+			var k := smoothstep(0.0, BLEND, _state_t)
+			_aim_arm("Right", _mix(THROW_OUT[0], YANK[0], k), _mix(THROW_OUT[1], YANK[1], k), 1.0)
+		State.PUNCH:
+			var t := _state_t
+			if t < _punch_windup:
+				_aim_arm("Left", PUNCH_BACK[0], PUNCH_BACK[1], smoothstep(0.0, BLEND, t))
+			else:
+				var k := smoothstep(0.0, PUNCH_STRIKE, t - _punch_windup)
+				var fade := 1.0 - smoothstep(0.15, PUNCH_RECOVER, t - _punch_windup - PUNCH_STRIKE)
+				_aim_arm("Left", _mix(PUNCH_BACK[0], PUNCH_OUT[0], k), _mix(PUNCH_BACK[1], PUNCH_OUT[1], k), fade)
+
+
+func _mix(a: Vector3, b: Vector3, k: float) -> Vector3:
+	return a.lerp(b, k).normalized()
+
+
+## Turns the upper arm and the forearm on `side` to point along `upper` and `fore` (directions in his own frame: x his
+## right, y up, z ahead), `weight` of the way from the walk's pose.
+func _aim_arm(side: String, upper: Vector3, fore: Vector3, weight: float) -> void:
+	if weight <= 0.001:
+		return
+	var to_skel := _skeleton.global_transform.basis.inverse()
+	var own := global_transform.basis.orthonormalized()
+	var right := to_skel * -own.x  # (facing +Z, his right hand is on -X)
+	var up := to_skel * own.y
+	var ahead := to_skel * own.z
+	var arm := _bones[side + "Arm"]
+	var forearm := _bones[side + "ForeArm"]
+	var hand := _bones[side + "Hand"]
+	var parent_g := _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(arm))
+	var arm_local := _skeleton.get_bone_pose(arm)
+	var arm_g := parent_g * arm_local
+	var fore_local := _skeleton.get_bone_pose(forearm)
+	var hand_local := _skeleton.get_bone_pose(hand)
+	# the upper arm
+	var arm_dir := (arm_g * fore_local.origin - arm_g.origin).normalized()
+	var arm_new := Basis(Quaternion(arm_dir, (right * upper.x + up * upper.y + ahead * upper.z).normalized())) * arm_g.basis
+	var arm_rot := (parent_g.basis.orthonormalized().inverse() * arm_new.orthonormalized()).get_rotation_quaternion()
+	arm_rot = arm_local.basis.get_rotation_quaternion().slerp(arm_rot, weight)
+	_skeleton.set_bone_pose_rotation(arm, arm_rot)
+	# the forearm, under the upper arm's new pose
+	var arm_g2 := parent_g * Transform3D(Basis(arm_rot), arm_local.origin)
+	var fore_g := arm_g2 * fore_local
+	var fore_dir := (fore_g * hand_local.origin - fore_g.origin).normalized()
+	var fore_new := Basis(Quaternion(fore_dir, (right * fore.x + up * fore.y + ahead * fore.z).normalized())) * fore_g.basis
+	var fore_rot := (arm_g2.basis.orthonormalized().inverse() * fore_new.orthonormalized()).get_rotation_quaternion()
+	fore_rot = fore_local.basis.get_rotation_quaternion().slerp(fore_rot, weight)
+	_skeleton.set_bone_pose_rotation(forearm, fore_rot)
+
+
+# =====================================================================
+# The thrown chain
+# =====================================================================
+
+func _build_chain_view() -> void:
+	var link := TorusMesh.new()
+	link.outer_radius = LINK_WIDE / 2.0
+	link.inner_radius = LINK_WIDE / 2.0 - LINK_WIRE
+	link.rings = 16
+	link.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = CHAIN_TEX
+	mat.uv1_scale = Vector3(0.24, 0.115, 1.0)   # (the first link's tile: chain.py TILES, the tile's own margins)
+	mat.uv1_offset = Vector3(0.005, 0.005, 0.0)
+	mat.roughness = 0.9
+	link.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = link
+	mm.instance_count = int(ceil((CHAIN_MAX + CHAIN_OVER + 2.0) / LINK_PITCH))
+	mm.visible_instance_count = 0
+	_chain_view = MultiMeshInstance3D.new()
+	_chain_view.multimesh = mm
+	_chain_view.top_level = true
+	_chain_view.visible = false
+	add_child(_chain_view)
+
+
+## The chain, from his right hand: whirling over his head in the wind-up (a spiral: see LASSO_LENGTH), uncurling from
+## there as it is thrown, then straight to its head. Links along it, each turned 90 degrees from the one before.
+func _show_chain() -> void:
+	_chain_view.visible = _state != State.WALK and _state != State.PUNCH
+	if not _chain_view.visible:
+		return
+	_chain_view.global_transform = Transform3D.IDENTITY
+	var hand := _bone_point("RightHand")
+	var line := PackedVector3Array()
+	if _state == State.THROW:
+		var p := clampf(_state_t / THROW_WINDUP, 0.0, 1.0)
+		var length := LASSO_LENGTH * smoothstep(0.0, 0.2, _state_t)
+		var a := _lasso_angle()
+		var lag := LASSO_LAG * (0.3 + 0.7 * p)
+		for i in 25:
+			var f := i / 24.0
+			line.append(hand + _round(a - lag * f) * (length * f) + Vector3.UP * (0.12 * f))
+		_lasso_tip = line[24]
+	elif _state == State.CHAIN_OUT and _state_t < LASSO_UNCURL:
+		var k := smoothstep(0.0, LASSO_UNCURL, _state_t)
+		var bend := _lasso_tip.lerp((hand + _chain_head) / 2.0, k)
+		for i in 17:
+			var f := i / 16.0
+			line.append(hand.lerp(bend, f).lerp(bend.lerp(_chain_head, f), f))
+	else:
+		line.append(hand)
+		line.append(_chain_head)
+	var mm := _chain_view.multimesh
+	var n := 0
+	var carry := LINK_PITCH * 0.5   # metres along the next piece to the next link's middle
+	for j in line.size() - 1:
+		var span := line[j + 1] - line[j]
+		var length := span.length()
+		if length < 0.0001:
+			continue
+		var along := span / length
+		var side := along.cross(Vector3.UP)
+		if side.length() < 0.01:
+			side = Vector3.RIGHT
+		side = side.normalized()
+		var up := side.cross(along).normalized()
+		while carry <= length and n < mm.instance_count:
+			var normal := up if n % 2 == 0 else side
+			var across := along.cross(normal).normalized()
+			# the torus lies in its XZ plane: X along the chain (stretched to a link's length), Y its axis
+			var b := Basis(along * (LINK_LONG / LINK_WIDE), normal, across)
+			mm.set_instance_transform(n, Transform3D(b, line[j] + along * carry))
+			n += 1
+			carry += LINK_PITCH
+		carry -= length
+	mm.visible_instance_count = n
