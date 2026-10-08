@@ -14,12 +14,15 @@ var move_dir := "move_right"  # --dir=up|down|left|right: the key held with --mo
 var clicks: Array[int] = []
 var swings: Array[int] = []
 var dashes: Array[int] = []
+var spell := &"lightning"  # --spell=cold: Cold Bolt's toss
 var rock := false  # --rock=1: the boulder throw (no spell equipped) instead of Lightning Bolt
 var _was_holding := false
 var end := 0
 var pending := ""
 var _last_hand := Vector3.ZERO
 var _last_rot: Array[Quaternion] = []
+var _last_hand_rot := Quaternion()
+var _last_bone_rot: Array[Quaternion] = []
 var _last_click := -1
 var _was_delay := -1.0
 
@@ -31,6 +34,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		if a.begins_with("--cam="):
 			cam = a.substr(6)
+		if a.begins_with("--spell="):
+			spell = StringName(a.substr(8))
 		if a.begins_with("--rock="):
 			rock = a.substr(7) == "1"
 		if a.begins_with("--dir="):
@@ -69,7 +74,7 @@ func _process(_delta: float) -> bool:
 		main.set("demo_input_only", true)
 		main.set("ignore_focus_loss", true)
 		if not rock:
-			ab.equip(&"lightning", &"spell")
+			ab.equip(spell, &"spell")
 		else:
 			var c0: Caster = main.get("_caster")
 			c0.rock_unlocked = true
@@ -114,6 +119,19 @@ func _process(_delta: float) -> bool:
 	if _last_rot.size() == bones.size():
 		for k in bones.size():
 			turn = maxf(turn, rad_to_deg(_last_rot[k].angle_to(s.rig.rot[bones[k]])))
+	var bt := ""
+	for bi in 4:
+		var bq := s.rig.global[s.rig.left[bi]].basis.get_rotation_quaternion()
+		if _last_bone_rot.size() == 4:
+			bt += "%.0f," % rad_to_deg(_last_bone_rot[bi].angle_to(bq))
+		if _last_bone_rot.size() < 4:
+			_last_bone_rot.append(bq)
+		else:
+			_last_bone_rot[bi] = bq
+	var hand_turn := 0.0
+	if _last_hand_rot != Quaternion():
+		hand_turn = rad_to_deg(_last_hand_rot.angle_to(s.rig.global[s.rig.left[3]].basis.get_rotation_quaternion()))
+	_last_hand_rot = s.rig.global[s.rig.left[3]].basis.get_rotation_quaternion()
 	_last_rot.clear()
 	for b in bones:
 		_last_rot.append(s.rig.rot[b])
@@ -124,7 +142,7 @@ func _process(_delta: float) -> bool:
 		var chest := xf * s.rig.global[s.rig.spine[2]].origin
 		var f3 := Vector3(sin(w.yaw), 0, cos(w.yaw))
 		var rel := hand - chest
-		var line := "swinging=%s " % w.sword_busy() + "f=%d t=%.3f casting=%s reach_fwd=%.2f up=%.2f side=%.2f hand_spd=%.2f arm_turn=%.1fdeg" % [
+		var line := "bone_turns=%s " % bt + "hand_turn=%.0f " % hand_turn + "swinging=%s " % w.sword_busy() + "f=%d t=%.3f casting=%s reach_fwd=%.2f up=%.2f side=%.2f hand_spd=%.2f arm_turn=%.1fdeg" % [
 			frame, (frame - _last_click) / 60.0, s.casting(), rel.dot(f3), rel.y, rel.dot(Vector3.UP.cross(f3)), hv.length(), turn]
 		var sh := xf * s.rig.global[s.rig.left[1]].origin
 		var rs := hand - sh

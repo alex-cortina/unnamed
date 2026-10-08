@@ -95,7 +95,7 @@ func _ready() -> void:
 		_choice.pressed.connect(choose_rock_throw)
 	else:
 		_configure_option(_choice, 0)
-		for i in range(1, 3):
+		for i in range(1, ElementCatalog.slots_of(element).size()):
 			_configure_option(_row(stack), i)
 	var back := Button.new()
 	back.text = "Back  ·  Esc"
@@ -196,24 +196,25 @@ func _configure_option(button: Button, index: int) -> void:
 
 
 func _refresh_option(button: Button, index: int) -> void:
-	var slot := ElementCatalog.SLOTS[index]
+	var slot := ElementCatalog.slots_of(element)[index]
 	var rank := abilities.rank_of(element, slot) + 1
 	var upgrade := "RANK %d  ·  +%d%%" % [rank, (rank - 1) * 25] if rank > 1 else "RANK 1"
-	var current := abilities.spell_element if slot == &"spell" else (abilities.weapon_element if slot == &"weapon" else abilities.dash_element)
-	var note := "New " + String(slot)
+	var current := abilities.held(slot)
+	var note := "New " + String(slot).replace("_", " ")
 	if current != &"":
 		note = ("Strengthens " if current == element else "Replaces ") + ElementCatalog.title(current, slot)
 	elif slot == &"spell" and caster.rock_unlocked:
 		note = "Replaces Boulder Throw"
-	button.name = String(slot).capitalize() + "Choice"
+	button.name = String(slot).capitalize().replace(" ", "") + "Choice"
 	_fill_row(index, "%s_%s" % [element, slot], ElementCatalog.title(element, slot), upgrade,
 		ElementCatalog.description(element, slot), note)
 
 
 func choose_element(index: int) -> void:
-	if state != State.CHOOSING or element == &"earth" or index < 0 or index >= ElementCatalog.SLOTS.size():
+	var slots := ElementCatalog.slots_of(element)
+	if state != State.CHOOSING or element == &"earth" or index < 0 or index >= slots.size():
 		return
-	abilities.equip(element, ElementCatalog.SLOTS[index])
+	abilities.equip(element, slots[index])
 	state = State.CLAIMED
 	crystal.hide()
 	crystal.set_process(false)

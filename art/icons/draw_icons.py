@@ -276,6 +276,39 @@ def spell(element):
     return [fig, fx]
 
 
+def special_spell(element):
+    """The special spells (key E). Water: Maelstrom, a whirlpool opening where he aims, its arms spiralling in to a
+    dark eye, foam on its rim."""
+    fig, hand = figure("cast")
+    fx = layer()
+    d = ImageDraw.Draw(fx)
+    if element == "water":
+        cx, cy = 37, 33  # (on the ground ahead of him: a flat disc, seen from above at an angle)
+        for r, col in ((10, (0x14, 0x3C, 0x80)), (8, (0x1A, 0x50, 0xA8)), (6, (0x25, 0x6B, 0xD8)), (4, (0x1A, 0x50, 0xA8)), (2, (0x0C, 0x24, 0x50))):
+            d.ellipse([cx - r, cy - r * 0.55, cx + r, cy + r * 0.55], fill=rgba(col))
+        # three spiral arms, winding in to the eye
+        for arm in range(3):
+            prev = None
+            for i in range(22):
+                t = i / 21.0
+                a = arm * 2.0 * math.pi / 3.0 + t * 2.4 * math.pi
+                r = 10.5 * (1.0 - t) + 1.0
+                pt = (int(round(cx + math.cos(a) * r)), int(round(cy + math.sin(a) * r * 0.55)))
+                col = mix((0xD0, 0xF0, 0xFF), (0x5A, 0xA8, 0xFF), t)
+                if prev is not None:
+                    d.line([prev, pt], fill=rgba(col))
+                prev = pt
+        # foam flecks on the rim, and spray
+        for x, y in ((27, 31), (47, 34), (30, 37), (44, 29), (38, 26), (35, 39), (26, 34), (46, 37)):
+            px(fx, x, y, (0xE8, 0xF8, 0xFF))
+        for x, y in ((33, 22), (41, 21), (37, 19)):
+            px(fx, x, y, (0x9A, 0xD8, 0xFF))
+        # a thin stream of water from his hand down to the eye
+        hx, hy = hand
+        d.line([(hx + 1, hy + 1), (cx - 1, cy - 3)], fill=rgba((0x7A, 0xC0, 0xFF)))
+    return [fig, fx]
+
+
 def blade(element):
     fig, hand = figure("swing")
     fx = layer()
@@ -419,6 +452,7 @@ def build():
         icons[element + "_spell"] = compose(element, spell(element))
         icons[element + "_weapon"] = compose(element, blade(element))
         icons[element + "_dash"] = compose(element, dash(element))
+    icons["water_special_spell"] = compose("water", special_spell("water"))
     icons["sword_special"] = compose("none", sword_special())
     for name, img in icons.items():
         img.save(os.path.join(OUT, name + ".png"))

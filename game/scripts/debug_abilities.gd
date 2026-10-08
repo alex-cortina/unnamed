@@ -1,16 +1,21 @@
 class_name DebugAbilities
 extends CanvasLayer
 ## Dev tool (key F1): every ability in the game at once, as a grid: the elements down the side (ElementCatalog), the
-## columns across (weapon, dash, special, spell). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
+## columns across (the six ability slots, CLAUDE.md: weapon, dash, spell, magical attack, special spell, ultimate). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
 ## again ranks it up); its rank shows on it, and the ones held now are lit. A row above holds the base kit: the
 ## "None" to empty a slot, and earth's boulder throw (the spell slot's own: it clears the slot back to it). Hover for its text.
 ## Below it, the dev settings: a zombie, hurt and heal (also keys 1, 2, 3), the swing sound tests, and where the mana
 ## bar sits. It pauses the game while open.
 
 const KEY := KEY_F1
-const CELL := Vector2(230, 54)
-## The grid's columns, in the user's order (the special: key Q; no element has one yet).
-const COLUMNS: Array[StringName] = [&"weapon", &"dash", &"special", &"spell"]
+const CELL := Vector2(180, 54)  # (six columns across a 1280-wide screen)
+## The grid's columns, in the user's order (the six ability slots; the magical attack after the spell, the user's call).
+## "special" is the magical attack (key Q: the sword's special move); the special spell (E) and the ultimate (X) have no
+## abilities yet.
+const COLUMNS: Array[StringName] = [&"weapon", &"dash", &"spell", &"special", &"special_spell", &"ultimate"]
+const HEADERS: Dictionary[StringName, String] = {&"weapon": "Weapon (left click)", &"dash": "Dash", &"spell": "Spell (right click)",
+	&"special": "Magical Attack (Q)", &"special_spell": "Special Spell (E)", &"ultimate": "Ultimate (X)"}
+const COMING: Array[StringName] = [&"ultimate"]  # (no abilities yet: every cell "(none yet)")
 const ROWS: Array[StringName] = [&"water", &"life", &"holy", &"cold", &"fire", &"lightning"]  # (the menu's row order, after earth)
 const DEV_CELL := Vector2(195, 34)  # (the dev row's smaller buttons)
 
@@ -45,7 +50,7 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 10)
 	_panel.add_child(col)
 	var title := Label.new()
-	title.text = "Abilities (debug) · click to take or rank up · right-click to rank down · F1 to close"
+	title.text = "Abilities (debug) · click to take or rank up (R: rank) · right-click to rank down · F1 to close"
 	col.add_child(title)
 	_grid = GridContainer.new()
 	_grid.columns = 1 + COLUMNS.size()
@@ -90,10 +95,18 @@ func _rebuild() -> void:
 	# the header
 	_grid.add_child(_label(""))
 	for column in COLUMNS:
-		_grid.add_child(_label(String(column).capitalize()))
+		_grid.add_child(_label(HEADERS[column]))
 	# None per slot (the spell slot: no spell at all, not even the boulder); the special: the sword's own, always held
 	_grid.add_child(_label("None"))
 	for column in COLUMNS:
+		if column in COMING:
+			_grid.add_child(_none_yet("base"))
+			continue
+		if column == &"special_spell":
+			var nothing := _held(column) == &""
+			_grid.add_child(_button("None" + (" (held)" if nothing else ""), Color(0.5, 0.5, 0.5), nothing,
+				"Nothing on this slot.", _clear.bind(column)))
+			continue
 		if column == &"special":
 			var sword := _button("Sword Special (held)", Color(0.5, 0.5, 0.5), true,
 				"Key Q: a dash forward into a wide slash. Every element's special replaces it, once there are some.", func() -> void: pass)
@@ -122,12 +135,12 @@ func _rebuild() -> void:
 	for element in ROWS:
 		_grid.add_child(_label(String(element).capitalize()))
 		for column in COLUMNS:
-			if column == &"special":
+			if column == &"special" or column in COMING or not ElementCatalog.slots_of(element).has(column):
 				_grid.add_child(_none_yet(String(element)))
 				continue
 			var rank := abilities.rank_of(element, column)
 			var held := _held(column) == element
-			var text := ElementCatalog.title(element, column) + ("  · rank %d" % rank if rank > 0 else "")
+			var text := ElementCatalog.title(element, column) + ("  · R%d" % rank if rank > 0 else "")  # (R: rank; short, so it fits the narrower cells)
 			_grid.add_child(_button(text, ElementCatalog.color(element), held, ElementCatalog.description(element, column),
 				_take.bind(element, column), CELL, _drop.bind(element, column)))
 
@@ -178,10 +191,7 @@ func _toggle_mana_bar() -> void:
 
 
 func _held(slot: StringName) -> StringName:
-	match slot:
-		&"spell": return abilities.spell_element
-		&"weapon": return abilities.weapon_element
-	return abilities.dash_element
+	return abilities.held(slot)
 
 
 func _take(element: StringName, slot: StringName) -> void:
@@ -214,6 +224,7 @@ func _clear(slot: StringName) -> void:
 			caster.rock_unlocked = false
 		&"weapon": abilities.weapon_element = &""
 		&"dash": abilities.dash_element = &""
+		&"special_spell": abilities.special_element = &""
 	if PrisonRun.active:
 		PrisonRun.elements[slot] = &""
 		PrisonRun.rock_unlocked = caster.rock_unlocked

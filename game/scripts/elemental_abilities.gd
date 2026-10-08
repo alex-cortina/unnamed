@@ -103,6 +103,8 @@ var smoke: ParticlePool
 var spell_element: StringName = &""
 var weapon_element: StringName = &""
 var dash_element: StringName = &""
+var special_element: StringName = &""  # (the special spell, key E: only water has one, Maelstrom)
+var _maelstrom: Maelstrom
 var ranks: Dictionary[String, int] = {}
 var _cooldown := 0.0
 var _cast_delay := -1.0
@@ -129,7 +131,7 @@ var _bolt_delay := -1.0
 var _zap_sound: AudioStreamPlayer
 var _sky: SkyStrike
 var _strike_spot := Vector3.ZERO  # where Lightning Bolt strikes: the spot under the mouse at the click
-var _bolt_element: StringName = &"cold"  # (the swipe's spell: Frost Bolt or Lightning Bolt)
+var _bolt_element: StringName = &"cold"  # (the bolt's spell: Cold Bolt or Lightning Bolt)
 var _gather_left := 0.0  # s of Tidal Wave's gathering left (0: not gathering)
 var _gather_arm := false
 var _wave_since := 99.0
@@ -176,6 +178,7 @@ func _ready() -> void:
 		spell_element = PrisonRun.elements.get(&"spell", &"")
 		weapon_element = PrisonRun.elements.get(&"weapon", &"")
 		dash_element = PrisonRun.elements.get(&"dash", &"")
+		special_element = PrisonRun.elements.get(&"special_spell", &"")
 		ranks.assign(PrisonRun.ability_ranks)
 	wizard.dash_started.connect(_start_dash)
 	caster.effects.blast_occurred.connect(_fire_impact)
@@ -183,6 +186,9 @@ func _ready() -> void:
 	_glint_mat.shader = preload("res://shaders/blade_glint.gdshader")
 	_water_mat = ShaderMaterial.new()
 	_water_mat.shader = preload("res://shaders/blade_water.gdshader")
+	_maelstrom = Maelstrom.new()
+	_maelstrom.abilities = self
+	add_child(_maelstrom)
 	_zap_sound = AudioStreamPlayer.new()
 	_zap_sound.stream = STRIKE_SOUND
 	_zap_sound.volume_db = STRIKE_SOUND_DB
@@ -235,7 +241,7 @@ func power(element: StringName, slot: StringName) -> float:
 
 func equip(element: StringName, slot: StringName) -> void:
 	var earth := element == &"earth" and (slot == &"weapon" or slot == &"dash")  # (Sharpened Blade, Diamond Form)
-	if not earth and (not ElementCatalog.ELEMENTS.has(element) or not ElementCatalog.SLOTS.has(slot)):
+	if not earth and (not ElementCatalog.ELEMENTS.has(element) or not ElementCatalog.slots_of(element).has(slot)):
 		return
 	var key := String(element) + "_" + String(slot)
 	ranks[key] = rank_of(element, slot) + 1
@@ -246,10 +252,31 @@ func equip(element: StringName, slot: StringName) -> void:
 			spell_element = element
 		&"weapon": weapon_element = element
 		&"dash": dash_element = element
+		&"special_spell": special_element = element
 	if PrisonRun.active:
 		PrisonRun.elements[slot] = element
 		PrisonRun.ability_ranks.assign(ranks)
 	burst(wizard.position + Vector3.UP, element, 18)
+
+## The element on `slot` now (&"" for none).
+func held(slot: StringName) -> StringName:
+	match slot:
+		&"spell": return spell_element
+		&"weapon": return weapon_element
+		&"dash": return dash_element
+		&"special_spell": return special_element
+	return &""
+
+## The E press: the special spell, if one is held (Maelstrom: water). Not while he swings (ignored, as the spells).
+func press_special_spell() -> void:
+	if wizard.health <= 0.0 or get_tree().paused or wizard.sword_busy():
+		return
+	if special_element == &"water":
+		_maelstrom.press(caster.camera_rig.aim_point)
+
+## True while a special spell's cast holds him still.
+func rooted() -> bool:
+	return _maelstrom != null and _maelstrom.casting()
 
 ## Undoes one equip (the F1 menu's right-click): one rank less; at none, it leaves its slot if it holds it.
 func rank_down(element: StringName, slot: StringName) -> void:
@@ -266,8 +293,9 @@ func rank_down(element: StringName, slot: StringName) -> void:
 					spell_element = &""
 			&"weapon": if weapon_element == element: weapon_element = &""
 			&"dash": if dash_element == element: dash_element = &""
+			&"special_spell": if special_element == element: special_element = &""
 	if PrisonRun.active:
-		PrisonRun.elements[slot] = spell_element if slot == &"spell" else (weapon_element if slot == &"weapon" else dash_element)
+		PrisonRun.elements[slot] = held(slot)
 		PrisonRun.ability_ranks.assign(ranks)
 
 func press_cast() -> void:
@@ -282,7 +310,7 @@ func press_cast() -> void:
 	if spell_element == &"water":
 		_start_gather()
 		return
-	if spell_element == &"cold" or spell_element == &"lightning":  # (Frost Bolt: the swipe; Lightning Bolt: the jab)
+	if spell_element == &"cold" or spell_element == &"lightning":  # (Cold Bolt: the toss; Lightning Bolt: the jab)
 		_bolt_buffer = BOLT_BUFFER
 		_try_bolt()
 		return
@@ -306,9 +334,9 @@ func release_cast() -> void:
 	if spell_element == &"fire":
 		caster.release_charge()
 
-## Frost Bolt (the user's design): each click swipes his left arm across (Wizard.begin_swipe, the other way from the
-## last) and a bolt of ice leaves the hand mid-swipe (Wizard.SWIPE_RELEASE) toward the aim: BOLT_COST each, one every
-## BOLT_EVERY s; a click too early is remembered (BOLT_BUFFER), so held spam swipes back and forth at that pace.
+## Cold Bolt (the user's design): each click he tosses a bolt of ice (ModelH's "toss" cast); it leaves his hand as the
+## toss passes in front of him (ModelH.TOSS_RELEASE) toward the aim: BOLT_COST each, one every BOLT_EVERY s; a click too
+## early is remembered (BOLT_BUFFER), so held spam tosses at that pace.
 func _try_bolt() -> void:
 	if wizard.sword_busy():  # (a click remembered from before the swing is dropped: no spells while he swings)
 		_bolt_buffer = 0.0
@@ -327,8 +355,8 @@ func _try_bolt() -> void:
 		_strike_spot = caster.camera_rig.aim_point
 		wizard.begin_cast(&"lightning")
 		return
-	_bolt_delay = Wizard.SWIPE_RELEASE
-	wizard.begin_swipe()
+	_bolt_delay = Wizard.ModelH.TOSS_RELEASE
+	wizard.begin_cast(&"toss")
 
 func _tick_bolts(dt: float) -> void:
 	_bolt_wait = maxf(0.0, _bolt_wait - dt)
@@ -372,7 +400,9 @@ func _tick_bolts(dt: float) -> void:
 ## Frost Bolt's bolt leaves the hand along `dir` (it flies: _tick_bolts).
 func _throw_bolt(dir: Vector3) -> void:
 	var bolt := Bolt.new()
-	bolt.pos = wizard.position + dir * 0.5 + Vector3.UP * BOLT_HEIGHT  # (where his swiping hand is, mid-swipe)
+	bolt.pos = wizard.left_hand.global_position  # (his tossing hand, passing in front of him ...)
+	if Vector2(bolt.pos.x - wizard.position.x, bolt.pos.z - wizard.position.z).length() > 1.0:
+		bolt.pos = wizard.position + dir * 0.5 + Vector3.UP * BOLT_HEIGHT  # (... unless the body was not posed this frame)
 	bolt.dir = dir
 	bolt.node = MeshInstance3D.new()
 	bolt.node.mesh = _bolt_mesh()
@@ -924,6 +954,7 @@ func _heal(amount: float) -> void:
 		wizard.health = minf(wizard.max_health, wizard.health + amount)
 
 func tick(dt: float) -> void:
+	_maelstrom.tick(dt)
 	_cooldown = maxf(0.0, _cooldown - dt)
 	_ward_time = maxf(0.0, _ward_time - dt)
 	_seraph_wait = maxf(0.0, _seraph_wait - dt)

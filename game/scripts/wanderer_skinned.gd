@@ -424,7 +424,7 @@ func animate(dt: float, w: Wizard) -> void:
 	rig.compute_globals()
 	_toe_in()
 	var cp := w.cast_pose
-	var arm_on := w.caster.charging or w.caster.throw_t >= 0.0 or w.swipe_t >= 0.0
+	var arm_on := w.caster.charging or w.caster.throw_t >= 0.0
 	_balance_on = w.caster.charging  # (the right arm's balancing pose only for the charged fireball: the boulder throw
 	                                 # leaves it down, as the walk has it; the user's call)
 	_arm_w = U.damp(_arm_w, 1.0 if arm_on else 0.0, ARM_BLEND_RATE, dt)
@@ -917,6 +917,7 @@ func _pose_right_arm(cp: PackedFloat32Array) -> void:
 ## the body is doing (CAST_OUT).
 const CAST_CLIP := &"cast_quick"
 const CAST_IN := 0.14   # s: from wherever the arm was to the clip (the game's one blend time)
+const CAST_PATH_IN := 0.08  # s: a CastMove.path takes the arm over from where it was
 const CAST_OUT := 0.25  # s: after the clip's end (its hold), back to the body's own arm
 const CAST_WRIST := 0.8  # how far the hand lines up with the forearm (the clip's wrist bends 21 deg: the fist drooped)
 ## The open palm: the hand opens flat and bends back this far, so the palm (down in the clip's jab) faces out ahead,
@@ -948,6 +949,13 @@ class CastMove:
 	## the hand goes up (CAST_HIGH) from x to y, and swipes forward and down out of it from z to w (eased: fastest in
 	## the middle, slowing into its end, its follow-through; none: all 0)
 	var high := Vector4.ZERO
+	var high_at := CAST_HIGH  # where the raised hand goes (m from the shoulder: up, ahead along the aim, out to his left)
+	## or the hand follows a path: (s, up, ahead, out) for the wrist from the shoulder, through each key on one smooth
+	## curve (held at the last); while it plays the clip only shapes the hand
+	var path: Array[Vector4] = []
+	var point := Vector2.ZERO  # ... and its fingers turn from up to along the aim from x to y s (the toss's flick)
+	var palm_face := 1.0       # how far the raised hand's palm turns to face ahead (all of it twisted the wrist)
+	var elbow_to := Vector3(0.0, 0.1, 0.4)  # where the raised arm's elbow bends toward (m from the shoulder: up, ahead, out)
 
 
 var casts: Dictionary[StringName, CastMove] = {}
@@ -962,6 +970,8 @@ var _cast_bones := PackedInt32Array()
 var _cast_from: Array[Quaternion] = []  # the left arm at the click (held while the clip blends in)
 var _cast_last: Array[Quaternion] = []  # the left arm as last shown
 var _cast_knuckle := -1  # the index finger's root (the hand's line, for CAST_WRIST)
+var _wrist_rel := Vector3(-0.43, 0.07, 0.12)  # the wrist last shown, from the shoulder (up, ahead, out: a path's terms)
+var _path_start := Vector3.ZERO  # ... at the click: where a CastMove.path starts (no blend: it starts where the hand is)
 var _cast_palm := 0.0    # how open the hand is now (CAST_PALM_DEG)
 var _cast_hand := 0.0    # how much the cast has the hand now (its fingers relaxed: the clip's fist never shows)
 var _ahead := Vector3.ZERO  # skeleton space: the way he faces (his toes at rest), flat
@@ -977,6 +987,7 @@ func cast(kind: StringName) -> void:
 		return
 	_cast = casts[kind]
 	_cast_from = _cast_last.duplicate()
+	_path_start = _wrist_rel
 	_cast_t = 0.0
 	_cast_cut = -1.0
 
@@ -1026,6 +1037,29 @@ func _facing() -> Vector3:
 	return _ahead
 
 
+## Where the hand is on a CastMove.path `t` s after the click (up, ahead, out from the shoulder): a Catmull-Rom curve
+## through its keys (smooth through each), held at the first before it and the last after it.
+func _cast_path(keys: Array[Vector4], t: float) -> Vector3:
+	var n := keys.size()
+	if t <= keys[0].x:
+		return Vector3(keys[0].y, keys[0].z, keys[0].w)
+	if t >= keys[n - 1].x:
+		return Vector3(keys[n - 1].y, keys[n - 1].z, keys[n - 1].w)
+	var i := 0
+	while keys[i + 1].x < t:
+		i += 1
+	var p0 := keys[maxi(i - 1, 0)]
+	var p1 := keys[i]
+	var p2 := keys[i + 1]
+	var p3 := keys[mini(i + 2, n - 1)]
+	var u := (t - p1.x) / (p2.x - p1.x)
+	var a := Vector3(p0.y, p0.z, p0.w)
+	var b := Vector3(p1.y, p1.z, p1.w)
+	var c := Vector3(p2.y, p2.z, p2.w)
+	var d := Vector3(p3.y, p3.z, p3.w)
+	return 0.5 * ((2.0 * b) + (-a + c) * u + (2.0 * a - 5.0 * b + 4.0 * c - d) * u * u + (-a + 3.0 * b - 3.0 * c + d) * u * u * u)
+
+
 ## How far up the raised hand is (CastMove.high) `t` s after the click: eased up, eased down (the swipe: fastest in
 ## its middle, slowing into its end); eased out with the cast (held where it was when cut short).
 func _cast_high(t: float) -> float:
@@ -1039,28 +1073,35 @@ func _cast_high(t: float) -> float:
 ## The raised hand (CAST_HIGH), `h` of the way: the arm reaches the wrist up over his head (the elbow out to his left),
 ## the hand straight up from the forearm, palm turned to face ahead. `aim`: his facing (skeleton space, flat). Needs
 ## fresh globals; leaves them fresh.
-func _pose_high(h: float, aim: Vector3) -> void:
+func _pose_high(h: float, aim: Vector3, at: Vector3, point := 0.0, hand_w := -1.0) -> void:
+	var hw := h if hand_w < 0.0 else hand_w  # (the hand's own turn: eased in on a path, which starts where the hand is)
 	# (his left of the aim: which way round is fixed from the rest pose; checked against the turned skeleton it flipped
 	# when walking sideways turned his legs near 90 deg from the aim, and the hand went across his body)
 	var left := rig.up.cross(aim).normalized()
 	if rig.up.cross(_facing()).dot(rig.to_left) < 0.0:
 		left = -left
 	var sh := rig.global[rig.left[1]].origin
-	var wrist := sh + rig.up * CAST_HIGH.x + aim * CAST_HIGH.y + left * CAST_HIGH.z
-	rig.two_bone(rig.left[1], rig.left[2], rig.left[3], wrist, sh + left * 0.4 + aim * 0.1, h)
+	var wrist := sh + rig.up * at.x + aim * at.y + left * at.z
+	var e := _cast.elbow_to
+	rig.two_bone(rig.left[1], rig.left[2], rig.left[3], wrist, sh + rig.up * e.x + aim * e.y + left * e.z, h)
 	var hand := rig.left[3]
-	rig.aim_bone(hand, _cast_knuckle, rig.up, h)
+	# (the fingers: straight up; on a path, along the forearm, a straight wrist: up was opposite the hanging hand at the
+	# start, and the turn there flipped from frame to frame)
+	var fingers_to := rig.up
+	if not _cast.path.is_empty():
+		fingers_to = (rig.global[hand].origin - rig.global[rig.left[2]].origin).normalized()
+	rig.aim_bone(hand, _cast_knuckle, fingers_to.slerp(aim, point).normalized(), hw)
 	rig.compute_globals()
 	# the palm turned to face ahead: CAST_FORE_SHARE of the turn by the forearm (about its own line, as a real arm turns
 	# the palm), the rest by the hand (about the fingers' line); all of it at the wrist pinched the skin there
-	var turn := _palm_turn(aim)
+	var turn := _palm_turn(aim) * (1.0 - point) * _cast.palm_face  # (the fingers along the aim: no palm to face it)
 	if turn != 0.0:
 		var fore := (rig.global[hand].origin - rig.global[rig.left[2]].origin).normalized()
-		rig.turn_bone(rig.left[2], Quaternion(fore, turn * CAST_FORE_SHARE * h))
+		rig.turn_bone(rig.left[2], Quaternion(fore, turn * CAST_FORE_SHARE * hw))
 		rig.compute_globals()
-		turn = _palm_turn(aim)
+		turn = _palm_turn(aim) * (1.0 - point) * _cast.palm_face
 		var fingers := (rig.global[_cast_knuckle].origin - rig.global[hand].origin).normalized()
-		rig.turn_bone(hand, Quaternion(fingers, turn * h))
+		rig.turn_bone(hand, Quaternion(fingers, turn * hw))
 		rig.compute_globals()
 
 
@@ -1140,13 +1181,33 @@ func _pose_cast(dt: float) -> void:
 			var reach := Basis(bend, deg_to_rad(CAST_PALM_DEG) * palm) * fore  # (fingers bent up from the forearm's line)
 			rig.aim_bone(hand, _cast_knuckle, reach, lerpf(CAST_WRIST * cw, 1.0, palm))
 			var h := _cast_high(_cast_t) * cw
-			if h > 0.001:
+			if not m.path.is_empty():  # (its first key is where the hand was at the click: full weight from the start)
+				# the arm starts from the pose it had last frame, so each frame's turn toward the path is small (from the clip's
+				# arm, straight ahead, the turn to the hand by his ear was near half a turn, and its roll flipped)
+				for b: int in [rig.left[1], rig.left[2], rig.left[3]]:
+					rig.rot[b] = _cast_last[_cast_bones.find(b)]
 				rig.compute_globals()
-				_pose_high(h, (aim * _facing()).normalized())
+				var keys: Array[Vector4] = m.path.duplicate()
+				keys[0] = Vector4(m.path[0].x, _path_start.x, _path_start.y, _path_start.z)
+				# (eased in over CAST_PATH_IN from the arm as it was: at full weight at once, a walking arm's forearm turned 49 deg
+				# in a frame)
+				var pw := w * smoothstep(0.0, CAST_PATH_IN, _cast_t)
+				_pose_high(pw, (aim * _facing()).normalized(), _cast_path(keys, t), smoothstep(m.point.x, m.point.y, t), cw)
+			elif h > 0.001:
+				rig.compute_globals()
+				_pose_high(h, (aim * _facing()).normalized(), m.high_at)
 			_cast_palm = palm
 			_cast_hand = cw
 	for k in _cast_bones.size():
 		_cast_last[k] = rig.rot[_cast_bones[k]]
+	# the wrist from the shoulder, in a path's terms (up, ahead along the aim, out to his left): a path starts there
+	rig.compute_globals()
+	var ahead := (Basis(Vector3.UP, -_body_yaw()) * _facing()).normalized()
+	var side := rig.up.cross(ahead).normalized()
+	if rig.up.cross(_facing()).dot(rig.to_left) < 0.0:
+		side = -side
+	var rel := rig.global[rig.left[3]].origin - rig.global[rig.left[1]].origin
+	_wrist_rel = Vector3(rel.dot(rig.up), rel.dot(ahead), rel.dot(side))
 
 
 # =====================================================================

@@ -53,7 +53,7 @@ func _run() -> void:
 	var initial := get_first_node_in_group(&"enemies") as Zombie
 	initial._hurt(1000.0, Vector3.ZERO)
 	await _frames(2)
-	_check(_main._rooms.room_reward != null and _main._rooms.room_reward._options.size() == 3, "No reward after last kill")
+	_check(_main._rooms.room_reward != null and _main._rooms.room_reward._options.size() == ElementCatalog.slots_of(_main._rooms.room_reward.element).size(), "No reward after last kill")  # (3, or 4 with a special spell: water's Maelstrom)
 	_check(not _main._rooms.encounter.can_exit() and not _main._rooms.encounter._music.playing, "Reward gate or cutoff incorrect")
 	var reward := _main._rooms.room_reward
 	_check(ElementCatalog.ELEMENTS.has(reward.element), "Invalid random element")
@@ -121,17 +121,17 @@ func _run() -> void:
 			_check((a.position - at).dot(Vector3(0, 0, -1)) > 1.0, "Wave did not carry its foe")
 			a.position = at
 		elif element == &"cold":
-			# Frost Bolt: a swipe, a bolt mid-swipe that flies and strikes; spam waits its turn (BOLT_EVERY)
+			# Cold Bolt: a toss, a bolt that leaves the hand, flies and strikes; spam waits its turn (BOLT_EVERY)
 			ability.press_cast()
 			var mana_after := wizard.mana
-			_check(mana_after == 92.0 and wizard.swipe_t >= 0.0, "Frost Bolt did not cost 8 or swipe")
+			_check(mana_after == 92.0 and wizard._skinned.casting(), "Cold Bolt did not cost 8 or toss")
 			for _i in 8: ability.press_cast()
-			_check(wizard.mana == mana_after, "Frost Bolt spam bypassed its pace")
+			_check(wizard.mana == mana_after, "Cold Bolt spam bypassed its pace")
 			for _i in 30: ability.tick(1.0 / 60.0)
 			_check(a.health < 1000.0, "Elemental spell did no damage: cold")
 			_check(a.chill_left > 0.0, "Lance did not chill")
 			for _i in 60: ability.tick(1.0 / 60.0)  # (the remembered click's bolt too, then nothing left in flight)
-			_check(ability._bolts.is_empty(), "Frost Bolt left flying")
+			_check(ability._bolts.is_empty(), "Cold Bolt left flying")
 		else:
 			ability.press_cast()
 			var mana_after := wizard.mana
