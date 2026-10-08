@@ -8,7 +8,9 @@
 #  2. The loop is refitted to the middle of those faces.
 #  3. The old chain is pressed flat into the skin: the body's points within IRON_MARGIN of an old chain point are moved
 #     to a smooth (harmonic) surface spanning the skin round them, and take the texture of the skin nearest them (the
-#     UVs of the nearest skin point outside), so nothing of the old chain shows between the new links.
+#     UVs of the nearest skin point outside), so nothing of the old chain shows between the new links. Their skin
+#     weights are made the same way, smooth from the skin round them (they were the old chain's: measured 2026-10-06,
+#     the flattened strip held most of his body's stretch in the walk and the hit, its dense little faces pulled apart).
 #  4. New links are laid along the loop, on that surface: all the same, each turned 90 degrees from the one before (flat
 #     on the skin, standing on its edge and pressed SINK into his flesh, flat ...). Their size is the old links'
 #     (measured next to the old chain, same view and scale): wire WIRE thick, WIDE wide, LONG long, one every PITCH (an
@@ -174,10 +176,11 @@ def iron(mesh, chain_faces):
     idx = np.where(region)[0]
     deg = np.maximum(np.bincount(ed.ravel(), minlength=len(co)), 1).astype(float)
     x = co.copy()
+    local = ed[region[ed[:, 0]] | region[ed[:, 1]]]   # (only these edges reach the moving points: the same result, faster)
     for it in range(8000):
         acc = np.zeros_like(x)
-        np.add.at(acc, ed[:, 0], x[ed[:, 1]])
-        np.add.at(acc, ed[:, 1], x[ed[:, 0]])
+        np.add.at(acc, local[:, 0], x[local[:, 1]])
+        np.add.at(acc, local[:, 1], x[local[:, 0]])
         new = acc[idx] / deg[idx, None]
         moved = np.abs(new - x[idx]).max()
         x[idx] = new
@@ -206,6 +209,39 @@ def iron(mesh, chain_faces):
             flat += 1
         for li, u in zip(lis, new):
             uv[li].uv = u
+    # their skin weights: smooth (harmonic) from the skin round them, at most 4 bones, normalized
+    gnames = [g.name for g in mesh.vertex_groups]
+    wts = np.zeros((len(co), len(gnames)), np.float32)
+    for v in me.vertices:
+        for g in v.groups:
+            wts[v.index, g.group] = g.weight
+    wstep = 0
+    ring = np.unique(local.ravel())
+    used = np.where(wts[ring].any(0))[0]          # (only the bones that weigh on the region or round it)
+    sub = wts[:, used]
+    for wstep in range(8000 if len(used) else 0):   # (no skin weights yet: nothing to smooth)
+        acc = np.zeros_like(sub)
+        np.add.at(acc, local[:, 0], sub[local[:, 1]])
+        np.add.at(acc, local[:, 1], sub[local[:, 0]])
+        new_w = acc[idx] / deg[idx, None]
+        moved_w = float(np.abs(new_w - sub[idx]).max())
+        sub[idx] = new_w
+        if moved_w < 1e-5:
+            break
+    wts[:, used] = sub
+    for i in idx:
+        row = wts[i]
+        top = np.argsort(row)[::-1][:4]
+        total = float(row[top].sum())
+        if total <= 0.0:
+            continue
+        v = me.vertices[int(i)]
+        for g in list(v.groups):
+            mesh.vertex_groups[g.group].remove([int(i)])
+        for k in top:
+            if row[k] / total > 1e-4:
+                mesh.vertex_groups[int(k)].add([int(i)], float(row[k] / total), 'REPLACE')
+    print("CHAIN the flattened vertices' skin weights smoothed in from the skin round them (%d steps)" % wstep)
     print("CHAIN flattened %d vertices (%d steps, deepest move %.3f m); their texture from the nearest skin "
           "(%d faces one colour, across a UV seam)" % (len(idx), it, np.linalg.norm(x - co, axis=1).max(), flat))
 

@@ -18,6 +18,7 @@ var _smoke: ParticlePool
 var _stage: Stage  # the square prison, its gate hall, or the desert (StageSelect)
 var _effects: Effects
 var _wizard: Wizard
+var _pose_tool: PoseTool
 var _caster: Caster
 var _rocks: Rocks
 var _viewer: ModelViewer  # debug only (--model-view)
@@ -103,6 +104,8 @@ func _ready() -> void:
 	debug_menu.spawn_zombie = _spawn_zombie
 	debug_menu.spawn_shackled = _spawn_shackled
 	add_child(debug_menu)
+	_pose_tool = PoseTool.new()   # (dev tool, key P: pose the Shackled's held punch)
+	add_child(_pose_tool)
 	_rooms = RoomFlow.new()
 	_rooms.world = _world
 	_rooms.wizard = _wizard
@@ -261,6 +264,23 @@ func _spawn_shackled() -> void:
 		shackled.position = shackled.arena.constrain_enemy(_wizard.position, shackled.position)
 
 
+## Key P (dev tool): the pose tool on the nearest Shackled (one appears in front of the player if there is none).
+func _open_pose_tool() -> void:
+	var nearest: Shackled = null
+	for n in _world.get_children():
+		if n is Shackled and (nearest == null or (n as Shackled).position.distance_to(_wizard.position)
+				< nearest.position.distance_to(_wizard.position)):
+			nearest = n as Shackled
+	if nearest == null:
+		_spawn_shackled()
+		for n in _world.get_children():
+			if n is Shackled:
+				nearest = n as Shackled
+	if nearest != null:
+		_clear_gameplay_input()
+		_pose_tool.open(nearest, _camera)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _transitioning or _game_over != null or _wizard.health <= 0.0:
 		return
@@ -288,6 +308,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if key.pressed and not key.echo and key.keycode == KEY_2:   # (dev tool: a Shackled in front of him)
 			_spawn_shackled()
+			return
+		if key.pressed and not key.echo and key.keycode == KEY_P:   # (dev tool: pose the Shackled's held punch)
+			_open_pose_tool()
 			return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion

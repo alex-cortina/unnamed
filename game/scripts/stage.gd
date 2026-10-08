@@ -11,6 +11,11 @@ const WORLD_SCALE := 1.5
 const HALF := 5.5 * WORLD_SCALE  # (level 1's prison yard: 16.5 x 16.5 m)
 
 ## xz boxes the player collides with, as Rect2(min_x, min_z, size_x, size_z).
+## The fog density and colour grade last set (set_atmosphere, set_grade; project.godot's to begin with): the shader
+## globals cannot be read back while the game runs, and the pose tool puts them back after hiding them (plain_view).
+static var fog := 0.04
+static var grade := 0.0
+
 var obstacles: Array[Rect2] = []
 ## The player (set by main.gd): what the stage reacts to.
 var focus: Node3D
@@ -48,9 +53,22 @@ func tick(_dt: float, _time: float) -> void:
 static func set_atmosphere(fog_hex: int, fog_density: float, sky_hex: int, hemi_sky_hex: int, hemi_ground_hex: int, hemi_intensity: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"fog_srgb", _vec(Mats.srgb(fog_hex)))
 	RenderingServer.global_shader_parameter_set(&"fog_density", fog_density)
+	fog = fog_density
 	RenderingServer.global_shader_parameter_set(&"sky_srgb", _vec(Mats.srgb(sky_hex)))
 	RenderingServer.global_shader_parameter_set(&"hemi_sky", _vec(U.lin(hemi_sky_hex)) * hemi_intensity)
 	RenderingServer.global_shader_parameter_set(&"hemi_ground", _vec(U.lin(hemi_ground_hex)) * hemi_intensity)
+
+
+## The painted colour grade's strength (resolve.gdshader's grade_amount).
+static func set_grade(amount: float) -> void:
+	RenderingServer.global_shader_parameter_set(&"grade_amount", amount)
+	grade = amount
+
+
+## The fog and the colour grade off (the pose tool's H, to see a model plainly), or back as the stage set them.
+static func plain_view(on: bool) -> void:
+	RenderingServer.global_shader_parameter_set(&"fog_density", 0.0 if on else fog)
+	RenderingServer.global_shader_parameter_set(&"grade_amount", 0.0 if on else grade)
 
 
 static func _vec(c: Color) -> Vector3:

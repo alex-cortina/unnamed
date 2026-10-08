@@ -48,7 +48,7 @@ func _ready() -> void:
 		_torches.append_array([Vector3(-2.25, 2.35, 6.87), Vector3(2.25, 2.35, 6.87)])
 	rotation.y = ROOM_YAW
 	Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
-	RenderingServer.global_shader_parameter_set(&"grade_amount", 0.35)
+	Stage.set_grade(0.35)
 	var room_scene: PackedScene = ROOM
 	if gate_hall:
 		room_scene = HALL_BLOCKOUT if "--gate-hall-blockout" in OS.get_cmdline_user_args() else load("res://assets/props/low-poly-prison/prison_gate_hall.glb") as PackedScene
@@ -327,7 +327,7 @@ func tick(_dt: float, time: float) -> void:
 func _build_layout() -> void:
 	name = "PrisonLayoutRoom%d" % PrisonRun.room_number
 	Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
-	RenderingServer.global_shader_parameter_set(&"grade_amount", 0.35)
+	Stage.set_grade(0.35)
 	for b in layout.blocks:
 		obstacles.append(b)
 	var floor_st := _surface()

@@ -3,21 +3,23 @@ extends Node3D
 ## The Shackled (art/models/shackled): a huge prisoner brute, "a heavier enemy". The Meshy model "Ironbound Colossus",
 ## rigged by Mixamo, built by art/models/shackled/scripts/build.py. Key 2 puts a new one in front of the player (see
 ## main.gd). He faces +Z, like the wanderer.
-## He walks after `target` (Mixamo "Mutant Walking"). Close in, he punches (the user's call: PUNCH_DAMAGE). Further off,
+## He walks after `target` (Mixamo "Mutant Walking"). Close in, he punches (the user's calls: Mixamo "Right Hook", in
+## three stages, PUNCH_DAMAGE; see PUNCH_HIT). Further off,
 ## he throws his chain (the user's design): a wind-up while he turns to aim, whirling the chain over his head like a
 ## lasso, still walking at him (the user's asks: see LASSO_LENGTH), then it whips out and flies straight and fast; if
 ## it catches the player, he yanks him all the way in, right in front of him, and punches. Out of its line is the only
 ## way out (the user's call: the hook is "kind of OP" for now, to be tested); Spirit Form alone lets it pass through.
 ## He has MAX_HEALTH (the user's call). Sword hits take it (as on a zombie: the same damage per swing, the same
-## hitstop), but do not stagger him: he is heavy. He flinches, though, torso and head only (the user's call: Mixamo
-## "Standing React Small From Left", see HIT_IMPACT), over whatever the rest of him is doing. Spells and rocks do not reach him yet (they only know zombies).
+## hitstop) and stagger him (the user's call, 2026-10-06: "he should be interrupted and hit"): whatever he was doing
+## stops (a chain in the air vanishes, a punch never lands), and he plays his hit (Mixamo "Standing React Small From
+## Left", see HIT_IMPACT) for the swing's hitstun, as a zombie does. Spells and rocks do not reach him yet (they only know zombies).
 ## At 0 he bursts into his bones, as a zombie does.
-## Placeholder animation (the user's call): only the walk and the flinch are clips. The throw, the yank and the punch bend his arms in
-## code (_aim_arm), over the walk (held still, but for the wind-up).
+## The walk, the hit and the punch are clips. The throw and the yank are placeholders (the user's call): they bend his
+## right arm in code (_aim_arm), over the walk (held still, but for the wind-up).
 
 signal died
 
-enum State { WALK, THROW, CHAIN_OUT, CHAIN_BACK, PULL, PUNCH }
+enum State { WALK, THROW, CHAIN_OUT, CHAIN_BACK, PULL, PUNCH, HIT }
 
 const SCENE := preload("res://assets/characters/shackled/shackled.glb")
 const CHAIN_TEX := preload("res://assets/characters/shackled/shackled_shackled-chain-baked.png")
@@ -26,9 +28,9 @@ const SPAWN_DIST := 4.0  # metres in front of the player
 const HEIGHT := 2.4
 const MODEL_HEIGHT := 1.902
 const SIZE := HEIGHT / MODEL_HEIGHT
-## The walk's own speed at the model's size: 2.2951 m per 1.417 s loop (build.py prints it as STRIDE). Moving at the
+## The walk's own speed at the model's size: 2.0780 m per 1.433 s loop (build.py prints it as STRIDE). Moving at the
 ## clip's own speed (times SIZE) keeps his feet from sliding.
-const WALK_CLIP_SPEED := 1.6201
+const WALK_CLIP_SPEED := 1.4498
 const WALK_SPEED := WALK_CLIP_SPEED * SIZE
 const TURN := deg_to_rad(90.0)       # per second, walking: slow, he is heavy
 const AIM_TURN := deg_to_rad(240.0)  # per second, winding up a throw or a punch
@@ -44,35 +46,63 @@ const DASH_DAMAGE := 40.0
 ## His body, for sword hits: a capsule from his hips to his head, and one from his hips down to the ground.
 const BODY_RADIUS := 0.65
 const LEGS_RADIUS := 0.4
-## The flinch (clip `hit`: torso and head only, 1.117 s): a sword hit jumps it straight to its "struck" pose (HIT_IMPACT
-## s in, the snap's fastest frame: build.py prints it), with no blend in, so he is already struck while the hitstop
-## holds the game still; then it plays on to its end, where it is back at its first pose. It is laid over the walk as
-## the turn each bone makes from the clip's first pose (so his walk's hunch stays). A hit during it starts it again.
-const HIT_IMPACT := 0.167
-const FLINCH_BONES: Array[String] = ["Spine", "Spine1", "Spine2", "Neck", "Head"]
+## The hit (clip `hit`, 1.117 s): a sword hit jumps straight to its "struck" pose (HIT_IMPACT s in, the snap's fastest
+## frame: build.py prints it), with no blend in, so he is already struck while the hitstop holds the game still (the
+## one exception to "every move blends in": the snap is the point of a hit). The timing is fixed, the animation bends
+## to fit it: it plays on to HIT_END (where his torso is back near its first pose; the rest is a slow settle the blend
+## into his next move covers) at the speed that ends it just as the swing's hitstun does (Wizard.sword_hitstun). The
+## dash attack's plays at its own speed instead, cut where the hitstun ends (the user's call: sped-up reactions look
+## uncanny). A hit during it starts it again. Then he walks on, and may attack again after ATTACK_GRACE s more (the
+## user's call, 2026-10-06: as a zombie, whose hitstun alone is the stun lock, the combo's next hit landing before it
+## ends; the grace hides the one frame of attack wind-up that showed between a stun's end and that hit).
+const HIT_IMPACT := 0.2
+const HIT_END := 0.8
+const ATTACK_GRACE := 0.1
 const BLADE_STEPS := 4  # the blade is tested at this many places between last frame's and this frame's
 
-## The punch (the user's call: 50 damage). He starts it when the player is within PUNCH_RANGE; the fist draws back over
-## PUNCH_WINDUP s (he turns to the player in its first PUNCH_TRACK of it), drives out over PUNCH_STRIKE s and lands at
-## their end: it hits if the player is then within PUNCH_REACH m of his middle and PUNCH_CONE of his facing. He stands
-## PUNCH_RECOVER s more before he moves again.
-const PUNCH_RANGE := 2.3
-const PUNCH_WINDUP := 0.55
-const PUNCH_TRACK := 0.7
-const PUNCH_STRIKE := 0.12
-const PUNCH_RECOVER := 0.6
-const PUNCH_REACH := 2.6
-const PUNCH_CONE := deg_to_rad(55.0)
+## The punch (the user's calls, 2026-10-06: Mixamo "Right Hook"; slower than the placeholder's 0.68 s; three stages:
+## the wind-up, a hold in it, the punch; "wind that punch back up and really hold it there"). He starts it when the
+## player is within PUNCH_RANGE (the fist reaches about 1.1 m). Clip `punch` has the three stages (build.py makes them
+## and prints their times): 1. the wind-up, to PUNCH_COCK: the fist drawn far back behind him at head height, his
+## shoulders turned away; 2. the hold, to PUNCH_SWING: loaded, drawing a little further back, trembling; 3. the swing.
+## The wind-up and the swing play at the clip's own speed; the hold stretches (or shrinks) so the fist is straight
+## ahead of him (PUNCH_IMPACT) PUNCH_HIT s after he started (0.9 s: Claude's lean, to be tested); then the
+## follow-through and the recovery play out. The same after a yank. He turns to aim through the wind-up and the hold;
+## the swing is committed. The fist hurts only while it
+## swings fast out ahead of him (clip time PUNCH_LIVE_FROM to PUNCH_LIVE_TO), only where it goes (if it passes within
+## PLAYER_BODY + FIST_RADIUS of the player's middle, along the ground), and once. PLAYER_BODY is the player's body where
+## the fist passes, at head height (measured: his shoulders are 0.24 m from his middle, his head 0.1 m); his collision
+## radius (Wizard.RADIUS, 0.45 m, which spans his feet) let a fist that visibly missed him by 20 cm hit.
+const PUNCH_RANGE := 1.3
+const PUNCH_HIT := 0.9
+const PUNCH_COCK := 0.3
+const PUNCH_SWING := 0.733
+const PUNCH_IMPACT := 0.9
+const PUNCH_LIVE_FROM := 0.833
+const PUNCH_LIVE_TO := 1.0
+const FIST_RADIUS := 0.15
+const PLAYER_BODY := 0.3
 const PUNCH_DAMAGE := 50.0
-## After a yank the fist is already back: its wind-up is this short (a quick dodge can still get out).
-const YANK_WINDUP := 0.45
+## The pose tool's pose (PoseTool, key P; the user's ask, 2026-10-06: "so I can show you what I mean instead of trying
+## to describe it"): body parts' turns (their local rotations) at the hold's end, saved in POSE_FILE. Every Shackled's
+## punch uses it: laid over the clip as the change from the clip's own pose at the hold's end (so the clip's drawing
+## back and trembling go on under it), blending in over the wind-up and held through the hold. His punching arm
+## (PUNCH_ARM) lets go over the swing's first PUNCH_RELEASE s, so the hook flies; the rest of him (his other arm flared
+## out: the user's call, 2026-10-06, "flared out more as he's punching") holds through the swing and eases back over
+## his recovery, from the swing's end (PUNCH_LIVE_TO) to the clip's.
+const POSE_FILE := "res://assets/characters/shackled/punch_pose.cfg"
+const PUNCH_RELEASE := 0.1
+const PUNCH_ARM: PackedStringArray = ["RightShoulder", "RightArm", "RightForeArm", "RightHand"]
+static var punch_pose: Dictionary[String, Quaternion] = {}
+static var pose_version := 0  # (raised on every change: each Shackled then works out its changes again)
+static var _pose_read := false
 
 ## The chain (the user's design). He throws it when the player is CHAIN_MIN to CHAIN_MAX m away, at most every
 ## CHAIN_COOLDOWN s (the first CHAIN_FIRST s after he appears). Its wind-up (THROW_WINDUP s) turns him to aim; then the
 ## aim is locked: the chain flies straight at CHAIN_SPEED, aimed CHAIN_LEAD of the way to where the player is heading
 ## (his speed times its flight), out to CHAIN_MAX + CHAIN_OVER. It catches him if he is within CATCH_RADIUS of its head
 ## as it passes. Then it yanks him in at PULL_SPEED to PULL_STOP m in front of him (or for at most PULL_MAX s, if a wall
-## is in the way) and the punch follows. A miss comes back at CHAIN_BACK_SPEED.
+## is in the way: PULL_STOP is inside the punch's swing) and the punch follows. A miss comes back at CHAIN_BACK_SPEED.
 const CHAIN_MIN := 3.5
 const CHAIN_MAX := 10.0
 const CHAIN_OVER := 1.0
@@ -84,7 +114,7 @@ const CHAIN_LEAD := 0.5
 const CATCH_RADIUS := 0.9
 const CHAIN_BACK_SPEED := 30.0
 const PULL_SPEED := 14.0
-const PULL_STOP := 1.6
+const PULL_STOP := 1.0
 const PULL_MAX := 1.2
 ## The lasso (the user's ask: "winding up the chain, kind of like a whip"): through the wind-up he whirls LASSO_LENGTH
 ## of chain over his head, LASSO_TURNS times round, faster and faster; its end trails up to LASSO_LAG behind his hand
@@ -108,12 +138,9 @@ const LINK_WIRE := 0.016 * SIZE
 const LINK_PITCH := 0.0594 * SIZE
 
 ## The placeholder arm poses, as directions in his own frame (x: his right, y: up, z: ahead) for the upper arm and the
-## forearm. The throwing arm is his right; the punching arm his left.
+## forearm. The throwing arm is his right.
 const THROW_OUT: Array[Vector3] = [Vector3(0.2, 0.15, 1.0), Vector3(0.05, 0.05, 1.0)]  # flung out at the player
 const YANK: Array[Vector3] = [Vector3(0.7, -0.3, -0.6), Vector3(0.4, -0.1, 0.5)]       # hauled back to his hip
-## The punch is an overhead hammer blow: a straight jab hid behind his body from the game's high camera.
-const PUNCH_BACK: Array[Vector3] = [Vector3(-0.3, 0.8, -0.4), Vector3(-0.1, 0.9, 0.3)]  # the left fist raised high
-const PUNCH_OUT: Array[Vector3] = [Vector3(-0.1, -0.1, 1.0), Vector3(0.0, -0.4, 1.0)]   # smashed forward and down
 
 var target: Node3D
 var arena: LowPolyPrison
@@ -130,14 +157,19 @@ var _chain_out := 0.0             # metres of chain out
 var _chain_head := Vector3.ZERO
 var _chain_view: MultiMeshInstance3D
 var _lasso_tip := Vector3.ZERO    # where the whirling chain's end was last (the throw uncurls from there)
-var _punch_windup := PUNCH_WINDUP
 var _punched := false
+var _fist_last := Vector3.INF    # where the fist was last frame, in the punch
+var _from_pull := false          # this punch follows a yank (the yank's arm pose fades out under it)
 var _dead := false
-var _hit_clip: Animation
-var _walk_clip: Animation
-var _flinch: Array[Vector3i] = []        # FLINCH_BONES: bone, its rotation track in `hit`, and in `walk`
-var _flinch_first: Array[Quaternion] = []  # ... its rotation on `hit`'s first frame
-var _flinch_t := -1.0  # s into `hit`, or -1: none
+var posing := false  # the pose tool has him (PoseTool): his own _process waits
+var _frozen_pos: PackedVector3Array = []  # per bone, as the pose tool froze him (begin_freeze): its position ...
+var _frozen_rot: Array[Quaternion] = []    # ... rotation ...
+var _frozen_scale: PackedVector3Array = []  # ... and scale
+var _pose_delta: Dictionary[int, Quaternion] = {}  # bone -> the pose tool's change from the clip's hold-end pose
+var _pose_punching: Dictionary[int, bool] = {}  # its bones in his punching arm (PUNCH_ARM: they let go at the swing)
+var _pose_seen := -1  # the pose_version _pose_delta was worked out for
+var _stun_left := 0.0  # seconds of hitstun left, in HIT
+var _grace_left := 0.0  # seconds after a stun before he may attack (ATTACK_GRACE)
 var _blade_last := PackedVector3Array()
 var _cut_hit := false
 
@@ -153,33 +185,20 @@ func _init() -> void:
 	_anim = body.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	_skeleton = body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	for bone_name: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm",
-			"LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg",
-			"LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
+			"LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "RightHandMiddle1",
+			"LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
 		for prefix: String in ["mixamorig:", "mixamorig_"]:
 			var i := _skeleton.find_bone(prefix + bone_name)
 			if i >= 0:
 				_bones[bone_name] = i
-	_walk_clip = _anim.get_animation("walk")
-	_hit_clip = _anim.get_animation("hit")
-	for bone_name in FLINCH_BONES:
-		var b := _bones[bone_name]
-		var hit_track := _rotation_track(_hit_clip, b)
-		_flinch.append(Vector3i(b, hit_track, _rotation_track(_walk_clip, b)))
-		_flinch_first.append(_hit_clip.rotation_track_interpolate(hit_track, 0.0))
 	_anim.get_animation("walk").loop_mode = Animation.LOOP_LINEAR
 	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL  # (advanced in _process,
 	# then the arms laid over it)
 	_anim.play("walk", BLEND)
 	_build_chain_view()
-
-
-## The clip's rotation track for a bone (-1: none).
-func _rotation_track(clip: Animation, bone: int) -> int:
-	for t in clip.get_track_count():
-		if clip.track_get_type(t) == Animation.TYPE_ROTATION_3D 				and clip.track_get_path(t).get_concatenated_subnames() == _skeleton.get_bone_name(bone):
-			return t
-	push_error("shackled: no rotation track for %s" % _skeleton.get_bone_name(bone))
-	return -1
+	if not _pose_read:
+		_pose_read = true
+		read_pose()
 
 
 func _ready() -> void:
@@ -196,23 +215,30 @@ func place(from: Vector3, toward: Vector3) -> void:
 
 
 func _process(dt: float) -> void:
-	if _dead:
+	if _dead or posing:
 		return
 	if target == null or (target is Wizard and (target as Wizard).health <= 0.0):
 		_let_go()
 		_chain_view.visible = false
 		return
 	var walking := (_state == State.WALK or _state == State.THROW) and _distance() > PUNCH_RANGE
-	_anim.advance(dt if walking else 0.0)
+	if _state == State.PUNCH and dt > 0.0:  # (the clip's time this frame ends on: see PUNCH_HIT)
+		_anim.speed_scale = (_punch_clip_time(_state_t + dt) - _anim.current_animation_position) / dt
+	_anim.advance(dt if walking or _state == State.HIT or _state == State.PUNCH else 0.0)
+	if _state == State.PUNCH:
+		_apply_punch_pose(_anim.current_animation_position)
 	_check_sword()
 	_state_t += dt
 	_chain_ready -= dt
+	_grace_left -= dt
 	var previous := position
 	match _state:
 		State.WALK:
 			var d := _distance()
-			if d <= PUNCH_RANGE:
-				_start_punch(PUNCH_WINDUP)
+			if _grace_left > 0.0:
+				pass  # (just out of a stun: no attack yet; see ATTACK_GRACE)
+			elif d <= PUNCH_RANGE:
+				_start_punch(false)
 			elif d >= CHAIN_MIN and d <= CHAIN_MAX and _chain_ready <= 0.0:
 				_start(State.THROW)
 				_chain_ready = CHAIN_COOLDOWN
@@ -246,31 +272,55 @@ func _process(dt: float) -> void:
 			var there := Vector2(target.position.x - stop.x, target.position.z - stop.z).length() < 0.05
 			if there or _state_t >= PULL_MAX or not (target as Wizard).grabbed():
 				_let_go()
-				_start_punch(YANK_WINDUP)
+				_start_punch(true)
 		State.PUNCH:
-			if _state_t < _punch_windup * PUNCH_TRACK:
-				_turn_to(target.position, AIM_TURN, dt)
-			if not _punched and _state_t >= _punch_windup + PUNCH_STRIKE:
+			var clip_t := _punch_clip_time(_state_t)
+			if clip_t < PUNCH_SWING:
+				_turn_to(target.position, AIM_TURN, dt)  # (through the wind-up and the hold; the swing is committed)
+			var fist := _bone_point("RightHandMiddle1")
+			if not _punched and clip_t >= PUNCH_LIVE_FROM and clip_t <= PUNCH_LIVE_TO and _fist_last.is_finite() \
+					and _fist_hits(_fist_last, fist):
 				_punched = true
-				_land_punch()
-			if _state_t >= _punch_windup + PUNCH_STRIKE + PUNCH_RECOVER:
+				(target as Wizard).take_damage(PUNCH_DAMAGE, self)
+			_fist_last = fist
+			if clip_t >= _anim.get_animation("punch").length:
 				_start(State.WALK)
+				_anim.play("walk", BLEND, 1.0)
+		State.HIT:
+			_stun_left -= dt  # (frozen by the hitstop: it counts from the end of the freeze)
+			if _stun_left <= 0.0:
+				_start(State.WALK)
+				_anim.play("walk", BLEND, 1.0)
+				_grace_left = ATTACK_GRACE
 	if arena != null:
 		position = arena.constrain_enemy(previous, position)
 	_pose_arms()
-	_tick_flinch(dt)
 	_show_chain()
 
 
 func _start(state: State) -> void:
 	_state = state
 	_state_t = 0.0
+	_anim.speed_scale = 1.0
 
 
-func _start_punch(windup: float) -> void:
+func _start_punch(from_pull: bool) -> void:
 	_start(State.PUNCH)
-	_punch_windup = windup
 	_punched = false
+	_fist_last = Vector3.INF
+	_from_pull = from_pull
+	_anim.play("punch", BLEND, 1.0)
+
+
+## The punch's clip time `t` s after it started (see PUNCH_HIT): its own speed, but for the hold (PUNCH_COCK to
+## PUNCH_SWING), stretched to fit, so the fist is straight ahead of him (PUNCH_IMPACT) at PUNCH_HIT.
+func _punch_clip_time(t: float) -> float:
+	var swing_at := _swing_at()
+	if t < PUNCH_COCK:
+		return t
+	if t < swing_at:
+		return PUNCH_COCK + (PUNCH_SWING - PUNCH_COCK) * (t - PUNCH_COCK) / (swing_at - PUNCH_COCK)
+	return PUNCH_SWING + (t - swing_at)
 
 
 func _ahead() -> Vector3:
@@ -346,12 +396,156 @@ func _let_go() -> void:
 		(target as Wizard).release()
 
 
-func _land_punch() -> void:
-	var to := Vector3(target.position.x - position.x, 0.0, target.position.z - position.z)
-	if to.length() > PUNCH_REACH or (to.length() > 0.01 and _ahead().angle_to(to) > PUNCH_CONE):
+## The punch's game time where the swing starts (see PUNCH_HIT).
+func _swing_at() -> float:
+	return PUNCH_HIT - (PUNCH_IMPACT - PUNCH_SWING)
+
+
+## The pose tool's pose (see POSE_FILE) on the clip at clip time `clip_t`.
+func _apply_punch_pose(clip_t: float) -> void:
+	if _pose_seen != pose_version:
+		_refresh_pose()
+	if _pose_delta.is_empty():
 		return
-	if target is Wizard:
-		(target as Wizard).take_damage(PUNCH_DAMAGE, self)
+	var w_in := smoothstep(0.0, PUNCH_COCK, clip_t)
+	var w_arm := w_in if clip_t <= PUNCH_SWING else 1.0 - smoothstep(PUNCH_SWING, PUNCH_SWING + PUNCH_RELEASE, clip_t)
+	var w_rest := w_in if clip_t <= PUNCH_LIVE_TO \
+		else 1.0 - smoothstep(PUNCH_LIVE_TO, _anim.get_animation("punch").length, clip_t)
+	for b: int in _pose_delta:
+		var w := w_arm if _pose_punching.has(b) else w_rest
+		_skeleton.set_bone_pose_rotation(b, _skeleton.get_bone_pose_rotation(b) * Quaternion.IDENTITY.slerp(_pose_delta[b], w))
+
+
+## The pose tool's pose as changes from the clip's own pose at the hold's end.
+func _refresh_pose() -> void:
+	_pose_seen = pose_version
+	_pose_delta.clear()
+	_pose_punching.clear()
+	var clip := _anim.get_animation("punch")
+	for bone_name: String in punch_pose:
+		var b := _skeleton.find_bone(bone_name)
+		if b < 0:
+			continue
+		var own := _skeleton.get_bone_rest(b).basis.get_rotation_quaternion()
+		for t in clip.get_track_count():
+			if clip.track_get_type(t) == Animation.TYPE_ROTATION_3D \
+					and clip.track_get_path(t).get_concatenated_subnames() == bone_name:
+				own = clip.rotation_track_interpolate(t, PUNCH_SWING - 1.0 / 60.0)
+		_pose_delta[b] = own.inverse() * punch_pose[bone_name]
+		if bone_name.trim_prefix("mixamorig_").trim_prefix("mixamorig:") in PUNCH_ARM:
+			_pose_punching[b] = true
+
+
+## Reads the pose tool's pose from POSE_FILE (none: the clip's own).
+static func read_pose() -> void:
+	punch_pose.clear()
+	pose_version += 1
+	var file := ConfigFile.new()
+	if file.load(POSE_FILE) != OK or not file.has_section("bones"):
+		return
+	for bone_name in file.get_section_keys("bones"):
+		var q: Quaternion = file.get_value("bones", bone_name, Quaternion.IDENTITY)
+		punch_pose[bone_name] = q
+
+
+## Saves the pose tool's pose to POSE_FILE.
+static func save_pose() -> Error:
+	var file := ConfigFile.new()
+	for bone_name: String in punch_pose:
+		file.set_value("bones", bone_name, punch_pose[bone_name])
+	return file.save(POSE_FILE)
+
+
+# For the pose tool (PoseTool): it holds him in his punch while the user poses him.
+func skeleton() -> Skeleton3D:
+	return _skeleton
+
+
+## Freezes him in the frame he is in (the pose tool, key P; the user's ask, 2026-10-08: "P just pauses the game in
+## whatever frame of the animation he's in, and just let me pose him"): his own _process waits, and his bones' poses
+## are kept, to be put back by end_freeze (the tool's posing is a sketch to show Claude, never part of the game).
+func begin_freeze() -> void:
+	posing = true
+	_frozen_pos.clear()
+	_frozen_rot.clear()
+	_frozen_scale.clear()
+	for b in _skeleton.get_bone_count():
+		_frozen_pos.append(_skeleton.get_bone_pose_position(b))
+		_frozen_rot.append(_skeleton.get_bone_pose_rotation(b))
+		_frozen_scale.append(_skeleton.get_bone_pose_scale(b))
+
+
+## Bone `b`'s rotation as it was frozen.
+func frozen_rotation(b: int) -> Quaternion:
+	if b < _frozen_rot.size():
+		return _frozen_rot[b]
+	return _skeleton.get_bone_pose_rotation(b)
+
+
+## Puts his bones back as they were frozen, and lets him go on from there.
+func end_freeze() -> void:
+	for b in _frozen_rot.size():
+		_skeleton.set_bone_pose_position(b, _frozen_pos[b])
+		_skeleton.set_bone_pose_rotation(b, _frozen_rot[b])
+		_skeleton.set_bone_pose_scale(b, _frozen_scale[b])
+	_frozen_pos.clear()
+	_frozen_rot.clear()
+	_frozen_scale.clear()
+	posing = false
+
+
+## What he is frozen in: the clip and the time into it.
+func frozen_clip() -> String:
+	return "%s at %.2f s" % [_anim.current_animation, _anim.current_animation_position] \
+		if _anim.current_animation != "" else "no clip"
+
+
+func begin_posing() -> void:
+	posing = true
+	process_mode = Node.PROCESS_MODE_ALWAYS  # (the game is paused round him)
+	_let_go()
+	_chain_view.visible = false
+	show_hold()
+
+
+func end_posing() -> void:
+	posing = false
+	process_mode = Node.PROCESS_MODE_INHERIT
+	_start(State.WALK)
+	_anim.play("walk", BLEND, 1.0)
+
+
+## Him at the hold's end, with the pose tool's pose: what the user poses.
+func show_hold() -> void:
+	_show_clip(PUNCH_SWING - 1.0 / 60.0)
+
+
+## Him in the punch, `t` s after it started (its wind-up, its hold, its swing), with the pose tool's pose.
+func show_punch_at(t: float) -> void:
+	_show_clip(_punch_clip_time(t))
+
+
+## The punch's whole length in his time.
+func punch_length() -> float:
+	return _swing_at() + _anim.get_animation("punch").length - PUNCH_SWING
+
+
+func _show_clip(clip_t: float) -> void:
+	if _anim.current_animation != "punch":
+		_anim.play("punch", 0.0, 1.0)
+	_anim.speed_scale = 1.0
+	_anim.seek(clip_t, true)
+	_apply_punch_pose(clip_t)
+
+
+## True when the fist, moving from a to b this frame, passes within PLAYER_BODY + FIST_RADIUS of the player's middle
+## (along the ground).
+func _fist_hits(a: Vector3, b: Vector3) -> bool:
+	if not target is Wizard:
+		return false
+	var at := Vector2(target.position.x, target.position.z)
+	var p := Geometry2D.get_closest_point_to_segment(at, Vector2(a.x, a.z), Vector2(b.x, b.z))
+	return p.distance_to(at) <= PLAYER_BODY + FIST_RADIUS
 
 
 # =====================================================================
@@ -388,16 +582,27 @@ func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> boo
 	return p[0].distance_to(p[1]) <= radius
 
 
-## A sword hit: the hitstop and the damage, as on a zombie; no reaction (he is heavy).
+## A sword hit: the hitstop, the damage and the stagger, as on a zombie.
 func _sword_hit() -> void:
 	var w := target as Wizard
 	Zombie.freeze(w.sword_hitstop())
 	var swing := w.sword_swing()
 	w.play_hit(swing)
-	_flinch_t = HIT_IMPACT  # (straight to the struck pose)
 	health = maxf(0.0, health - (DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)]))
 	if health <= 0.0:
 		_die(position - w.position)
+		return
+	_react(w.sword_hitstun(), swing < 0)
+
+
+## Staggered (see HIT_IMPACT): whatever he was doing stops, and his hit plays for `stun` seconds.
+func _react(stun: float, own_speed: bool) -> void:
+	_let_go()
+	_start(State.HIT)
+	_stun_left = stun
+	var speed := 1.0 if own_speed else (HIT_END - HIT_IMPACT) / maxf(stun, 0.05)
+	_anim.play("hit", 0.0, speed)
+	_anim.seek(HIT_IMPACT, true)  # the struck pose, shown at once
 
 
 ## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
@@ -411,26 +616,12 @@ func _die(push: Vector3) -> void:
 	queue_free()
 
 
-## The flinch, laid over the walk's torso and head (see HIT_IMPACT).
-func _tick_flinch(dt: float) -> void:
-	if _flinch_t < 0.0:
-		return
-	_flinch_t += dt
-	if _flinch_t >= _hit_clip.length:
-		_flinch_t = -1.0
-		return
-	var walk_t := _anim.current_animation_position
-	for i in _flinch.size():
-		var f := _flinch[i]
-		var turn := _flinch_first[i].inverse() * _hit_clip.rotation_track_interpolate(f.y, _flinch_t)
-		_skeleton.set_bone_pose_rotation(f.x, _walk_clip.rotation_track_interpolate(f.z, walk_t) * turn)
-
-
 # =====================================================================
 # Placeholder arms
 # =====================================================================
 
-## The arms' poses for this moment, laid over the walk (held still while he attacks), blended in over BLEND.
+## The right arm's poses for the throw and the yank, laid over the walk (held still while he attacks), blended in over
+## BLEND.
 func _pose_arms() -> void:
 	match _state:
 		State.THROW:
@@ -446,13 +637,8 @@ func _pose_arms() -> void:
 			var k := smoothstep(0.0, BLEND, _state_t)
 			_aim_arm("Right", _mix(THROW_OUT[0], YANK[0], k), _mix(THROW_OUT[1], YANK[1], k), 1.0)
 		State.PUNCH:
-			var t := _state_t
-			if t < _punch_windup:
-				_aim_arm("Left", PUNCH_BACK[0], PUNCH_BACK[1], smoothstep(0.0, BLEND, t))
-			else:
-				var k := smoothstep(0.0, PUNCH_STRIKE, t - _punch_windup)
-				var fade := 1.0 - smoothstep(0.15, PUNCH_RECOVER, t - _punch_windup - PUNCH_STRIKE)
-				_aim_arm("Left", _mix(PUNCH_BACK[0], PUNCH_OUT[0], k), _mix(PUNCH_BACK[1], PUNCH_OUT[1], k), fade)
+			if _from_pull:  # (the yank's arm fades out as the punch blends in)
+				_aim_arm("Right", YANK[0], YANK[1], 1.0 - smoothstep(0.0, BLEND, _state_t))
 
 
 func _mix(a: Vector3, b: Vector3, k: float) -> Vector3:
@@ -524,7 +710,7 @@ func _build_chain_view() -> void:
 ## The chain, from his right hand: whirling over his head in the wind-up (a spiral: see LASSO_LENGTH), uncurling from
 ## there as it is thrown, then straight to its head. Links along it, each turned 90 degrees from the one before.
 func _show_chain() -> void:
-	_chain_view.visible = _state != State.WALK and _state != State.PUNCH
+	_chain_view.visible = _state != State.WALK and _state != State.PUNCH and _state != State.HIT
 	if not _chain_view.visible:
 		return
 	_chain_view.global_transform = Transform3D.IDENTITY
