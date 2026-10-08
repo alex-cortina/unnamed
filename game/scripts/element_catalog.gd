@@ -11,7 +11,7 @@ const TITLES := {
 	&"earth": ["Boulder Throw", "Sharpened Blade", "Diamond Form"],
 	&"fire": ["Fireball", "Flame Blade", "Phoenix Form"],
 	&"water": ["Tidal Wave", "Tidal Blade", "Water Form"],
-	&"cold": ["Frost Bolt", "Frost Blade", "Winter Form"],
+	&"cold": ["Cold Bolt", "Frost Blade", "Winter Form"],
 	&"lightning": ["Lightning Bolt", "Storm Blade", "Lightning Dash"],
 	&"life": ["Life Pulse", "Siphon Blade", "Spirit Form"],
 	&"holy": ["Smite", "Hallowed Blade", "Seraph Form"]
@@ -26,14 +26,38 @@ const DETAILS := {
 	&"holy": ["Call down a blast of light at your cursor.\n85 area damage and smite. 30 mana. Right-click.", "Each sword hit adds 20 holy damage and smites.\nSmite: a sword falls on the foe after 3 s, 30 damage.", "Become a seraph as you dash: a barrier blocks\n25 damage for 1.5 s. Foes who strike it are smitten.\nOne barrier every 3 s."]
 }
 
+## The special spells (key E; CLAUDE.md, the six slots): [title, details] for the elements that have one so far.
+const SPECIAL_SPELLS := {
+	&"water": ["Maelstrom", "Cast for 1.2 s, walking very slowly: a whirlpool opens where you aim.\nFor 3 s it pulls foes in and hurts them, then bursts for 70.\nEveryone caught is soaked. 60 mana. Key E."]
+}
+
+
+## The slots an element offers (a crystal's choices, in order): spell, weapon, dash, and its special spell if it has one.
+static func slots_of(element: StringName) -> Array[StringName]:
+	var slots := SLOTS.duplicate()
+	if SPECIAL_SPELLS.has(element):
+		slots.append(&"special_spell")
+	return slots
+
+
 static func color(element: StringName) -> Color:
 	var color_hex: int = COLORS.get(element, 0xb5a260)
 	return Color.hex(color_hex * 256 + 255)
 
 static func title(element: StringName, slot: StringName) -> String:
+	if slot == &"special_spell":
+		if not SPECIAL_SPELLS.has(element):
+			return ""
+		var special: Array = SPECIAL_SPELLS[element]
+		return str(special[0])
 	var names: Array = TITLES[element]
 	return str(names[SLOTS.find(slot)])
 
 static func description(element: StringName, slot: StringName) -> String:
+	if slot == &"special_spell":
+		if not SPECIAL_SPELLS.has(element):
+			return ""
+		var special: Array = SPECIAL_SPELLS[element]
+		return str(special[1])
 	var descriptions: Array = DETAILS[element]
 	return str(descriptions[SLOTS.find(slot)])

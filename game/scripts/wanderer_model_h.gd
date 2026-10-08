@@ -73,6 +73,19 @@ const BOULDER_SWIPE := Vector2(0.1, 0.06)
 ## The boulder hangs at chest height (Caster.ROCK_UP 1.2 m, ROCK_AHEAD 1.05 m) and his shoulder is at 1.48 m: 16 deg
 ## down from it. The cast points this far down, so the palm faces the boulder, not over it.
 const BOULDER_DOWN_DEG := 15.0
+## Cold Bolt's toss (the user's call: "like he's tossing it, smooth and clean"): the open hand follows one smooth path
+## (TOSS_PATH: s after the click; the wrist from the shoulder, up, ahead along the aim, out to his left): from his side
+## up beside his ear, a little behind it, then a flick forward and out to the end of his reach. The bolt leaves it
+## TOSS_RELEASE s after the click (ElementalAbilities._try_bolt), as it passes in front of him, the flick at its fastest.
+## (the first key is replaced by wherever the hand is at the click; the rise gets the time, so the flick is the fastest;
+## on the way up the hand swings out to his side, so the arm never folds tight: brushing past the shoulder folded the
+## elbow 145 deg and the forearm flipped over)
+const TOSS_PATH: Array[Vector4] = [Vector4(0.0, -0.43, 0.07, 0.12), Vector4(0.07, -0.15, 0.08, 0.28),
+	Vector4(0.13, 0.12, -0.05, 0.22), Vector4(0.17, 0.14, -0.07, 0.2), Vector4(0.25, 0.07, 0.24, 0.1),
+	Vector4(0.31, 0.0, 0.42, 0.03), Vector4(0.55, -0.02, 0.42, 0.03)]
+const TOSS_RELEASE := 0.22  # (the flick at its fastest: measured)
+## Maelstrom's swipe ends pointing this far down (degrees: at the whirlpool on the ground ahead).
+const MAELSTROM_DOWN_DEG := 25.0
 ## The heavy first swing (heavy.py's "slash_heavy"): how fast it plays against the source clip's own
 ## pace, and its keys' storage (heavy.py samples it at 60 fps, stored at the blend's 24 fps: 2.5 times slower).
 const HEAVY_SPEED := 1.0
@@ -212,7 +225,26 @@ static func casts() -> Dictionary[StringName, WandererSkinned.CastMove]:
 	# (only the arm moves: no chest turn, no lean, no stance; the user's call)
 	rock.palm = Vector2(0.05, BOULDER_REACHED - 0.05)
 	rock.down_deg = BOULDER_DOWN_DEG
-	return {&"lightning": bolt, &"boulder": rock}
+	# Maelstrom (water's special spell): the open hand rises as he casts, then swipes down at the spot as it opens
+	var pool := WandererSkinned.CastMove.new()
+	var open := Maelstrom.CAST
+	pool.clip = [Vector3(0.0, CAST_REACH, 0.0), Vector3(open + 0.08, CAST_REACH, 0.0)]
+	pool.high = Vector4(0.0, 0.4, open - 0.1, open + 0.08)
+	pool.palm = Vector2(0.05, 0.35)
+	pool.down_deg = MAELSTROM_DOWN_DEG
+	# Cold Bolt's toss: one smooth path for the hand (TOSS_PATH; mixing the clip with a raised hand made it loop), the
+	# fingers turning from up to ahead with the flick; the chest coils a little and turns into it
+	var toss := WandererSkinned.CastMove.new()
+	toss.clip = [Vector3(0.0, CAST_REACH, 0.0), Vector3(0.55, CAST_REACH, 0.0)]  # (its length: the clip only shapes the hand)
+	toss.path = TOSS_PATH
+	toss.point = Vector2(0.19, 0.3)
+	toss.palm_face = 0.0  # (a tossing hand: no palm turned to face ahead; turning it flipped the hand at the top)
+	toss.elbow_to = Vector3(-0.4, -0.05, 0.25)  # (down and out, as a throw's: out to his side, where the hand passes on the
+	                                             # way up, the elbow had no side to bend to and swung round)
+	toss.palm = Vector2(0.0, 0.1)
+	toss.body = [Vector3(0.0, 0.0, 0.0), Vector3(0.15, 0.1, -0.02), Vector3(TOSS_RELEASE, -0.16, 0.06),
+		Vector3(0.45, -0.08, 0.03), Vector3(0.7, 0.0, 0.0)]
+	return {&"lightning": bolt, &"boulder": rock, &"maelstrom": pool, &"toss": toss}
 
 
 ## The sword's place in the hand bone's space: its -Y (the blade) along the hand's -Z, its X
