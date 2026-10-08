@@ -22,8 +22,9 @@ Z_MIN = 1.0          # m: pieces whose middle is higher (the shoulders, the hood
 MIN_POINTS = 20
 BACK_SHARE = 0.8
 MIN_BACK = 500       # views
-VIEW = ("idle", "running", "walking")
+VIEW = ("idle", "running", "walking", "slash_dash")
 PATCH = 100          # points
+TINY = 8             # points
 PIECE_BIG = 300      # points
 TOUCH = 0.004        # m
 m = bpy.data.objects["wanderer"]; me = m.data; rig = bpy.data.objects["wanderer_rig"]; sc = bpy.context.scene
@@ -54,9 +55,13 @@ for i in np.nonzero(~big)[0]:
 onp = {}
 for i in host: onp[int(root[i])] = onp.get(int(root[i]), 0) + 1
 lying = {r for r, n in onp.items() if size[r] <= PATCH and n >= 0.5 * size[r]}
-cand = np.nonzero(np.isin(pr, want) | np.isin(pr, list(lying)))[0]
+# and the tiny loose pieces of the upper body that lie on no cloth (TINY points or fewer: squares Meshy left in the
+# shoulders' slits, light tear lines in the dash attack, the user 2026-10-08)
+tiny = {int(r) for r in ids if size[int(r)] <= TINY and int(r) not in lying and co[root == r][:, 2].mean() > Z_MIN}
+cand = np.nonzero(np.isin(pr, want) | np.isin(pr, list(lying)) | np.isin(pr, list(tiny)))[0]
 dirs = [np.array([math.cos(math.radians(el)) * math.sin(2 * math.pi * k / 8), -math.cos(math.radians(el)) * math.cos(2 * math.pi * k / 8), math.sin(math.radians(el))]) for el in (38, 10) for k in range(8)]
 F = np.zeros(npoly, np.int64); Bk = np.zeros(npoly, np.int64)
+rig_at = rig.matrix_basis.copy()   # (slash_dash moves the rig object itself: put back after)
 for an in VIEW:
     act = bpy.data.actions[an]; rig.animation_data.action = act; rig.animation_data.action_slot = act.slots[0]
     f0, f1 = [int(round(x)) for x in act.frame_range]
@@ -74,7 +79,7 @@ for an in VIEW:
                     else: Bk[p] += 1
 rig.animation_data.action = None
 for pb in rig.pose.bones: pb.matrix_basis.identity()
-sc.frame_set(1)
+sc.frame_set(1); rig.matrix_basis = rig_at; bpy.context.view_layer.update()
 nl = len(me.loops); stored = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", stored); stored = stored.reshape(-1, 3)
 turned = []
 for r in want:
@@ -84,15 +89,15 @@ for r in want:
         for p in fs: stored[ls[p]:ls[p] + lt[p]] *= -1
         print("  TURNED piece %d (%d points, middle (%+.2f %+.2f %.2f)): seen from its front %d, from its back %d" % (r, size[r], *co[root == r].mean(0), f, b))
 print("CLOAK LIGHT: %d pieces looked at, %d turned" % (len(want), len(turned)))
-# the patches seen more from their back than their front: each corner lit against the cloth under it (its light
-# normal the other way to the cloth's there) takes the cloth's. (Every patch lit against its cloth, seen or not,
-# made new dark lines on the cloak's edges: patches there show both their sides.)
+# the faces of the patches seen more from their back than their front: each corner lit against the cloth under it
+# (its light normal the other way to the cloth's there) takes the cloth's. Face by face: a patch seen from its front
+# can still show its rim's faces from their back (light tear lines on the right shoulder in the dash attack, the
+# user, 2026-10-08). (Every patch lit against its cloth, seen or not, made new dark lines on the cloak's edges:
+# patches there show both their sides.)
 lv = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", lv)
-pfaces = {}
-for p in cand:
-    if int(pr[p]) in lying: pfaces.setdefault(int(pr[p]), []).append(p)
-seen_back = {r for r, fs in pfaces.items() if Bk[fs].sum() > F[fs].sum()}
-small_c = np.nonzero(np.isin(root[lv], list(seen_back)))[0]
+pfaces = [p for p in cand if int(pr[p]) in lying and Bk[p] > F[p]]
+seen_back = {int(pr[p]) for p in pfaces}
+small_c = np.concatenate([np.arange(ls[p], ls[p] + lt[p]) for p in pfaces]) if pfaces else np.zeros(0, np.int64)
 fixed = 0; pf = set()
 for li in small_c:
     i = int(lv[li])
@@ -100,7 +105,11 @@ for li in small_c:
     q, loc = host[i]; qs = range(ls[q], ls[q] + lt[q]); w = poly_3d_calc([Vector(co[polys[q][k]]) for k in range(lt[q])], loc)
     n = np.array(sum((Vector(stored[k]) * wk for k, wk in zip(qs, w)), Vector()).normalized())
     if np.dot(n, stored[li]) < 0: stored[li] = n; fixed += 1; pf.add(int(root[i]))
-print("PATCHES lying on bigger cloth: %d; seen more from the back: %d; corners lit against the cloth, given its light: %d (in %d patches)" % (len(lying), len(seen_back), fixed, len(pf)))
+print("PATCHES lying on bigger cloth: %d; their faces seen more from the back: %d (in %d patches); corners lit against the cloth, given its light: %d (in %d patches)" % (len(lying), len(pfaces), len(seen_back), fixed, len(pf)))
+# the tiny loose pieces: each face seen more from its back than its front has its light turned round
+tf = [p for p in cand if int(pr[p]) in tiny and Bk[p] > F[p]]
+for p in tf: stored[ls[p]:ls[p] + lt[p]] *= -1
+print("TINY loose pieces of the upper body: %d; faces seen more from the back, light turned round: %d (in %d pieces)" % (len(tiny), len(tf), len({int(pr[p]) for p in tf})))
 me.normals_split_custom_set([tuple(n) for n in stored]); me.update()
 bpy.ops.wm.save_as_mainfile(filepath=OUT, copy=True, compress=True)
 print("SAVED", OUT)

@@ -12,13 +12,16 @@
 # its texels within NEAR of the strip each take the colour of the nearest place on the outer cloak over it (other
 # pieces near the strip, at least OUT further out than the inner layer), so the slit matches the cloak round it.
 # The gutter next to them takes their colour too.
-#   blender -b wanderer-i.blend --python cloak_slit.py -- OUT.blend
+#   blender -b wanderer-i.blend --python cloak_slit.py -- OUT.blend [X,Y,Z]   (X,Y,Z: another strip's place)
 import bpy, sys, numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.interpolate import poly_3d_calc
-OUT = sys.argv[sys.argv.index("--") + 1]
-SEED = (0.28, 0.06, 1.37)   # the strip (mesh space, rest)
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+OUT = ARGS[0]
+SEED = (0.28, 0.06, 1.37)   # the strip (mesh space, rest): the left shoulder's
+if len(ARGS) > 1: SEED = tuple(float(x) for x in ARGS[1].split(","))   # the right shoulder's: -0.334,-0.066,1.344 (the user, 2026-10-08: "rips in his fabric" in the dash attack)
+LIGHT_NEAR = float(ARGS[2]) if len(ARGS) > 2 else None   # m: the light normals' reach round the strip (else NEAR; the right shoulder's slits run 15 cm)
 NEAR = 0.04     # m
 OUT_GAP = 0.002 # m
 PAD = 4         # texels
@@ -133,8 +136,8 @@ H0 = np.array([s_[0] for s_ in segs]); D0 = np.array([s_[1] - s_[0] for s_ in se
 def axis_point(c):
     k = np.clip(((c - H0) * D0).sum(1) / np.maximum((D0 * D0).sum(1), 1e-12), 0, 1); q = H0 + D0 * k[:, None]
     return q[np.argmin(np.linalg.norm(c - q, axis=1))]
-near_v = np.linalg.norm(sv[None, :, :] - co[:, None, :], axis=2).min(1) < NEAR
-movers = set([HOST, STRIP]) | set(int(r) for r in np.unique(root[near_v]) if size[int(r)] <= SLIVER)
+near_v = np.linalg.norm(sv[None, :, :] - co[:, None, :], axis=2).min(1) < (LIGHT_NEAR or NEAR)
+movers = set([HOST, STRIP]) | set(hosts) | set(int(r) for r in np.unique(root[near_v]) if size[int(r)] <= SLIVER)   # (every piece seen behind the strip)
 bigp = np.nonzero(np.array([size[int(r)] >= PIECE_BIG and int(r) != HOST for r in pr]))[0]
 cen_all = np.empty(len(me.polygons) * 3); me.polygons.foreach_get("center", cen_all); cen_all = cen_all.reshape(-1, 3)
 hc = co[root == HOST]; bigp = bigp[np.linalg.norm(cen_all[bigp] - hc.mean(0), axis=1) < np.linalg.norm(hc - hc.mean(0), axis=1).max() + REACH]
