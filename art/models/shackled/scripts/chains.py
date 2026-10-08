@@ -43,12 +43,17 @@ CLOSE_GAP = 0.15     # m: a line longer than CLOSE_MIN whose ends are this near 
 CLOSE_MIN = 0.30
 LIFT = 0.018         # m a chain is lifted where it crosses another
 CROSS_NEAR = 0.035   # m: closer than this to another chain is a crossing
-SHIFT = 0.06        # m across the chain: where the flattened skin's texture comes from (_retexture)
 PATCH_PX = 2048     # the repainted skin's own texture, square
 GROW = 0.012        # m round the flattened skin: repainted too (the rust round the old chain)
 BLUR_PX = 10        # the texture softened this much: its colour and shading, below it its grain
 GRAIN_MAX = 0.06    # the grain's strength at most (colour; ...
 NRM_GRAIN_MAX = 0.15  # ... bumps): next to a seam of the texture, its 'grain' is the gap between pieces
+SWATCH_AT = (-0.07, 0.33)   # (x, z) m: clean skin on his belly, left of the navel (front view): the grain's source
+SWATCH_M = 0.09     # m square: the swatch's size on the body
+SWATCH_PX = 320     # its pixels
+ISLAND_MAX = 0.0015  # m^2: skin left untouched but walled in by the repaint, smaller than this, is repainted too
+SMOOTH_R = 0.015    # m: the skin round a flattened point that its smooth surface is fitted to
+SMOOTH_PASSES = 3
 RELAX = 0.015       # m round the flattened skin where its edge is smoothed into the body (_relax)
 RELAX_STEPS = 15
 TILES_USED = 26      # the old texture's tiles that hold a link (chain.py: 26 links)
@@ -573,6 +578,166 @@ def _rusty(col):
     return (hue < HUE_MAX) & (sat > SAT_MIN) & (mx < VAL_MAX)
 
 
+def _smooth_skin(mesh, co0):
+    """Lays the flattened skin onto a smooth surface (measured 2026-10-08, the user: "clean up his chest"; dark specks
+    and hard facets along the old chain): chain.iron leaves it as flat facets meeting at sharp angles (487 faces on
+    his chest met a neighbour more than 72 degrees apart) and folded over itself in places (136 faces facing the
+    wrong way): its points are packed in the old chain's links, so smoothing along its edges cannot even it out (tried:
+    40 rounds left 141 of 151 folds). So each moved point goes onto a smooth surface fitted to the skin round it:
+    SMOOTH_PASSES times, a plane fitted to the surface within SMOOTH_R of it (each face counted by its area, so packed
+    points do not weigh more), the point moved onto it along the plane's normal (it does not slide along the skin).
+    Then the skin there is lit by those smooth normals (custom normals): a fold left lying flat in the surface no
+    longer shows."""
+    me = mesh.data
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    region = np.linalg.norm(co - co0, axis=1) > 1e-6
+    rkd = _kd(co[region])
+    zone = np.array([rkd.find(Vector(c))[2] < 3 * SMOOTH_R for c in co])
+    F = [list(p.vertices) for p in me.polygons]
+    zf = [f for f in range(len(F)) if zone[F[f]].any()]
+    idx = np.where(region)[0]
+    x = co.copy()
+    normal = np.zeros((len(idx), 3))
+    for _ in range(SMOOTH_PASSES):
+        cen, fn = [], []
+        for f in zf:
+            p = x[F[f]]
+            n = np.zeros(3)
+            for i in range(1, len(F[f]) - 1):
+                n += np.cross(p[i] - p[0], p[i + 1] - p[0])
+            cen.append(p.mean(0))
+            fn.append(n / 2)
+        cen, fn = np.array(cen), np.array(fn)   # (each face's normal times its area: its side, by its winding)
+        area = np.linalg.norm(fn, axis=1)
+        ckd = _kd(cen)
+        new = x.copy()
+        for k, i in enumerate(idx):
+            near = ckd.find_range(Vector(x[i]), SMOOTH_R)
+            j = np.array([h[1] for h in near])
+            dd = np.array([h[2] for h in near])
+            w = area[j] * np.exp(-(dd / (0.5 * SMOOTH_R)) ** 2)
+            if w.sum() <= 0:
+                continue
+            c = (cen[j] * w[:, None]).sum(0) / w.sum()
+            q = cen[j] - c
+            cov = (q * w[:, None]).T @ q
+            n = np.linalg.eigh(cov)[1][:, 0]
+            if n.dot((fn[j] * np.exp(-(dd / (0.5 * SMOOTH_R)) ** 2)[:, None]).sum(0)) < 0:
+                n = -n   # (the side the faces round it face, most of them by area: outward)
+            new[i] = x[i] - (x[i] - c).dot(n) * n
+            normal[k] = n
+        x = new
+    me.vertices.foreach_set("co", x.ravel())
+    me.update()
+    vn = np.array([tuple(v.normal) for v in me.vertices])
+    vn[idx] = normal
+    me.normals_split_custom_set_from_vertices([tuple(v) for v in vn])
+    print("CHAINS flattened skin laid on a smooth surface: %d points, %d passes of %.0f mm, deepest move %.4f m"
+          % (len(idx), SMOOTH_PASSES, SMOOTH_R * 1000, np.linalg.norm(x - co, axis=1).max()))
+
+
+def _remove_folds(mesh, co0):
+    """Removes the backward middle of each fold left in the smoothed skin (2026-10-08: after _smooth_skin, 62 faces
+    on his chest still faced the wrong way, in tiny overlaps at the old links, seen as black slivers; smoothing toward
+    neighbours, in rounds or in settled disks, did not undo them and moved the skin up to 4 cm; cutting them out with
+    their neighbours and filling the holes left holes). A fold lies flat in the surface like a Z: front, back, front.
+    Its back faces (facing against the smooth normals of their corners) are removed; the two front layers still
+    cover the skin there, so no hole shows. The points stay: the skin's shape and weights are unchanged."""
+    me = mesh.data
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    region = np.linalg.norm(co - co0, axis=1) > 1e-6
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    cn = np.empty(len(me.loops) * 3)
+    me.corner_normals.foreach_get("vector", cn)   # (the smooth normals _smooth_skin set)
+    lv = np.empty(len(me.loops), np.int64)
+    me.loops.foreach_get("vertex_index", lv)
+    vn = np.zeros((len(co), 3))
+    np.add.at(vn, lv, cn.reshape(-1, 3))
+    vn /= np.linalg.norm(vn, axis=1)[:, None] + 1e-20
+
+    bm.normal_update()
+
+    def bad_faces():
+        return [f for f in bm.faces if all(region[v.index] for v in f.verts)
+                and f.normal.dot(Vector(vn[[v.index for v in f.verts]].mean(0))) < 0.0]
+    bad = bad_faces()
+    bmesh.ops.delete(bm, geom=bad, context='FACES_ONLY')
+    bm.to_mesh(me)
+    bm.free()
+    me.normals_split_custom_set_from_vertices([tuple(v) for v in vn])
+    me.update()
+    print("CHAINS folds: %d faces facing the wrong way, in the middle of a fold, removed" % len(bad))
+
+
+def _sample_wrap(img, xy):
+    """Bilinear samples of a tiling img (H x W x C) at pixel places xy (n x 2), wrapping round its edges."""
+    H, W = img.shape[:2]
+    x, y = xy[:, 0] - 0.5, xy[:, 1] - 0.5
+    ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
+    fx, fy = (x - ix)[:, None], (y - iy)[:, None]
+    x0, x1, y0, y1 = ix % W, (ix + 1) % W, iy % H, (iy + 1) % H
+    return (img[y0, x0] * (1 - fx) * (1 - fy) + img[y0, x1] * fx * (1 - fy)
+            + img[y1, x0] * (1 - fx) * fy + img[y1, x1] * fx * fy)
+
+
+def _skin_swatch(mesh, tree, co0, stris, suv, layers):
+    """A square of his own clean skin, SWATCH_M across at SWATCH_AT, read straight off the body (looked up point by
+    point, so Meshy's texture seams do not cut it), made to tile: its middle laid over a copy shifted by half, faded
+    to that copy at its edges (the copy's middle), the fade's loss of contrast put back. Returns the tiles (one per
+    layer) and its pixels per metre."""
+    from mathutils.geometry import barycentric_transform
+    mw = mesh.matrix_world
+    inv = mw.inverted()
+    x, z = SWATCH_AT
+    o, d = inv @ Vector((x, -5.0, z)), (inv.to_3x3() @ Vector((0.0, 1.0, 0.0))).normalized()
+    hit, n, _, _ = tree.ray_cast(o, d)
+    if hit is None:
+        raise RuntimeError("swatch: no skin at SWATCH_AT")
+    n = n.normalized()
+    u = n.cross(inv.to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
+    v = n.cross(u).normalized()
+    N = SWATCH_PX
+    step = SWATCH_M / N
+    out = [np.zeros((N, N, 3), np.float32) for _ in layers]
+    for j in range(N):
+        for i in range(N):
+            p = hit + u * ((i + 0.5) * step - SWATCH_M / 2) + v * ((j + 0.5) * step - SWATCH_M / 2)
+            loc, _, ti, _ = tree.find_nearest(p)
+            a, b, c = (Vector(co0[k]) for k in stris[ti])
+            ua, ub, uc = (Vector((t[0], t[1], 0.0)) for t in suv[ti])
+            r = barycentric_transform(loc, a, b, c, ua, ub, uc)
+            for L, img in zip(out, layers):
+                L[j, i] = _sample(img, np.array([[r.x, r.y]]))[0]
+    w1 = np.minimum(np.arange(N) + 0.5, N - np.arange(N) - 0.5) / (N / 2)   # (1 in the middle, 0 at the edges)
+    w = np.minimum.outer(w1, w1)[:, :, None]
+    w = w * w * (3 - 2 * w)
+    tiles = []
+    for L in out:
+        L = L - L.mean((0, 1))
+        R = np.roll(np.roll(L, N // 2, 0), N // 2, 1)
+        tiles.append(((w * L + (1 - w) * R) / np.sqrt(w * w + (1 - w) ** 2)).astype(np.float32))
+    print("CHAINS skin swatch: %.0f mm square at (%.2f, %.2f), %d px (%.2f mm a pixel)"
+          % (SWATCH_M * 1000, x, z, N, step * 1000))
+    return tiles, 1.0 / step
+
+
+def _triplanar(tile, ppm, p, n):
+    """The tile laid on the body from three sides (each place p, normal n): mostly the side it faces."""
+    w = np.abs(n) ** 4
+    w /= w.sum(1)[:, None]
+    acc = 0.0
+    for k, (a, b, off) in enumerate(((1, 2, (0.31, 0.17)), (0, 2, (0.73, 0.59)), (0, 1, (0.11, 0.87)))):
+        xy = np.stack([p[:, a], p[:, b]], 1) * ppm + np.array(off) * tile.shape[0]
+        acc = acc + _sample_wrap(tile, xy) * w[:, k:k + 1]
+    return acc
+
+
 def _retexture(mesh, before, lines, color, normal=None):
     """The pressed-flat skin's texture, painted again to look like the rest of his skin (2026-10-08, the user: "this
     blurry spot on his chest here with the chain"; then, of a first repaint copying the skin 6 cm beside the chain,
@@ -584,8 +749,15 @@ def _retexture(mesh, before, lines, color, normal=None):
     own, PATCH_PX square, laid out afresh, painted pixel by pixel in two layers:
      1. the colour and shading: blended smoothly (harmonic) from the skin round them, as it is at their edge (the
         texture there softened, BLUR_PX; rust-coloured edge points left out), so it meets it without a seam;
-     2. the fine grain: only the texture's finest detail (it, less its softened copy), colour and bumps, from the skin
-        SHIFT across the chain (the body as it was, rust-coloured faces and the old chain left out), so it is skin.
+     2. the fine grain: only the texture's finest detail (it, less its softened copy), colour and bumps, from one
+        square of clean skin on his belly (_skin_swatch), laid on from three sides (_triplanar), so it is skin with
+        no stretch. (Before 2026-10-08 it came from the skin 6 cm across the chain: where that landed on the old
+        chain it was taken from the nearest skin's edge instead, and came out in streaks along the chain. The user:
+        "clean up his chest".)
+    Next to the untouched skin (the faces within GROW that were not moved), the old texture fades into the new: it
+    is kept at the patch's outer edge and gone at the flattened skin (and wherever it is rust-coloured), so there is
+    no edge. Untouched skin walled in by the patch, smaller than ISLAND_MAX, is repainted too (it showed as light
+    blotches in it).
     (The bumps: their own normal map, the grain of the old one round a flat normal.)"""
     import bpy
     from mathutils.geometry import barycentric_transform
@@ -599,17 +771,6 @@ def _retexture(mesh, before, lines, color, normal=None):
     stris = [tris[k] for k in keep]
     suv = np.array([[tuple(u) for u in tri_uv[k]] for k in keep])
     tree = BVHTree.FromPolygons([tuple(p) for p in co0], stris)
-    pts, tans = [], []
-    for P, closed, hanging in lines:
-        if hanging:
-            continue
-        t = np.gradient(P, axis=0)
-        t /= np.linalg.norm(t, axis=1)[:, None] + 1e-12
-        pts.append(P)
-        tans.append(t)
-    pts = np.vstack(pts)
-    tans = np.vstack(tans)
-    kd = _kd(pts)
     # the patch: the flattened faces and the faces within GROW of them
     rkd = _kd(co[region])
     grown = region.copy()
@@ -620,6 +781,36 @@ def _retexture(mesh, before, lines, color, normal=None):
     in_patch = np.zeros(len(me.polygons), bool)
     for p in me.polygons:
         in_patch[p.index] = any(grown[v] for v in p.vertices)
+    # untouched skin walled in by the patch: repainted too
+    area = np.empty(len(me.polygons))
+    me.polygons.foreach_get("area", area)
+    fe = [list(p.edge_keys) for p in me.polygons]
+    edge_faces = {}
+    for f, ks in enumerate(fe):
+        for k in ks:
+            edge_faces.setdefault(k, []).append(f)
+    seen = in_patch.copy()
+    islands = 0
+    for f0 in np.where(~in_patch)[0]:
+        if seen[f0]:
+            continue
+        comp, stack, a, walled = [f0], [f0], 0.0, True
+        seen[f0] = True
+        while stack:
+            f = stack.pop()
+            a += area[f]
+            for k in fe[f]:
+                nb = edge_faces[k]
+                if len(nb) == 1:
+                    walled = False   # (an open edge: it is not walled in)
+                for g in nb:
+                    if not seen[g]:
+                        seen[g] = True
+                        comp.append(g)
+                        stack.append(g)
+        if walled and a < ISLAND_MAX:
+            in_patch[comp] = True
+            islands += 1
     faces = list(np.where(in_patch)[0])
     verts = sorted({v for f in faces for v in me.polygons[f].vertices})
     vidx = {v: k for k, v in enumerate(verts)}
@@ -662,35 +853,21 @@ def _retexture(mesh, before, lines, color, normal=None):
         low[free] = new[free]
         if moved < 1e-5:
             break
-    # 2. the fine grain's source: SHIFT across the chain
-    src_p = {}
-    for i in verts:
-        v = Vector(co[i])
-        if region[i]:
-            _, k, _ = kd.find(v)
-            c, t = Vector(pts[k]), Vector(tans[k])
-            off = v - c
-            side = off - off.dot(t) * t
-            if side.length < 1e-4:
-                side = t.orthogonal()
-            v = v + side.normalized() * SHIFT
-        src_p[i] = np.array(tuple(v))
-
-    def look_up(p):
-        loc, _, ti, _ = tree.find_nearest(Vector(p))
-        if ti is None:
-            return None
-        a, b, c = (Vector(co0[j]) for j in stris[ti])
-        ua, ub, uc = (Vector((u[0], u[1], 0.0)) for u in suv[ti])
-        r = barycentric_transform(loc, a, b, c, ua, ub, uc)
-        return (r.x, r.y)
-    src_uv = {i: look_up(p) for i, p in src_p.items()}
+    # 2. the fine grain: a tile of clean skin
     grain = tex - soft
-    nrm_grain = None
+    layers = [grain]
+    nt_full = None
     if normal is not None:
-        nt_px = _pixels(normal)
-        nrm_grain = nt_px - _box_blur(nt_px, BLUR_PX)
-    del soft
+        nt_full = _pixels(normal)
+        layers.append(nt_full - _box_blur(nt_full, BLUR_PX))
+    tiles, ppm = _skin_swatch(mesh, tree, co0, stris, suv, layers)
+    del layers
+    # the fade from the old texture: 0 at the patch's outer edge, 1 at the flattened skin
+    fade = np.ones(len(co))
+    for i in verts:
+        if not region[i]:
+            fade[i] = 1.0 - min(rkd.find(Vector(co[i]))[2] / GROW, 1.0)
+    fade = fade * fade * (3 - 2 * fade)
     # the patch's own layout
     uv_before = np.empty(len(me.loops) * 2)
     uv.foreach_get("uv", uv_before)
@@ -726,7 +903,7 @@ def _retexture(mesh, before, lines, color, normal=None):
     nout = np.zeros((N, N, 3), np.float32)
     have = np.zeros((N, N), bool)
     me.calc_loop_triangles()
-    slow = 0
+    faded = 0
     for t in me.loop_triangles:
         if not in_patch[t.polygon_index]:
             continue
@@ -747,23 +924,27 @@ def _retexture(mesh, before, lines, color, normal=None):
             continue
         q, w = q[ins], w[ins]
         base = w @ low[[vidx[v] for v in vs]]
-        us = [src_uv[v] for v in vs]
-        if all(u is not None for u in us) and max(math.hypot(us[i][0] - us[j][0], us[i][1] - us[j][1])
-                                                  for i in range(3) for j in range(3)) < 0.02:
-            suv_px = w @ np.array(us)
-            ok = np.ones(len(q), bool)
-        else:   # (its corners' skin lies across a seam: each pixel looked up on its own)
-            slow += 1
-            p3 = w @ np.array([src_p[v] for v in vs])
-            got = [look_up(p) for p in p3]
-            ok = np.array([g is not None for g in got])
-            suv_px = np.array([g if g is not None else (0.0, 0.0) for g in got])
-        detail = np.clip(_sample(grain, suv_px), -GRAIN_MAX, GRAIN_MAX) * ok[:, None]   # (at a seam it is the gap)
+        p3 = w @ co[vs]
+        fn = np.cross(co[vs[1]] - co[vs[0]], co[vs[2]] - co[vs[0]])
+        fn = np.tile(fn / (np.linalg.norm(fn) + 1e-20), (len(q), 1))
+        detail = np.clip(_triplanar(tiles[0], ppm, p3, fn), -GRAIN_MAX, GRAIN_MAX)
+        col = np.clip(base + detail, 0.0, 1.0)
+        nrm = None
+        if normal is not None:
+            nd = np.clip(_triplanar(tiles[1], ppm, p3, fn), -NRM_GRAIN_MAX, NRM_GRAIN_MAX)
+            nrm = np.clip(np.array([0.5, 0.5, 1.0]) + nd, 0.0, 1.0)
+        if not region[vs].any():   # (untouched skin: its old texture fades in toward the patch's edge)
+            k = w @ fade[vs]
+            ouv = w @ np.array([uv_before[2 * li:2 * li + 2] for li in t.loops])
+            k = np.maximum(k, _rusty(_sample(soft, ouv)).astype(float))[:, None]
+            col = col * k + _sample(tex, ouv) * (1 - k)
+            if nrm is not None:
+                nrm = nrm * k + _sample(nt_full, ouv) * (1 - k)
+            faded += 1
         px = np.clip(q.astype(int), 0, N - 1)
-        out[px[:, 1], px[:, 0]] = np.clip(base + detail, 0.0, 1.0)
-        if nrm_grain is not None:
-            nd = np.clip(_sample(nrm_grain, suv_px), -NRM_GRAIN_MAX, NRM_GRAIN_MAX) * ok[:, None]
-            nout[px[:, 1], px[:, 0]] = np.clip(np.array([0.5, 0.5, 1.0]) + nd, 0.0, 1.0)
+        out[px[:, 1], px[:, 0]] = col
+        if nrm is not None:
+            nout[px[:, 1], px[:, 0]] = nrm
         have[px[:, 1], px[:, 0]] = True
     filled = have.mean()
     for _ in range(8):   # (a margin round each piece, for its smaller copies)
@@ -809,8 +990,9 @@ def _retexture(mesh, before, lines, color, normal=None):
     me.polygons.foreach_set("material_index", mi)
     me.update()
     print("CHAINS repainted %d faces round the flattened chain on their own %d px texture (%.0f%% of it used): the "
-          "colour blended in from %d edge points (%d steps), the grain from the skin %.2f m beside the chain (%d "
-          "triangles looked up pixel by pixel)" % (len(faces), N, filled * 100, int(fixed.sum()), step, SHIFT, slow))
+          "colour blended in from %d edge points (%d steps), the grain from the skin swatch; %d walled-in islands "
+          "of untouched skin taken in; %d triangles of untouched skin fade into it" % (len(faces), N, filled * 100,
+          int(fixed.sum()), step, islands, faded))
 
 
 def build(mesh, color, old_texture, arm=None, normal=None):
@@ -822,6 +1004,8 @@ def build(mesh, color, old_texture, arm=None, normal=None):
     before = _snapshot(mesh)
     old.iron(mesh, chain_faces)
     _relax(mesh, before[0])
+    _smooth_skin(mesh, before[0])
+    _remove_folds(mesh, before[0])
     _retexture(mesh, before, lines, color, normal)
     me = mesh.data
     bm = bmesh.new()
