@@ -436,6 +436,11 @@ old_links = bpy.data.images.load(os.path.join(HERE, "..", "shackled-chain-baked.
 old_links.pack()
 chains.build(mesh, col, old_links, arm, normal=nrm)
 
+# ---- his textures painted in the wanderer's style (paint_style.py; the user, 2026-10-08: "make the Shackled look like
+# he belongs with the wanderer")
+import paint_style
+paint_style.paint_images(col, bpy.data.images["shackled_patch"], old_links, nrm, bpy.data.images["shackled_patch_normal"])
+
 arm.animation_data.action = walk
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_animations=True, export_animation_mode='ACTIONS',
                           export_skins=True, export_image_format='AUTO', export_yup=True, export_apply=False,
