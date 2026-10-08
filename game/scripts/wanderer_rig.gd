@@ -56,6 +56,19 @@ const CAPE_TOE := 0.07    # m: the toes reach this far past the toe bone
 var cape := -1
 var _cape_angle := 0.0
 
+## The skirt's two top front flaps (a body with "SkirtFlapL" / "SkirtFlapR" bones, wanderer I: skirt_flaps.py) hang
+## from the belt. Each turns forward with its thigh (as far as the thigh has swung forward from its rest, about his
+## left-right line), and at least far enough to stay in front of it (points along the thigh within FLAP_REACH of the
+## hinge, each FLAP_THIGH thick), so the flap lies on the thigh as the knee comes up. A rule from the pose, not physics;
+## it comes back at FLAP_FALL at the fastest (the user, 2026-10-07: the flaps should "stay on his thigh").
+const FLAP_MAX := deg_to_rad(85.0)
+const FLAP_FALL := deg_to_rad(300.0)  # a second
+const FLAP_THIGH := 0.09   # m
+const FLAP_REACH := 0.22   # m
+const FLAP_SLACK := deg_to_rad(20.0)  # the thigh swings this far forward before its flap follows (standing, his thighs are about 20 degrees forward of their rest)
+var flaps: Array[Vector2i] = []   # (flap bone, its leg: 0 left, 1 right)
+var _flap_angle: Array[float] = []
+
 var _source := ""  # the model's file, for error messages
 
 
@@ -90,6 +103,11 @@ func _init(skel: Skeleton3D, source: String) -> void:
 		if pad >= 0:
 			pads.append(Vector2i(pad, bone(side + "Arm")))
 	cape = find("CapeSwing")
+	for k in 2:
+		var flap := find("SkirtFlapL" if k == 0 else "SkirtFlapR")
+		if flap >= 0:
+			flaps.append(Vector2i(flap, k))
+			_flap_angle.append(0.0)
 	up = (rest_global[bone("Head")].origin - rest_global[hips].origin).normalized()
 	var across := rest_global[legs[0][0]].origin - rest_global[legs[1][0]].origin
 	to_left = (across - up * across.dot(up)).normalized()
@@ -163,6 +181,42 @@ func swing_cape(dt: float) -> void:
 	_cape_angle = maxf(need, _cape_angle - CAPE_FALL * dt)
 	var swung := Basis(Quaternion(across, -_cape_angle)) * base.basis.orthonormalized()
 	rot[cape] = (hips_g.basis.orthonormalized().inverse() * swung).get_rotation_quaternion().normalized()
+
+
+## The skirt's top flaps go with the thighs (see FLAP_MAX). Needs fresh globals; call it before apply.
+func swing_flaps(dt: float) -> void:
+	if flaps.is_empty():
+		return
+	var hips_g := global[hips]
+	var turn := hips_g.basis.orthonormalized() * rest_global[hips].basis.orthonormalized().inverse()
+	var ahead := turn * fwd
+	ahead = (ahead - up * ahead.dot(up)).normalized()
+	var across := up.cross(ahead).normalized()
+	for k in flaps.size():
+		var flap := flaps[k].x
+		var leg := legs[flaps[k].y]
+		var base := hips_g * (rest_global[hips].affine_inverse() * rest_global[flap])   # the bone with no swing
+		var at := base.origin
+		var along := (base.basis.orthonormalized() * Vector3.UP).normalized()   # (a bone's long axis is its Y)
+		var cloth := atan2(along.dot(ahead), -along.dot(up))
+		var hip := global[leg[0]].origin
+		var knee := global[leg[1]].origin
+		var thigh := (knee - hip).normalized()
+		var thigh_rest := (turn * (rest_global[leg[1]].origin - rest_global[leg[0]].origin)).normalized()
+		var follow := maxf(0.0, atan2(thigh.dot(ahead), -thigh.dot(up)) - atan2(thigh_rest.dot(ahead), -thigh_rest.dot(up)) - FLAP_SLACK)
+		var need := 0.0
+		for t: float in [0.2, 0.35, 0.5, 0.65, 0.8, 1.0]:
+			var rel := hip.lerp(knee, t) - at
+			var b := rel.dot(ahead)
+			var down := -rel.dot(up)
+			var reach := Vector2(b, down).length()
+			if reach < 0.05 or reach > FLAP_REACH:
+				continue
+			need = maxf(need, atan2(b, down) + asin(minf(1.0, FLAP_THIGH / reach)) - cloth)
+		var want := clampf(maxf(need, follow), 0.0, FLAP_MAX)
+		_flap_angle[k] = maxf(want, _flap_angle[k] - FLAP_FALL * dt)
+		var swung := Basis(Quaternion(across, -_flap_angle[k])) * base.basis.orthonormalized()
+		rot[flap] = (hips_g.basis.orthonormalized().inverse() * swung).get_rotation_quaternion().normalized()
 
 
 ## Writes this frame's pose to the skeleton (the shoulder pads first follow their arms, PAD_FOLLOW of the way; the
