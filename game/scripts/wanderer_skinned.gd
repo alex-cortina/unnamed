@@ -452,6 +452,7 @@ func animate(dt: float, w: Wizard) -> void:
 		_sword.dash_arm(dt, _heavy_on and _dash_i >= 0 and _slash_i == _dash_i, _heavy_in, _heavy_t / heavy_key_rate,
 			_arm_w, dash_aim_on, dash_aim)
 	rig.swing_cape(dt)
+	rig.swing_flaps(dt)
 	rig.apply()
 	left_hand.global_position = rig.skeleton.global_transform * rig.global[rig.left[3]].origin
 
