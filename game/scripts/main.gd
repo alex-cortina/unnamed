@@ -309,7 +309,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_2:   # (dev tool: a Shackled in front of him)
 			_spawn_shackled()
 			return
-		if key.pressed and not key.echo and key.keycode == KEY_P:   # (dev tool: pose the Shackled's held punch)
+		if key.pressed and not key.echo and key.keycode == KEY_P:   # (dev tool: freeze the Shackled to pose him: pose_tool.gd)
 			_open_pose_tool()
 			return
 	if event is InputEventMouseMotion:
