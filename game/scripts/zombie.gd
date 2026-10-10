@@ -1,7 +1,7 @@
 class_name Zombie
 extends Node3D
-## The flower zombie (art/models/zombie): the Meshy model with its flowers painted off,
-## rigged by Mixamo, clips made by art/models/zombie/scripts/clips.py. He crawls after
+## The zombie: the Bloomrot (models/bloomrot), a Meshy model rigged by Mixamo, with the old flower
+## zombie's clips (models/zombie) moved onto him by models/bloomrot/scripts/clips.py. He crawls after
 ## `target` for CRAWL_TIME, stands up, then runs at it (Mixamo "Zombie Running"). Within
 ## ATTACK_RANGE he attacks (Mixamo "Zombie Attack"), running on through it (see ATTACK_STOP); the swipe throws him
 ## down, and he gets up and runs at the target again (see SWIPE_END). The player's sword makes him
@@ -15,22 +15,22 @@ signal died
 
 enum State { CRAWL, STAND, RUN, ATTACK, HIT, FALL, SPAWN }
 
-const SCENE := preload("res://assets/characters/zombie/zombie_clips.glb")
+const SCENE := preload("res://assets/characters/bloomrot/bloomrot_clips.glb")
 const SPAWN_DIST := 3.0  # meters in front of the player
 const BLEND := 0.14  # seconds: every clip change blends in over this fixed time
 const STOP_DIST := 1.0  # the crawl stops (and holds still) this close to the target
 
-## The crawl's own speed: 2.26 m per 5.13 s loop (clips.py prints it as STRIDE).
+## The crawl's own speed: 2.43 m per 5.13 s loop (clips.py prints it as STRIDE).
 ## Moving at a clip's own speed keeps his hands and feet from sliding.
-const CRAWL_SPEED := 0.4406
+const CRAWL_SPEED := 0.4732
 const CRAWL_TURN := deg_to_rad(90.0)  # per second
 const CRAWL_TIME := 2.0  # seconds of crawl before he stands (clips.py CRAWL_TIME)
 
 ## The stand-up plays this much faster than Mixamo's (2.35 s long there).
 const STAND_PLAYBACK := 1.5
 
-## The run's own speed: 2.92 m per 0.73 s loop (STRIDE in clips.py).
-const RUN_CLIP_SPEED := 3.9798
+## The run's own speed: 3.13 m per 0.73 s loop (STRIDE in clips.py).
+const RUN_CLIP_SPEED := 4.2747
 ## ... but he runs a little faster than the player (the user's call): RUN_FASTER times his speed, the run clip sped up
 ## to match (RUN_PLAYBACK), so his feet still keep to the ground.
 const RUN_FASTER := 1.1
@@ -85,14 +85,14 @@ const LEGS_RADIUS := 0.3
 ## A hit jumps straight to its reaction's "struck" pose (the snap's fastest frame, IMPACT in
 ## clips.py), with no blend in: he is already struck while the hitstop holds the game
 ## still. (The one exception to "every move blends in": the snap is the point of a hit.)
-const HIT_IMPACT := 0.267
+const HIT_IMPACT := 0.367
 ## The head snap (swing 1's, with a short hitstun) ends here, not at its clip's end: by
 ## then he has mostly recovered (about 70%), and the rest is a slow settle that the blend
 ## into his next move covers. Less to play in the hitstun, so it plays slower (about
 ## 2.1 times, not 3.8).
 const HIT_END := 1.1
-const HIT_LIGHT_IMPACT := 0.233
-const HIT_2_IMPACT := 0.317
+const HIT_LIGHT_IMPACT := 0.367
+const HIT_2_IMPACT := 0.333
 
 ## A sword hit freezes the whole game ("hitstop", so the hit feels heavy) for as many
 ## frames as the attack asks (Wizard.sword_hitstop). Counted in frames, not seconds, so

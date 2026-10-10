@@ -13,7 +13,7 @@ func _check(ok: bool, message: String) -> void:
 func _capture(filename: String) -> void:
 	for _i in 8: await process_frame
 	RenderingServer.force_draw()
-	_check(root.get_texture().get_image().save_png("res://../art/models/element-crystals/" + filename + ".png") == OK, "Capture failed")
+	_check(root.get_texture().get_image().save_png("res://../models/element-crystals/" + filename + ".png") == OK, "Capture failed")
 
 func _run() -> void:
 	root.size = Vector2i(1600, 1000)

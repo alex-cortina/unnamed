@@ -1,0 +1,25 @@
+{
+  "source": "C:\\dev\\unnamed\\models\\wanderer-i\\waist-fix\\runtime-original.glb",
+  "candidate": "C:\\dev\\unnamed\\models\\wanderer-i\\waist-fix\\geometry-candidate.glb",
+  "source_sha256": "41d7f2d8fea6cddf8cd0e4d3460953c6a4097fff3796697e0108151ac43c8157",
+  "candidate_sha256": "e43ad69bf499c5d7aaf70cc5f153ed88bb00a25bfbdd6fbb70cf2a44a9c8844c",
+  "position_vertices_changed": 1241,
+  "normal_vertices_updated": 1499,
+  "max_vertex_displacement_m": 0.05942033124182679,
+  "changed_rest_bounds_gltf_min": [
+    -0.2752782106399536,
+    0.9442735314369202,
+    0.06816183030605316
+  ],
+  "changed_rest_bounds_gltf_max": [
+    -0.07813700288534164,
+    1.1914535760879517,
+    0.1912185400724411
+  ],
+  "changed_byte_count": 20813,
+  "only_position_and_local_normal_bytes_changed": true,
+  "json_rig_animation_textures_uvs_weights_indices_byte_identical": true,
+  "file_size_unchanged": true,
+  "tangents_present": false,
+  "normal_method": "Rotate existing authored normals by the local area-weighted geometric normal change; retain source custom smoothing."
+}

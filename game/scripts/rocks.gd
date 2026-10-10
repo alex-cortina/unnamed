@@ -29,7 +29,7 @@ var smoke: ParticlePool
 var stage: Stage
 var camera: CameraRig
 
-## Its smash (the user's "boulder impact", art/audio/boulder-impact.mp3, trimmed to start on the crack): as it bursts,
+## Its smash (the user's "boulder impact", audio/boulder-impact.mp3, trimmed to start on the crack): as it bursts,
 ## full on an enemy, quieter on a wall or at the end of its flight.
 const IMPACT := preload("res://assets/audio/spells/boulder_impact.ogg")
 const IMPACT_DB := -27.0

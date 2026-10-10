@@ -52,9 +52,9 @@ func _run() -> void:
 			var fraction := float(purple) / float(samples)
 			if fraction > .01:
 				suspect_frames += 1
-				capture.save_png("res://../art/models/element-crystals/transition-suspect-%d-%d.png" % [room, frame])
+				capture.save_png("res://../models/element-crystals/transition-suspect-%d-%d.png" % [room, frame])
 			if frame == 1 or frame == 7:
-				capture.save_png("res://../art/models/element-crystals/transition-%d-%d.png" % [room, frame])
+				capture.save_png("res://../models/element-crystals/transition-%d-%d.png" % [room, frame])
 			print("TRANSITION_FRAME room=%d frame=%d purple=%.5f" % [room,frame,fraction])
 	print("TRANSITION_RENDER: completed six transitions; suspect_frames=%d" % suspect_frames)
 	quit(0)

@@ -16,12 +16,12 @@ extends Node3D
 ##    one (H: Mixamo's "Run To Stop", "run_stop", braking on the left foot, and its mirror
 ##    "run_stop_right"; see stop_tick).
 ##    If the model has a "slash_heavy" clip (H: ActionForge's "Sword Heavy A", retargeted by
-##    art/models/wanderer/scripts/heavy.py), it is the combo's first swing and plays on the
+##    models/wanderer/scripts/heavy.py), it is the combo's first swing and plays on the
 ##    whole body here, over locomotion: a lunge moved by the clip's own root motion (see
 ##    heavy_tick). Clicked mid-sprint, its wind-up first plays on the upper body while the legs
 ##    run on, and the whole body goes over to it as the sprint's left foot plants.
 ## 2. The sword combo, if the model has "slash_1", "slash_2", ... clips (H: Mixamo's
-##    "Sword And Shield Slash", split by art/models/wanderer/scripts/slash.py) and a sword
+##    "Sword And Shield Slash", split by models/wanderer/scripts/slash.py) and a sword
 ##    (add_sword): the playing swing's upper body (spine, neck, head, right arm) laid over
 ##    locomotion; the legs and the left arm stay locomotion's. See request_slash.
 ## 3. The fire arm: wizard.gd's cast pose (the quarterback hold while charging, the

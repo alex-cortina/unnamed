@@ -16,7 +16,7 @@ const ROCK_UP := 1.2        # ... and this high (chest height: about the height 
 const ROCK_GATHER := 0.9   # seconds from the click: his push starts (it lands on ROCK_HOLD; ModelH's boulder cast) ...
 const ROCK_SHOVE := 0.3     # ... and moves it this far forward (m) before it flies
 const ROCK_WALK := 0.4      # of his speed, walking while he holds it (the user's call: he can walk slowly)
-## Its sounds (the user's "earth magic", art/audio/earth-magic.mp3, trimmed): from the click, as it tears up out of
+## Its sounds (the user's "earth magic", audio/earth-magic.mp3, trimmed): from the click, as it tears up out of
 ## the ground (its peak, ROCK_SOUND_PEAK s into it, as it comes free); and again, from its peak, as he hurls it.
 const ROCK_SOUND := preload("res://assets/audio/spells/earth_magic.ogg")
 const ROCK_SOUND_PEAK := 0.24

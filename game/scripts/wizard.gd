@@ -18,11 +18,11 @@ const MOVE_SPEED := 5.2
 const CHARGE_MOVE_MUL := 0.32  # walk slowly while charging
 const MOVE_RESPONSE := 12.0    # accel / decel smoothing rate
 const DASH_TIME := 0.2
-## The dodge's sound (the user's Firefly "prolonged whoosh", art/audio/dodge-fwoosh.wav): a soft fwoosh, at its own
+## The dodge's sound (the user's Firefly "prolonged whoosh", audio/dodge-fwoosh.wav): a soft fwoosh, at its own
 ## speed, starting as the dodge does (trimmed so its loudest moment comes mid-dash, its tail trailing after it).
 const DODGE_SOUND := preload("res://assets/audio/dodge/fwoosh.ogg")
 const DODGE_DB := -24.0
-## A sword hit's sound (the user's "sword blade slicing flesh", art/audio/sword-slicing-flesh.mp3, trimmed to start on
+## A sword hit's sound (the user's "sword blade slicing flesh", audio/sword-slicing-flesh.mp3, trimmed to start on
 ## the impact): played as the blade lands (Zombie._start_hit, also the special's hits), louder than the swing's whoosh.
 ## The finisher deeper, the dash attack sharper, the others each a little different.
 const HIT_SOUND := preload("res://assets/audio/hits/sword_flesh.ogg")

@@ -6,7 +6,7 @@ extends RefCounted
 const SWORD_SCENE := preload("res://assets/weapons/stormrend/stormrend.glb")
 
 
-## The sword under `hand`: the Stormrend (art/models/sword/sword.py makes it from the Meshy model): grip's middle
+## The sword under `hand`: the Stormrend (models/sword/sword.py makes it from the Meshy model): grip's middle
 ## at the origin, the blade down local -Y (tip at -0.98), the cutting edge toward +X (the spiked spine toward -X),
 ## the blade's flat facing Z. Held by the body (WandererSkinned.add_sword).
 static func build_sword(hand: Node3D) -> Node3D:

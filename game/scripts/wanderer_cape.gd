@@ -1,7 +1,7 @@
 class_name WandererCape
 extends RefCounted
 ## Cloth physics for the wanderer's cape (a body that has cape bone chains, wanderer I: its build adds them,
-## art/models/wanderer-i/scripts/build_clean.py --cape-chains). Godot's SpringBoneSimulator3D swings each chain
+## models/wanderer-i/scripts/build_clean.py --cape-chains). Godot's SpringBoneSimulator3D swings each chain
 ## ("CapeN_K": chain N, bone K from the top) after the pose is set each frame, and capsules on the body (hips, back,
 ## legs, arms) push the chains aside, so the arms and legs move the cape instead of going through it. Each capsule is
 ## made thin enough that it does not touch the cape in the rest pose: only a limb moving into the cape pushes it.

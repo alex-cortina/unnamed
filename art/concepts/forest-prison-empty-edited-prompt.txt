@@ -1,0 +1,18 @@
+Tool: Built-in image generation/editing.
+Use case: precise-object-edit.
+Image 1 is the edit target. Carefully edit this exact picture, with maximal preservation of all visible scene details. This is an object and typography removal and higher-resolution restoration, not a redesign.
+
+STYLE: A richly detailed, hand-painted dark fantasy game environment, like a digital painting brought to life. Fully detailed stone with real depth: chunky, broken, weathered blocks. Painterly, cohesive, beautiful. Preserve the attached image's exact style and materials. For this edit, preserve NIGHT and the existing WARM ORANGE TORCHLIGHT; no sunset/daylight and no added vegetation, flowers, decorations or objects.
+
+REMOVE:
+- Every part of the large title along the top, including its stylized central symbol.
+- The entire subtitle line directly below it.
+- The two-line quote below the subtitle, including quote marks and punctuation.
+- The whole caption block in the bottom-left quarter, including its numbered heading, short middle line, and two smaller bottom lines; erase every letter, number, mark and text remnant.
+- The complete hooded man near the lower center, all of his red cape, head, body, arms, legs, equipment, and the blue light in his hand. Remove his cast shadow and blue light spill only where caused by him.
+
+FILL the removed areas with the naturally continuous environment: accurately extend matching stone wall courses, cell bars wherever occluded, matching stone floor slabs, and the same very dark pine forest at the scene's perimeter. Floor where the person stood should match adjacent masonry, cracks, warm torch illumination and ambient shadows. Reconstruct hidden parts plausibly with no seam or patch. The regions under the top and bottom text must show real continuation of this same scene, not blank panels or flat colors.
+
+STRICT INVARIANTS: Keep the exact same prison room shape, dimensions and arrangement; identical stone walls, all barred cell doors and bars, all wooden tables and bench in their existing positions, all three burning torches in their existing locations, foreground wall and gate, stone flooring, dark forest framing, top-down oblique camera angle, framing and scene scale, night atmosphere, contrast, warm orange torchlight and shadows. Change nothing except the requested removals and their necessary inpainting. Do not crop, move objects, add structures, brighten the scene globally, or change the architecture.
+
+OUTPUT: One high-resolution square image, target 2048 x 2048, preserving the full original composition. Sharper faithful detail rather than new design. No text, no letters, no numbers, no logos, no watermarks, no people, no characters, no blue magical light.

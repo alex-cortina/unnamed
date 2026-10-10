@@ -1,6 +1,6 @@
 extends RefCounted
 ## The wanderer (the player's model): the Meshy "hooded wanderer", rigged by Mixamo's auto-rigger
-## (assets/characters/wanderer_i/wanderer_i.glb, built by art/models/wanderer-i/scripts/build_clean.py).
+## (assets/characters/wanderer_i/wanderer_i.glb, built by models/wanderer-i/scripts/build_clean.py).
 ## He stands in Mixamo's idle clip, walks, and runs with Mixamo's "Run Forward", a sprint: moving at
 ## full speed always looks like sprinting, the walk only shows when slow (charging, speeding up).
 ## He holds the placeholder sword in his right hand and swings it in a three-swing combo: first

@@ -1,7 +1,7 @@
 class_name Shackled
 extends Node3D
-## The Shackled (art/models/shackled): a huge prisoner brute, "a heavier enemy". The Meshy model "Ironbound Colossus",
-## rigged by Mixamo, built by art/models/shackled/scripts/build.py. Key 2 puts a new one in front of the player (see
+## The Shackled (models/shackled): a huge prisoner brute, "a heavier enemy". The Meshy model "Ironbound Colossus",
+## rigged by Mixamo, built by models/shackled/scripts/build.py. Key 2 puts a new one in front of the player (see
 ## main.gd). He faces +Z, like the wanderer.
 ## He walks after `target` (Mixamo "Mutant Walking"). Close in, he punches (the user's calls: Mixamo "Right Hook", in
 ## three stages, PUNCH_DAMAGE; see PUNCH_HIT). Further off,
@@ -130,7 +130,7 @@ const LASSO_HAND := 0.35
 const LASSO_ARM := Vector3(0.3, 0.95, 0.0)  # the upper arm, raised
 const CHAIN_HEIGHT := 1.1
 const CHAIN_DROP := 3.0
-## Its links: his chest chain's (art/models/shackled/scripts/chain.py: 5.5 x 9.3 cm, wire 1.6 cm, one every 5.94 cm),
+## Its links: his chest chain's (models/shackled/scripts/chain.py: 5.5 x 9.3 cm, wire 1.6 cm, one every 5.94 cm),
 ## at his size; coloured with the first link's tile of the chest chain's texture.
 const LINK_WIDE := 0.055 * SIZE
 const LINK_LONG := 0.093 * SIZE

@@ -3,7 +3,7 @@ extends Node
 ## The wanderer's own sounds (WandererSkinned's child): his footsteps, and the sword's whoosh with its steel layer.
 ## The body tells it when a foot lands (step) and how far through its cut the swing is (swing_tick).
 
-# ----- footsteps (the user's clip, art/audio/running-footsteps.mp3, cut into single steps: assets/audio/footsteps) -----
+# ----- footsteps (the user's clip, audio/running-footsteps.mp3, cut into single steps: assets/audio/footsteps) -----
 ## A step plays as a foot lands: at these phases of the shared walk/run cycle (measured on the clips: the foot comes
 ## down), blended from the walk's to the run's with the run; and at the run-to-stop's brake step (STOP_LAND).
 const STEP_WALK := Vector2(0.32, 0.82)   # (left, right)
@@ -13,7 +13,7 @@ const STEP_DB_JITTER := 1.5              # ... give or take this much
 const STEP_PITCH := 1.06                  # each up to this much higher or lower in pitch (no two alike)
 const STEP_COUNT := 17
 
-# ----- the sword's whoosh (the user's four Firefly clips, art/audio/sword-swing-N.wav, each trimmed to its swing) -----
+# ----- the sword's whoosh (the user's four Firefly clips, audio/sword-swing-N.wav, each trimmed to its swing) -----
 ## One whoosh per cut (cutting: a swing's strike), its loud part (WHOOSH_SPANS: seconds into the clip) laid over the
 ## cut, start to end: it plays at one steady speed for the whole swing, set as the cut begins by how long that cut
 ## lasts (a fast swing plays it faster and a little higher, a slow one slower and lower; steady, so its pitch never
@@ -37,7 +37,7 @@ static var whoosh_steered := true  # its speed set by the swing's length, or its
 ## Set by the swing's length: a cut WHOOSH_REF s long plays it at its own speed; shorter ones faster (and higher),
 ## longer ones slower (the user: "the same sound every time" felt wrong), within WHOOSH_PITCH; its peak mid-cut.
 const WHOOSH_REF := 0.19
-## The steel layer (the user's "knife slice", art/audio/knife-slice.mp3, trimmed): played with every whoosh, at the
+## The steel layer (the user's "knife slice", audio/knife-slice.mp3, trimmed): played with every whoosh, at the
 ## same speed, its peak (SLICE_PEAK, s into it) at the same moment, a little quieter, so a slash is air and blade
 ## (the whoosh alone sounded "too airy").
 const SLICE := preload("res://assets/audio/sword/blade_slice.ogg")

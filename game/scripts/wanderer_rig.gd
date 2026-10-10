@@ -41,7 +41,7 @@ const PAD_FOLLOW := 0.5
 var pads: Array[Vector2i] = []  # (pad bone, its upper arm)
 const TWIST_SHARE := 0.5   # the forearm's share of its hand's twist (see _share_twist)
 
-## The cloak's swing (a body with a "CapeSwing" bone, wanderer I: art/models/wanderer-i/scripts/cape_bone.py). The
+## The cloak's swing (a body with a "CapeSwing" bone, wanderer I: models/wanderer-i/scripts/cape_bone.py). The
 ## back of the cloak hangs from that bone. Each frame it turns back, about his left-right line, just far enough to
 ## stay behind the rearmost point of his legs (knees, shins, ankles, toes, each with its thickness), so a foot that
 ## kicks up behind him pushes the cloak back and does not go through it. A rule from the pose, not physics: it goes
