@@ -11,7 +11,8 @@ extends Node
 ## still plays.)
 ## The view starts as the game's. Left-drag a body part (of any of them): its far end follows the mouse (it swings at
 ## its joint, like a puppet's), at its own depth, so turning the camera (right-drag) and dragging again moves it in
-## depth. Shift + left-drag: it twists about itself. Wheel: zoom, toward the mouse. R: the selected part back to the
+## depth. Ctrl + left-drag: it twists about itself. Shift + left-drag: the view moves with the mouse (pans, as Shift +
+## middle-drag does in Blender; the user's ask, 2026-10-09). Wheel: zoom, toward the mouse. R: the selected part back to the
 ## frozen pose. Ctrl+Z: undo. H: hide the skeleton's lines, the words, the fog and the colour grade (and show them
 ## again), to see just them for a screenshot (the user's ask, 2026-10-08). P or Esc: back to the game.
 
@@ -26,12 +27,12 @@ const PART_NAMES: PackedStringArray = ["hips", "lower back", "middle back", "che
 	"left upper arm", "left forearm", "left hand", "right shoulder", "right upper arm", "right forearm", "right hand",
 	"left thigh", "left shin", "left foot", "right thigh", "right shin", "right foot"]
 const PICK_PX := 24.0      # a click this close to a part's line (on screen, at 1080 high) picks it
-const TWIST_RATE := 0.5    # degrees per pixel, Shift-dragging
+const TWIST_RATE := 0.5    # degrees per pixel, Ctrl-dragging
 const ORBIT_RATE := 0.006  # radians per pixel, right-dragging
 const MIN_VIEW := 1.2      # metres the view spans top to bottom, zoomed in all the way
 const NONE := Vector2i(-1, -1)  # no part: (enemy, part)
-const HELP := "Left-drag a body part: swing it at its joint\nShift + left-drag: twist it\n" \
-	+ "Right-drag: turn the camera   ·   Wheel: zoom\nR: reset the part   ·   Ctrl+Z: undo   ·   H: hide all this\n" \
+const HELP := "Left-drag a body part: swing it at its joint\nCtrl + left-drag: twist it\n" \
+	+ "Shift + left-drag: move the view   ·   Right-drag: turn the camera   ·   Wheel: zoom\nR: reset the part   ·   Ctrl+Z: undo   ·   H: hide all this\n" \
 	+ "Ctrl+S: save a picture for Claude   ·   P: back to the game"
 const SKETCH_PNG := "user://pose_sketch.png"
 const SKETCH_CFG := "user://pose_sketch.cfg"
@@ -66,7 +67,7 @@ var _toast: Label
 var _toast_count := 0
 var _selected := NONE
 var _hover := NONE
-var _drag := 0  # 0: none, 1: swinging the selected part, 2: twisting it, 3: turning the camera
+var _drag := 0  # 0: none, 1: swinging the selected part, 2: twisting it, 3: turning the camera, 4: moving the view
 var _undo: Array[Dictionary] = []  # {"t": the enemy, "sketch": its sketch before}
 var _yaw := 0.0
 var _pitch := 0.0
@@ -246,6 +247,13 @@ func _zoom(mouse: Vector2, factor: float) -> void:
 		_place_camera()
 
 
+## Moves the view `relative` pixels' worth, so the scene follows the mouse.
+func _pan(relative: Vector2) -> void:
+	var metres := _camera.size / _overlay.get_viewport_rect().size.y   # (the view keeps its height: KEEP_HEIGHT)
+	_center += (-_camera.global_basis.x * relative.x + _camera.global_basis.y * relative.y) * metres
+	_place_camera()
+
+
 func _process(_delta: float) -> void:
 	if not active:
 		return
@@ -284,11 +292,13 @@ func _input(event: InputEvent) -> void:
 		elif button.button_index == MOUSE_BUTTON_RIGHT:
 			_drag = 3 if button.pressed else 0
 		elif button.button_index == MOUSE_BUTTON_LEFT:
-			if button.pressed:
+			if button.pressed and button.shift_pressed:
+				_drag = 4   # (the selection stays as it is)
+			elif button.pressed:
 				_selected = _pick(button.position)
 				if _selected != NONE:
 					_push_undo()
-					_drag = 2 if button.shift_pressed else 1
+					_drag = 2 if button.ctrl_pressed else 1
 			else:
 				_drag = 0
 		_refresh_text()
@@ -303,6 +313,8 @@ func _input(event: InputEvent) -> void:
 				_yaw -= motion.relative.x * ORBIT_RATE
 				_pitch = clampf(_pitch + motion.relative.y * ORBIT_RATE, -0.3, 1.45)
 				_place_camera()
+			4:
+				_pan(motion.relative)
 			_:
 				var hover := _pick(motion.position)
 				if hover != _hover:

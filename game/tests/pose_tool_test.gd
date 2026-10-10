@@ -33,8 +33,10 @@ func _key(code: Key) -> void:
 		Input.flush_buffered_events()
 
 
-func _button(point: Vector2, index: MouseButton, down: bool) -> void:
+func _button(point: Vector2, index: MouseButton, down: bool, shift := false, ctrl := false) -> void:
 	var event := InputEventMouseButton.new()
+	event.shift_pressed = shift
+	event.ctrl_pressed = ctrl
 	event.position = point
 	event.global_position = point
 	event.button_index = index
@@ -144,6 +146,39 @@ func _run() -> void:
 	_check(tool._camera.size < size * 0.7, "the wheel zooms in (%.2f to %.2f)" % [size, tool._camera.size])
 	_check(under.distance_to(under2) < 0.01, "zoom keeps the point under the mouse (%.3f m off)" % under.distance_to(under2))
 
+	# 4b. Shift + left-drag moves the view: the scene follows the mouse, and the selection stays.
+	var keep := tool._selected
+	var spot := tool._center
+	var spot_px := tool._camera.unproject_position(spot)
+	var on_arm := tool._ends_of(Vector2i(tool._targets.size() - 1, PoseTool.PART_NAMES.find("right forearm")))
+	var start := tool._camera.unproject_position(on_arm[0]).lerp(tool._camera.unproject_position(on_arm[1]), 0.6)
+	_check(tool._pick(start) != PoseTool.NONE, "(the Shift-drag starts on a body part)")
+	_button(start, MOUSE_BUTTON_LEFT, true, true)
+	for step in 10:
+		_move(start + Vector2(12.0, 7.0) * (step + 1), Vector2(12.0, 7.0))
+	_button(start + Vector2(120.0, 70.0), MOUSE_BUTTON_LEFT, false, true)
+	var moved := tool._camera.unproject_position(spot) - spot_px
+	_check(moved.distance_to(Vector2(120.0, 70.0)) < 1.0,
+		"Shift + left-drag moves the view with the mouse (a point moved %s px for a 120,70 px drag)" % moved)
+	_check(tool._selected == keep, "Shift + left-drag keeps the selection")
+	_check(last.sk.get_bone_pose_rotation(last_bone).angle_to(last.frozen_rot[last_bone]) < 0.001,
+		"Shift + left-drag on a body part does not pose it")
+
+	# 4c. Ctrl + left-drag twists a part: it turns about itself, its far end stays.
+	var tw := PoseTool.PART_NAMES.find("left forearm")
+	var tline := tool._ends_of(Vector2i(0, tw))
+	var tgrab := tool._camera.unproject_position(tline[0]).lerp(tool._camera.unproject_position(tline[1]), 0.6)
+	var tbone := first_bone_of(tool, 0, tw)
+	var trot := tool._targets[0].sk.get_bone_pose_rotation(tbone)
+	_button(tgrab, MOUSE_BUTTON_LEFT, true, false, true)
+	for step in 10:
+		_move(tgrab + Vector2(6.0 * (step + 1), 0.0), Vector2(6.0, 0.0))
+	_button(tgrab + Vector2(60.0, 0.0), MOUSE_BUTTON_LEFT, false, false, true)
+	var tline2 := tool._ends_of(Vector2i(0, tw))
+	_check(tool._targets[0].sk.get_bone_pose_rotation(tbone).angle_to(trot) > deg_to_rad(10.0),
+		"Ctrl + left-drag twists the part (%.0f°)" % rad_to_deg(tool._targets[0].sk.get_bone_pose_rotation(tbone).angle_to(trot)))
+	_check(tline2[1].distance_to(tline[1]) < 0.01, "... and its far end stays put (%.3f m)" % tline2[1].distance_to(tline[1]))
+
 	# 5. P closes: bones back to the frozen frame, the game goes on, the enemies move again.
 	var first: PoseTool.Target = tool._targets[0]
 	var first_bone := first.bones[PoseTool.PART_NAMES.find("right forearm")]
@@ -179,3 +214,7 @@ func _key_ctrl(code: Key) -> void:
 		event.pressed = down
 		Input.parse_input_event(event)
 		Input.flush_buffered_events()
+
+
+func first_bone_of(tool: PoseTool, t: int, part: int) -> int:
+	return tool._targets[t].bones[part]
