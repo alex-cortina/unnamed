@@ -162,9 +162,6 @@ var _fist_last := Vector3.INF    # where the fist was last frame, in the punch
 var _from_pull := false          # this punch follows a yank (the yank's arm pose fades out under it)
 var _dead := false
 var posing := false  # the pose tool has him (PoseTool): his own _process waits
-var _frozen_pos: PackedVector3Array = []  # per bone, as the pose tool froze him (begin_freeze): its position ...
-var _frozen_rot: Array[Quaternion] = []    # ... rotation ...
-var _frozen_scale: PackedVector3Array = []  # ... and scale
 var _pose_delta: Dictionary[int, Quaternion] = {}  # bone -> the pose tool's change from the clip's hold-end pose
 var _pose_punching: Dictionary[int, bool] = {}  # its bones in his punching arm (PUNCH_ARM: they let go at the swing)
 var _pose_seen := -1  # the pose_version _pose_delta was worked out for
@@ -454,50 +451,6 @@ static func save_pose() -> Error:
 	for bone_name: String in punch_pose:
 		file.set_value("bones", bone_name, punch_pose[bone_name])
 	return file.save(POSE_FILE)
-
-
-# For the pose tool (PoseTool): it holds him in his punch while the user poses him.
-func skeleton() -> Skeleton3D:
-	return _skeleton
-
-
-## Freezes him in the frame he is in (the pose tool, key P; the user's ask, 2026-10-08: "P just pauses the game in
-## whatever frame of the animation he's in, and just let me pose him"): his own _process waits, and his bones' poses
-## are kept, to be put back by end_freeze (the tool's posing is a sketch to show Claude, never part of the game).
-func begin_freeze() -> void:
-	posing = true
-	_frozen_pos.clear()
-	_frozen_rot.clear()
-	_frozen_scale.clear()
-	for b in _skeleton.get_bone_count():
-		_frozen_pos.append(_skeleton.get_bone_pose_position(b))
-		_frozen_rot.append(_skeleton.get_bone_pose_rotation(b))
-		_frozen_scale.append(_skeleton.get_bone_pose_scale(b))
-
-
-## Bone `b`'s rotation as it was frozen.
-func frozen_rotation(b: int) -> Quaternion:
-	if b < _frozen_rot.size():
-		return _frozen_rot[b]
-	return _skeleton.get_bone_pose_rotation(b)
-
-
-## Puts his bones back as they were frozen, and lets him go on from there.
-func end_freeze() -> void:
-	for b in _frozen_rot.size():
-		_skeleton.set_bone_pose_position(b, _frozen_pos[b])
-		_skeleton.set_bone_pose_rotation(b, _frozen_rot[b])
-		_skeleton.set_bone_pose_scale(b, _frozen_scale[b])
-	_frozen_pos.clear()
-	_frozen_rot.clear()
-	_frozen_scale.clear()
-	posing = false
-
-
-## What he is frozen in: the clip and the time into it.
-func frozen_clip() -> String:
-	return "%s at %.2f s" % [_anim.current_animation, _anim.current_animation_position] \
-		if _anim.current_animation != "" else "no clip"
 
 
 func begin_posing() -> void:

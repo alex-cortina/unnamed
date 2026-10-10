@@ -58,13 +58,21 @@ const SWIPE_REACH := 1.5
 const SWIPE_CONE := deg_to_rad(70.0)
 const SWIPE_DAMAGE := 33.0
 ## The swipe throws him down (the user's call): once its follow-through ends (SWIPE_END s in), he falls over FALL_TIME s
-## (for now faked: blended into the stand-up's first pose, lying down; a real fall clip is to come), sliding on with his
-## momentum (slowing FALL_SLOW m/s each second), lies FALL_LIE s, then stands up and runs again. While down his hits
-## are ignored, as on the ground before he first stands.
+## (`fall`: Mixamo's "Fall Flat", its fall only, played to fit FALL_TIME, blending in over BLEND; the user's ask,
+## 2026-10-09), sliding on with his momentum (slowing FALL_SLOW m/s each second), then lies FALL_LIE s, easing over it
+## into the stand-up's first pose (the fall ends far from it: a BLEND-long change would jump), then stands up and runs
+## again. While down his hits are ignored, as on the ground before he first stands.
 const SWIPE_END := 1.1
 const FALL_TIME := 0.4
 const FALL_LIE := 0.35
 const FALL_SLOW := 8.0
+## His arms come into the fall slower than the rest of him: over FALL_ARM_BLEND s (eased), from where the swipe would
+## have taken them, not BLEND's 0.14 s (the user's ask, 2026-10-09: "his arms kind of snap into the falling animation
+## from his swipe"; measured: the fall starts with his arms flung up, far from the swipe's end, so in BLEND they turned
+## up to 249 degrees a frame, summed over FALL_ARMS, against the swipe's own 45-56).
+const FALL_ARM_BLEND := 0.3
+const FALL_ARMS: Array[String] = ["LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm",
+	"RightForeArm", "RightHand"]
 
 ## Several of them do not bunch into one (the user's call): no two stand nearer than BODY_GAP m (they push each other
 ## apart), and running at the target each makes for his own place round it (RING m out), their places shared out
@@ -159,6 +167,9 @@ var _cut_hit := false  # this cut has hit him already (one hit per cut)
 var health := MAX_HEALTH
 var _swiped := false  # this attack's swipe has come (it hits once)
 var _fall_t := 0.0     # seconds since he began to fall
+var _fall_lying := false  # he is down: easing into the stand-up's first pose
+var _fall_from := 0.0     # the attack clip's time he began to fall at
+var _fall_arms: Array[Vector2i] = []  # FALL_ARMS: bone, and its rotation track in the attack clip (-1: none)
 var _on_spot := true   # he is round the target where his place is (see _surround_goal): he may swipe
 var _stun_left := 0.0  # seconds of hitstun left (Wizard.sword_hitstun), while in HIT
 static var _stop_until := -1  # the process frame the hitstop ends on, or -1: none
@@ -218,6 +229,16 @@ func _init() -> void:
 			elif _run_clip.track_get_type(t) == Animation.TYPE_POSITION_3D:
 				pos = t
 		_legs.append(Vector3i(b, rot, pos))
+	var attack_clip := _anim.get_animation("attack")
+	for bone_name in FALL_ARMS:
+		var b := _find_bone(bone_name)
+		if b < 0:
+			continue
+		var rot := -1
+		for t in attack_clip.get_track_count():
+			if attack_clip.track_get_path(t).get_concatenated_subnames() == _skeleton.get_bone_name(b) 					and attack_clip.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+				rot = t
+		_fall_arms.append(Vector2i(b, rot))
 	_anim.play("crawl")
 
 
@@ -292,8 +313,13 @@ func _process(dt: float) -> void:
 				_start_fall()
 		State.FALL:
 			_fall_t += dt
+			if _fall_t < FALL_ARM_BLEND:
+				_arms_into_fall()
 			_attack_speed = maxf(0.0, _attack_speed - FALL_SLOW * dt)
 			position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _attack_speed * dt
+			if not _fall_lying and _fall_t >= FALL_TIME:
+				_fall_lying = true
+				_play("stand_up", 0.0, FALL_LIE)  # (its first pose, held: he eases into it while he lies)
 			if _fall_t >= FALL_TIME + FALL_LIE:
 				_start_stand()
 		State.HIT:
@@ -418,12 +444,26 @@ func _chase(dt: float, speed: float, turn_rate: float, playback: float) -> void:
 	position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed * dt
 
 
-## Down he goes (see SWIPE_END): into the stand-up's first pose, held.
+## Down he goes (see SWIPE_END): the fall clip, fitted to FALL_TIME.
 func _start_fall() -> void:
 	_state = State.FALL
 	_fall_t = 0.0
+	_fall_lying = false
+	_fall_from = _anim.current_animation_position
 	_anim.speed_scale = 1.0
-	_play("stand_up", 0.0, FALL_TIME)  # (from its start, not moving on: he blends down into it)
+	_play("fall", _anim.get_animation("fall").length / FALL_TIME)
+
+
+## His arms, early in the fall: from where the swipe would have them now, eased into the fall's (FALL_ARM_BLEND).
+func _arms_into_fall() -> void:
+	var attack_clip := _anim.get_animation("attack")
+	var w := smoothstep(0.0, FALL_ARM_BLEND, _fall_t)
+	var at := minf(_fall_from + _fall_t, attack_clip.length)
+	for arm in _fall_arms:
+		if arm.y < 0:
+			continue
+		var swipe := attack_clip.rotation_track_interpolate(arm.y, at)
+		_skeleton.set_bone_pose_rotation(arm.x, swipe.slerp(_skeleton.get_bone_pose_rotation(arm.x), w))
 
 
 func _start_stand() -> void:
@@ -807,7 +847,7 @@ func _hurt(amount: float, push: Vector3) -> bool:
 	return true
 
 
-## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
+## He bursts apart (BoneBurst: his body's own parts, or bones), flying on the way the blow went, and is gone.
 func _die(push: Vector3) -> void:
 	if _dead:
 		return
@@ -821,7 +861,11 @@ func _die(push: Vector3) -> void:
 		if b >= 0:
 			bones[bone_name] = b
 	var flat := Vector3(push.x, 0.0, push.z)
-	get_parent().add_child(BoneBurst.new(_skeleton, bones, flat.normalized() if flat.length() > 0.01 else Vector3.ZERO))
+	var way := flat.normalized() if flat.length() > 0.01 else Vector3.ZERO
+	if _meshes.size() > 1:   # (his model is cut into parts: they fly apart, his own body)
+		get_parent().add_child(BoneBurst.from_body(_skeleton, _meshes, way))
+	else:
+		get_parent().add_child(BoneBurst.new(_skeleton, bones, way))
 	queue_free()
 
 
