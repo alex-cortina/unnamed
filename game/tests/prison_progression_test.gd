@@ -31,6 +31,13 @@ func _enemies() -> Array[Zombie]:
 			result.append(node as Zombie)
 	return result
 
+func _shackled() -> Array[Shackled]:
+	var result: Array[Shackled] = []
+	for node in get_nodes_in_group(&"enemies"):
+		if node is Shackled:
+			result.append(node as Shackled)
+	return result
+
 func _capture(main: Main, filename: String) -> void:
 	if not "--capture" in OS.get_cmdline_user_args():
 		return
@@ -62,10 +69,19 @@ func _run() -> void:
 		var enemies := _enemies()
 		for zombie in enemies:
 			zombie.set_process(false)
+		var shackled := _shackled()
+		for s in shackled:
+			s.set_process(false)
 		_check(PrisonRun.room_number == room, "Wrong room number")
 		_check(stage.gate_hall == (room > 1), "Wrong room geometry")
 		_check(enemies.size() == PrisonRun.ENEMY_COUNTS[room - 1], "Wrong zombie count")
-		_check(encounter.remaining == enemies.size(), "Wrong remaining count")
+		_check(shackled.size() == PrisonRun.SHACKLED_COUNTS[room - 1], "Wrong Shackled count")
+		_check(encounter.remaining == enemies.size() + shackled.size(), "Wrong remaining count")
+		for s in shackled:
+			_check(s.position.distance_to(main._wizard.position) >= 3.0, "Shackled spawned on player")
+			_check(stage.constrain_enemy(s.position, s.position).distance_to(s.position) < 0.01, "Shackled spawn intersects obstacle")
+			for zombie in enemies:
+				_check(s.position.distance_to(zombie.position) > 0.5, "Shackled spawned on a zombie")
 		_check(encounter._music.playing and (encounter._music.stream as AudioStreamOggVorbis).loop, "Combat music must play from room 1 onwards")
 		if room >= 2:
 			_check(absf(encounter._music.get_playback_position() - PrisonRun.combat_music_position) < 1.0 and PrisonRun.combat_music_position > 1.0, "Next room did not resume saved music position")
@@ -139,6 +155,10 @@ func _run() -> void:
 		encounter._music.seek(float(room) * 7.0)
 		await create_timer(0.10).timeout
 		var cutoff := encounter._music.get_playback_position()
+		# The Shackled die first; the gate must stay locked for the zombies.
+		for s in shackled:
+			s._die(Vector3.RIGHT)
+			_check(not encounter.can_exit() and encounter._music.playing, "Wave cleared with zombies left")
 		# Damage through the real death path; the gate must wait for the final kill.
 		for i in enemies.size():
 			var zombie := enemies[i]

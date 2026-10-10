@@ -8,6 +8,7 @@ static var rock_unlocked := false
 static var health := 100.0
 static var max_health := 100.0
 const ENEMY_COUNTS: Array[int] = [1, 3, 6, 12, 16, 20, 30]
+const SHACKLED_COUNTS: Array[int] = [0, 0, 1, 2, 3, 3, 4]  # (on top of the zombies: the user's call, 2026-10-09)
 static var room_number := 1
 static var mana := 100.0
 static var combat_music_position := 0.0

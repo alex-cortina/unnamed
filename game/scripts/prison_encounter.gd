@@ -43,7 +43,19 @@ func _ready() -> void:
 	layer.add_child(_label)
 	add_child(layer)
 	var count := PrisonRun.ENEMY_COUNTS[PrisonRun.room_number - 1]
-	for point in arena.encounter_positions(count):
+	var shackled_count := PrisonRun.SHACKLED_COUNTS[PrisonRun.room_number - 1]
+	var points := arena.encounter_positions(count + shackled_count)
+	for i in shackled_count:  # (the Shackled take the last points; they stand at once, with no rise: the user's call)
+		var point := points[points.size() - 1]
+		points.resize(points.size() - 1)
+		var shackled := Shackled.new()
+		shackled.target = player
+		shackled.arena = arena
+		shackled.position = point
+		shackled.rotation.y = atan2(player.position.x - point.x, player.position.z - point.z)
+		track(shackled)
+		world.add_child(shackled)
+	for point in points:
 		var zombie := Zombie.new()
 		zombie.target = player
 		zombie.arena = arena
@@ -57,11 +69,11 @@ func _ready() -> void:
 	_update_label()
 
 
-## Debug-spawned enemies also keep the room locked until dead.
-func track(zombie: Zombie) -> void:
+## Debug-spawned enemies also keep the room locked until dead. `enemy` is a Zombie or a Shackled (both have `died`).
+func track(enemy: Node3D) -> void:
 	remaining += 1
 	cleared = false
-	zombie.died.connect(_enemy_died, CONNECT_ONE_SHOT)
+	enemy.connect(&"died", _enemy_died, CONNECT_ONE_SHOT)
 	if _started:
 		if not _music.playing and not _defeated:
 			_elapsed = 0.0
@@ -117,4 +129,4 @@ func _update_label() -> void:
 	elif cleared:
 		_label.text = prefix + (" · Take the crystal — choose an ability" if not reward_claimed else (" · Run complete — top gate returns to title" if PrisonRun.room_number == 7 else " · Room clear — click the top gate"))
 	else:
-		_label.text = prefix + " · %d %s remaining · Exit locked" % [remaining, "zombie" if remaining == 1 else "zombies"]
+		_label.text = prefix + " · %d %s remaining · Exit locked" % [remaining, "enemy" if remaining == 1 else "enemies"]
