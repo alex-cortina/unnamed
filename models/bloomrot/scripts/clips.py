@@ -55,8 +55,9 @@
 #  - For each hit it prints IMPACT: the time of the snap's fastest frame, the "struck"
 #    pose. The game jumps a hit straight to it (zombie.gd HIT_IMPACT, HIT_2_IMPACT), so he
 #    is already struck while the hitstop holds the game still.
-import bpy, math, os, sys
+import bpy, json, math, os, sys
 from mathutils import Matrix, Quaternion, Vector
+
 from bpy_extras import anim_utils
 
 OUT = sys.argv[sys.argv.index('--') + 1]
@@ -130,6 +131,38 @@ if os.environ.get("BLOOMROT_RESKIN", "1") == "1":
     import upper_body
     upper_body.FADE_FROM, upper_body.FADE_TO = FADE_FROM, FADE_TO
     upper_body.rebuild(arm, mesh)
+# His left eye socket like his right (the user's ask, 2026-10-09: "on his left eye here, it's colored beige when it
+# should be brown ... It should be like his other eye"): Meshy painted that socket's floor beige (seen unlit too: the
+# paint, not the light), on texels its atlas also uses for his brow and rim (painting them put brown spots there). So
+# the beige triangles' faces take the UVs of one even, dark-brown piece inside his right socket instead (it was the most
+# even: the right socket also has olive spots) (../eye-fix.json: their corners, picked in
+# his rest pose: within 3.5 cm of the socket's dark middle, facing in toward it and not down, and light; and those UVs).
+# (Matched by corners: a four-sided face here is two triangles in the game.)
+eye = json.load(open(os.path.join(HERE, "..", "eye-fix.json")))
+from mathutils.kdtree import KDTree
+kd = KDTree(len(mesh.data.vertices))
+for v in mesh.data.vertices:
+    kd.insert(v.co, v.index)
+kd.balance()
+vert_polys = {}
+for poly in mesh.data.polygons:
+    for v in poly.vertices:
+        vert_polys.setdefault(v, set()).add(poly.index)
+uv_layer = mesh.data.uv_layers.active.data
+eye_faces = set()
+for tri in eye["fix"]:
+    corners = []
+    for p in tri:
+        co, i, dist = kd.find(Vector(p))
+        if dist < 1e-4:
+            corners.append(i)
+    if len(corners) == 3:
+        eye_faces |= vert_polys[corners[0]] & vert_polys[corners[1]] & vert_polys[corners[2]]
+for n, f in enumerate(sorted(eye_faces)):
+    src = eye["source"][n % len(eye["source"])]
+    for k, li in enumerate(mesh.data.polygons[f].loop_indices):
+        uv_layer[li].uv = src[k % 3]
+print("EYE %d faces (from %d triangles) take the right eye's UVs" % (len(eye_faces), len(eye["fix"])))
 # parents before children (sample works down the tree)
 bones = sorted((b.name for b in arm.data.bones), key=lambda n: len(arm.data.bones[n].parent_recursive))
 hips_rest = arm.data.bones[HIPS].matrix_local
