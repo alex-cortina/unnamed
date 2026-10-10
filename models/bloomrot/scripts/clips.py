@@ -78,6 +78,15 @@ HIT_SNAP = 0.25  # radians per frame (summed over the bones): the hit's snap has
 HIT_LEAD = 2  # frames kept before that
 HIT_BIG = 1.6  # how much bigger the flinch is than the source's
 HIT_LIGHT = 0.8  # ... and the muted one (hit_light): half as big as `hit`
+# The overhand blow (the user's ask, 2026-10-09: "more of an upper-hand sort of swipe", straight down from above): his
+# right arm rises over his head from OVER_FROM s to the swing's start, slams down to the hit (SWIPE_AT s: zombie.gd's,
+# kept), stays down in front until he falls (SWIPE_END s), then eases back over OVER_BACK s. Directions in the rig's
+# space: he faces -Y, his right is -X, up is +Z.
+OVER_FROM, SWIPE_AT, SWIPE_END, OVER_BACK = 0.15, 0.92, 1.1, 0.5
+OVER_UPPER = (-0.25, 0.25, 0.93)    # upper arm, raised: up, a little out and back
+OVER_FORE = (-0.10, 0.80, 0.55)     # forearm, raised: bent back behind his head
+HIT_UPPER = (-0.10, -0.70, -0.70)   # upper arm at the hit: forward and 45 degrees down (at 30 it ended level: he leans)
+HIT_FORE = (0.0, -0.55, -0.83)      # forearm at the hit: on along it, a little lower
 FALL_FROM, FALL_TO = 0.55, 1.10  # seconds into "Fall Flat": from the top of his stumble to flat on the ground
 HIT_BIG_BONES = ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm')
 
@@ -390,6 +399,58 @@ while f < af1:
 src_frames.append(float(af1))
 attack = [sample(attack_arm, f) for f in src_frames]
 bigger(attack, ['mixamorig:RightArm', 'mixamorig:RightForeArm'], RIGHT_ARM_BIG)
+
+
+def smooth(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3.0 - 2.0 * x)
+
+
+def over_the_top(a, b, s):
+    """A direction s of the way from `a` to `b` (0..1), swinging in the forward-up plane over the top (back, up,
+    forward, down: an overhand blow), not straight across (the raised forearm and the struck one point nearly apart)."""
+    ang = lambda d: math.atan2(d.z, -d.y)   # 0: forward, 90 deg: up, 180 deg: back
+    t = ang(a) + (ang(b) - ang(a)) * s
+    r_ = (1.0 - s) * Vector((0.0, a.y, a.z)).length + s * Vector((0.0, b.y, b.z)).length
+    return Vector((a.x + (b.x - a.x) * s, -math.cos(t) * r_, math.sin(t) * r_)).normalized()
+
+
+def overhand(frames):
+    """The right arm aimed through the overhand blow (OVER_*, HIT_*): per key, a target for the upper arm and the
+    forearm and how much of it to take; each bone turns from the clip's own pose toward it (its parents as posed)."""
+    peak = next(i for i, f in enumerate(src_frames) if f >= SWIPE_FROM)
+    hit, down = round(SWIPE_AT * fps), round(SWIPE_END * fps)
+    back, start = down + round(OVER_BACK * fps), round(OVER_FROM * fps)
+    over_u, over_f = Vector(OVER_UPPER).normalized(), Vector(OVER_FORE).normalized()
+    hit_u, hit_f = Vector(HIT_UPPER).normalized(), Vector(HIT_FORE).normalized()
+    chain = ['mixamorig:RightArm', 'mixamorig:RightForeArm']
+    for i, (pose, hips) in enumerate(frames):
+        if i < peak:
+            w, tu, tf = smooth((i - start) / max(1, peak - start)), over_u, over_f
+        elif i < hit:
+            s = ((i - peak) / max(1, hit - peak)) ** 2   # (speeding up as it comes down)
+            w, tu, tf = 1.0, over_the_top(over_u, hit_u, s), over_the_top(over_f, hit_f, s)
+        elif i < down:
+            w, tu, tf = 1.0, hit_u, hit_f
+        else:
+            w, tu, tf = 1.0 - smooth((i - down) / max(1, back - down)), hit_u, hit_f
+        if w <= 0.0:
+            continue
+        world = {}
+        for n in bones:
+            b = arm.data.bones[n]
+            up = rest_rot[n] if b.parent is None else world[b.parent.name] @ rest_rot[b.parent.name].inverted() @ rest_rot[n]
+            loc, rot = pose[n]
+            want = up @ rot
+            if n in chain:
+                aim = (tu, tf)[chain.index(n)]
+                turn = (want @ Vector((0.0, 1.0, 0.0))).rotation_difference(aim)
+                want = Quaternion().slerp(turn, w) @ want
+                pose[n] = (loc, up.inverted() @ want)
+            world[n] = want
+
+
+overhand(attack)
 write("attack", attack, lambda i, h: Vector())
 arm.animation_data.action = bpy.data.actions["attack"]
 hands, reach_fwd = [], 0.0
