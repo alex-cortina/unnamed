@@ -58,9 +58,10 @@ const SWIPE_REACH := 1.5
 const SWIPE_CONE := deg_to_rad(70.0)
 const SWIPE_DAMAGE := 33.0
 ## The swipe throws him down (the user's call): once its follow-through ends (SWIPE_END s in), he falls over FALL_TIME s
-## (for now faked: blended into the stand-up's first pose, lying down; a real fall clip is to come), sliding on with his
-## momentum (slowing FALL_SLOW m/s each second), lies FALL_LIE s, then stands up and runs again. While down his hits
-## are ignored, as on the ground before he first stands.
+## (`fall`: Mixamo's "Fall Flat", its fall only, played to fit FALL_TIME, blending in over BLEND; the user's ask,
+## 2026-10-09), sliding on with his momentum (slowing FALL_SLOW m/s each second), then lies FALL_LIE s, easing over it
+## into the stand-up's first pose (the fall ends far from it: a BLEND-long change would jump), then stands up and runs
+## again. While down his hits are ignored, as on the ground before he first stands.
 const SWIPE_END := 1.1
 const FALL_TIME := 0.4
 const FALL_LIE := 0.35
@@ -159,6 +160,7 @@ var _cut_hit := false  # this cut has hit him already (one hit per cut)
 var health := MAX_HEALTH
 var _swiped := false  # this attack's swipe has come (it hits once)
 var _fall_t := 0.0     # seconds since he began to fall
+var _fall_lying := false  # he is down: easing into the stand-up's first pose
 var _on_spot := true   # he is round the target where his place is (see _surround_goal): he may swipe
 var _stun_left := 0.0  # seconds of hitstun left (Wizard.sword_hitstun), while in HIT
 static var _stop_until := -1  # the process frame the hitstop ends on, or -1: none
@@ -294,6 +296,9 @@ func _process(dt: float) -> void:
 			_fall_t += dt
 			_attack_speed = maxf(0.0, _attack_speed - FALL_SLOW * dt)
 			position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * _attack_speed * dt
+			if not _fall_lying and _fall_t >= FALL_TIME:
+				_fall_lying = true
+				_play("stand_up", 0.0, FALL_LIE)  # (its first pose, held: he eases into it while he lies)
 			if _fall_t >= FALL_TIME + FALL_LIE:
 				_start_stand()
 		State.HIT:
@@ -418,12 +423,13 @@ func _chase(dt: float, speed: float, turn_rate: float, playback: float) -> void:
 	position += Vector3(sin(rotation.y), 0.0, cos(rotation.y)) * speed * dt
 
 
-## Down he goes (see SWIPE_END): into the stand-up's first pose, held.
+## Down he goes (see SWIPE_END): the fall clip, fitted to FALL_TIME.
 func _start_fall() -> void:
 	_state = State.FALL
 	_fall_t = 0.0
+	_fall_lying = false
 	_anim.speed_scale = 1.0
-	_play("stand_up", 0.0, FALL_TIME)  # (from its start, not moving on: he blends down into it)
+	_play("fall", _anim.get_animation("fall").length / FALL_TIME)
 
 
 func _start_stand() -> void:

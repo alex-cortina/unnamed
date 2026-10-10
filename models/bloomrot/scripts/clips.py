@@ -78,6 +78,7 @@ HIT_SNAP = 0.25  # radians per frame (summed over the bones): the hit's snap has
 HIT_LEAD = 2  # frames kept before that
 HIT_BIG = 1.6  # how much bigger the flinch is than the source's
 HIT_LIGHT = 0.8  # ... and the muted one (hit_light): half as big as `hit`
+FALL_FROM, FALL_TO = 0.55, 1.10  # seconds into "Fall Flat": from the top of his stumble to flat on the ground
 HIT_BIG_BONES = ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -109,6 +110,7 @@ bpy.context.view_layer.objects.active = arm
 zs = [(mesh.matrix_world @ v.co).z for v in mesh.data.vertices]
 k = HEIGHT / (max(zs) - min(zs))
 fit = Matrix.Translation((0, 0, -min(zs) * k)) @ Matrix.Scale(k, 4)
+RIG_SCALE = k   # (kept: the fall's source needs it later, and `k` is used again below)
 arm.matrix_world = fit @ arm.matrix_world
 mesh.matrix_world = fit @ mesh.matrix_world
 print("SIZE scaled x %.1f to %.2f m, lifted %.3f m" % (k, HEIGHT, -min(zs) * k))
@@ -179,7 +181,8 @@ walk_arm, extra3 = import_fbx("zombie-walk.fbx")
 attack_arm, extra4 = import_fbx("zombie-attack.fbx")
 hit_arm, extra5 = import_fbx("zombie-hit.fbx")
 hit2_arm, extra6 = import_fbx("zombie-hit-2.fbx")
-for o in extra + extra2 + extra3 + extra4 + extra5 + extra6:
+fall_arm, extra7 = import_fbx(os.path.join(HERE, "..", "mixamo", "bloomrot-fall-flat.fbx"))
+for o in extra + extra2 + extra3 + extra4 + extra5 + extra6 + extra7:
     bpy.data.objects.remove(o)
 # the crawl's source: a second copy at FBX scale, like the others
 crawl_arm, extra = import_fbx("zombie-crawl.fbx")
@@ -190,6 +193,15 @@ for o in extra:
 def hips_height(src):
     return (src.matrix_world @ src.data.bones[HIPS].head_local).z
 
+
+# the fall's source: his own Mixamo rig, at 1/100 size as above. Its rest pose has the hips near the floor and its
+# clip lifts them to standing, so it is lifted to his rest hips' height (sample() scales the hips' travel by the two
+# rest heights) and that lift is taken back out of the clip (FALL_LIFT), so the hips' real heights stay.
+fall_arm.matrix_world = Matrix.Scale(RIG_SCALE, 4) @ fall_arm.matrix_world
+bpy.context.view_layer.update()
+FALL_LIFT = hips_height(arm) - hips_height(fall_arm)
+fall_arm.matrix_world = Matrix.Translation((0, 0, FALL_LIFT)) @ fall_arm.matrix_world
+bpy.context.view_layer.update()
 
 print("HIPS height: Bloomrot %.3f m, old zombie %.3f m -> clips' travel x %.3f" % (
     hips_height(arm), hips_height(crawl_arm), hips_height(arm) / hips_height(crawl_arm)))
@@ -415,10 +427,24 @@ hit_clip("hit", hit_arm, False)
 hit_clip("hit_light", hit_arm, False, HIT_LIGHT)
 hit_clip("hit_2", hit2_arm, True)
 
-for o in (run_arm, stand_arm, crawl_arm, walk_arm, attack_arm, hit_arm, hit2_arm):
+# `fall` ("Fall Flat", Mixamo, on the Bloomrot himself; the user's ask, 2026-10-09: "blend that into his fall animation
+# after he swings"): only its fall, FALL_FROM..FALL_TO s (before it, he stumbles 2 m forward; after it, he lies and
+# twitches). The game plays it over its own fall time (zombie.gd FALL_TIME: the timing stays, the clip fits it, the
+# user's call) and slides him on itself, so its forward travel is taken out (the hips stay over the rig: the source has
+# stumbled 2 m by then). It prints FALL.
+fa0, fa1 = (int(f) for f in fall_arm.animation_data.action.frame_range)
+fall = [sample(fall_arm, f) for f in range(fa0 + round(FALL_FROM * fps), fa0 + round(FALL_TO * fps) + 1)]
+write("fall", fall, lambda i, h: -flat(h) - Vector((0.0, 0.0, FALL_LIFT)))   # (over his feet, as the attack starts)
+print("FALL source %.2f..%.2f s: %d frames (%.3f s at %d fps); its end pose to the stand-up's first: %.2f (summed turns);"
+      " hips %.2f -> %.2f m up (the source rig's, lifted %.2f: %.2f -> %.2f)" % (
+    FALL_FROM, FALL_TO, len(fall), (len(fall) - 1) / fps, fps, pose_gap(fall[-1][0], stand[0][0]), fall[0][1].z - FALL_LIFT,
+    fall[-1][1].z - FALL_LIFT, FALL_LIFT, *[(sc.frame_set(f), (fall_arm.matrix_world @ fall_arm.pose.bones[HIPS].head).z)[1]
+                     for f in (fa0 + round(FALL_FROM * fps), fa0 + round(FALL_TO * fps))]))
+
+for o in (run_arm, stand_arm, crawl_arm, walk_arm, attack_arm, hit_arm, hit2_arm, fall_arm):
     bpy.data.objects.remove(o)
 for a in list(bpy.data.actions):
-    if a.name not in ("crawl", "run", "stand_up", "attack", "hit", "hit_light", "hit_2"):
+    if a.name not in ("crawl", "run", "stand_up", "attack", "hit", "hit_light", "hit_2", "fall"):
         bpy.data.actions.remove(a)
 arm.animation_data.action = bpy.data.actions["crawl"]
 sc.frame_start, sc.frame_end = 1, len(crawl)
