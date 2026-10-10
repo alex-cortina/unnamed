@@ -1,20 +1,20 @@
 class_name DebugAbilities
 extends CanvasLayer
 ## Dev tool (key F1): every ability in the game at once, as a grid: the elements down the side (ElementCatalog), the
-## columns across (the six ability slots, CLAUDE.md: weapon, dash, spell, magical attack, special spell, ultimate). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
+## columns across (the ability slots, CLAUDE.md: weapon, dash, spell, special, ultimate). Click one to take it, as a crystal's pick does (ElementalAbilities.equip:
 ## again ranks it up); its rank shows on it, and the ones held now are lit. A row above holds the base kit: the
 ## "None" to empty a slot, and earth's boulder throw (the spell slot's own: it clears the slot back to it). Hover for its text.
 ## Below it, the dev settings: a zombie, hurt and heal (also keys 1, 2, 3), the swing sound tests, and where the mana
 ## bar sits. It pauses the game while open.
 
 const KEY := KEY_F1
-const CELL := Vector2(180, 54)  # (six columns across a 1280-wide screen)
-## The grid's columns, in the user's order (the six ability slots; the magical attack after the spell, the user's call).
-## "special" is the magical attack (key Q: the sword's special move); the special spell (E) and the ultimate (X) have no
-## abilities yet.
-const COLUMNS: Array[StringName] = [&"weapon", &"dash", &"spell", &"special", &"special_spell", &"ultimate"]
+const CELL := Vector2(180, 54)  # (five columns across a 1280-wide screen)
+## The grid's columns, in the user's order (the special after the spell, the user's call). "special" is the sword's
+## special move (key Q; 2026-10-09, the user's call: no special spell column, Maelstrom hidden: ElementCatalog); the
+## ultimate (X) has no abilities yet.
+const COLUMNS: Array[StringName] = [&"weapon", &"dash", &"spell", &"special", &"ultimate"]
 const HEADERS: Dictionary[StringName, String] = {&"weapon": "Weapon (left click)", &"dash": "Dash", &"spell": "Spell (right click)",
-	&"special": "Magical Attack (Q)", &"special_spell": "Special Spell (E)", &"ultimate": "Ultimate (X)"}
+	&"special": "Special (Q)", &"ultimate": "Ultimate (X)"}
 const COMING: Array[StringName] = [&"ultimate"]  # (no abilities yet: every cell "(none yet)")
 const ROWS: Array[StringName] = [&"water", &"life", &"holy", &"cold", &"fire", &"lightning"]  # (the menu's row order, after earth)
 const DEV_CELL := Vector2(195, 34)  # (the dev row's smaller buttons)
@@ -96,24 +96,16 @@ func _rebuild() -> void:
 	_grid.add_child(_label(""))
 	for column in COLUMNS:
 		_grid.add_child(_label(HEADERS[column]))
-	# None per slot (the spell slot: no spell at all, not even the boulder); the special: the sword's own, always held
+	# None per slot (the spell slot: no spell at all, not even the boulder); the special: the sword's own
 	_grid.add_child(_label("None"))
 	for column in COLUMNS:
 		if column in COMING:
 			_grid.add_child(_none_yet("base"))
 			continue
-		if column == &"special_spell":
-			var nothing := _held(column) == &""
-			_grid.add_child(_button("None" + (" (held)" if nothing else ""), Color(0.5, 0.5, 0.5), nothing,
-				"Nothing on this slot.", _clear.bind(column)))
-			continue
 		if column == &"special":
-			var sword := _button("Sword Special (held)", Color(0.5, 0.5, 0.5), true,
-				"Key Q: a dash forward into a wide slash. Every element's special replaces it, once there are some.", func() -> void: pass)
-			sword.disabled = true   # (always held: shown lit, not greyed out)
-			sword.add_theme_stylebox_override("disabled", sword.get_theme_stylebox("normal"))
-			sword.add_theme_color_override("font_disabled_color", sword.get_theme_color("font_color"))
-			_grid.add_child(sword)
+			var plain := _held(column) == &""
+			_grid.add_child(_button("Sword Special" + (" (held)" if plain else ""), Color(0.5, 0.5, 0.5), plain,
+				"Key Q: a dash forward into a wide slash. An element's special replaces it.", _clear.bind(column)))
 			continue
 		var empty := _held(column) == &"" and (column != &"spell" or not caster.rock_unlocked)
 		_grid.add_child(_button("None" + (" (held)" if empty else ""), Color(0.5, 0.5, 0.5), empty,
@@ -131,11 +123,11 @@ func _rebuild() -> void:
 				"Lift a boulder, hold it a second, hurl it. 25 mana, 100 damage.", _take_boulder, CELL, _drop_boulder))
 		else:
 			_grid.add_child(_none_yet("earth"))
-	# every element's abilities (no element specials yet)
+	# every element's abilities (the specials: lightning's Lightning Rod so far)
 	for element in ROWS:
 		_grid.add_child(_label(String(element).capitalize()))
 		for column in COLUMNS:
-			if column == &"special" or column in COMING or not ElementCatalog.slots_of(element).has(column):
+			if column in COMING or not ElementCatalog.slots_of(element).has(column):
 				_grid.add_child(_none_yet(String(element)))
 				continue
 			var rank := abilities.rank_of(element, column)
@@ -224,7 +216,7 @@ func _clear(slot: StringName) -> void:
 			caster.rock_unlocked = false
 		&"weapon": abilities.weapon_element = &""
 		&"dash": abilities.dash_element = &""
-		&"special_spell": abilities.special_element = &""
+		&"special": abilities.special_element = &""
 	if PrisonRun.active:
 		PrisonRun.elements[slot] = &""
 		PrisonRun.rock_unlocked = caster.rock_unlocked

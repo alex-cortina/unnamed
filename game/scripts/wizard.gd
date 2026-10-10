@@ -456,7 +456,7 @@ func play_hit(swing: int) -> void:
 
 
 func request_swing() -> void:
-	if grabbed():
+	if grabbed() or (abilities != null and abilities.sword_away()):  # (Lightning Rod: no sword in his hand)
 		return
 	_skinned.request_slash()  # (a body without a sword ignores it)
 
@@ -492,6 +492,26 @@ func begin_throw() -> void:
 func begin_cast(kind: StringName) -> void:
 	caster.throw_t = -1.0
 	_skinned.cast(kind)
+
+
+## Where he would end up walking straight to `p` from here (in the walls and off the blocks): ground he can reach.
+func reachable(p: Vector3) -> Vector3:
+	return _resolve_collisions(p)
+
+
+## The sword leaves his hand now, if it is out (Lightning Rod's throw): it vanishes as it does after a fight.
+func put_sword_away() -> void:
+	_skinned.put_sword_away()
+
+
+## The sword appears in his hand (Lightning Rod: he picked it up).
+func draw_sword() -> void:
+	_skinned.draw_sword()
+
+
+## The sword's size in the world (its hand's scale), for a sword out of his hand to match it.
+func sword_scale() -> Vector3:
+	return _skinned.blade_world().basis.get_scale() if _skinned.has_sword() else Vector3.ONE
 
 
 ## True while he swings the sword: no spell starts then (the user's call: a spell click during a swing is ignored).
