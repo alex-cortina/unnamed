@@ -1758,6 +1758,18 @@ func blade_points() -> PackedVector3Array:
 	return _sword.blade_points()
 
 
+## The sword vanishes now if it is out (WandererSword.put_away).
+func put_sword_away() -> void:
+	if _sword != null:
+		_sword.put_away()
+
+
+## The sword appears in his hand (WandererSword.draw), as a swing would draw it.
+func draw_sword() -> void:
+	if _sword != null:
+		_sword.draw()
+
+
 ## A blade's enchantment laid over the sword (WandererSword.overlay), if he has one; null takes it off.
 func sword_overlay(material: Material) -> void:
 	if _sword != null:

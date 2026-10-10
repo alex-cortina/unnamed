@@ -103,8 +103,10 @@ var smoke: ParticlePool
 var spell_element: StringName = &""
 var weapon_element: StringName = &""
 var dash_element: StringName = &""
-var special_element: StringName = &""  # (the special spell, key E: only water has one, Maelstrom)
+var special_element: StringName = &""  # (the special, key Q: none is the sword special; lightning's Lightning Rod)
+var special_spell_element: StringName = &""  # (the special spell, hidden: only water has one, Maelstrom)
 var _maelstrom: Maelstrom
+var _rod: LightningRod
 var ranks: Dictionary[String, int] = {}
 var _cooldown := 0.0
 var _cast_delay := -1.0
@@ -178,7 +180,9 @@ func _ready() -> void:
 		spell_element = PrisonRun.elements.get(&"spell", &"")
 		weapon_element = PrisonRun.elements.get(&"weapon", &"")
 		dash_element = PrisonRun.elements.get(&"dash", &"")
-		special_element = PrisonRun.elements.get(&"special_spell", &"")
+		special_element = PrisonRun.elements.get(&"special", &"")
+		if ElementCatalog.SPECIAL_SPELLS_ON:
+			special_spell_element = PrisonRun.elements.get(&"special_spell", &"")
 		ranks.assign(PrisonRun.ability_ranks)
 	wizard.dash_started.connect(_start_dash)
 	caster.effects.blast_occurred.connect(_fire_impact)
@@ -189,6 +193,9 @@ func _ready() -> void:
 	_maelstrom = Maelstrom.new()
 	_maelstrom.abilities = self
 	add_child(_maelstrom)
+	_rod = LightningRod.new()
+	_rod.abilities = self
+	add_child(_rod)
 	_zap_sound = AudioStreamPlayer.new()
 	_zap_sound.stream = STRIKE_SOUND
 	_zap_sound.volume_db = STRIKE_SOUND_DB
@@ -252,7 +259,8 @@ func equip(element: StringName, slot: StringName) -> void:
 			spell_element = element
 		&"weapon": weapon_element = element
 		&"dash": dash_element = element
-		&"special_spell": special_element = element
+		&"special": special_element = element
+		&"special_spell": special_spell_element = element
 	if PrisonRun.active:
 		PrisonRun.elements[slot] = element
 		PrisonRun.ability_ranks.assign(ranks)
@@ -264,14 +272,29 @@ func held(slot: StringName) -> StringName:
 		&"spell": return spell_element
 		&"weapon": return weapon_element
 		&"dash": return dash_element
-		&"special_spell": return special_element
+		&"special": return special_element
+		&"special_spell": return special_spell_element
 	return &""
 
-## The E press: the special spell, if one is held (Maelstrom: water). Not while he swings (ignored, as the spells).
+## The Q press: the special held (Lightning Rod: lightning), or the sword special with none.
+func press_special() -> void:
+	if special_element == &"lightning":
+		if wizard.health <= 0.0 or get_tree().paused:
+			return
+		_rod.press(caster.camera_rig.aim_point)
+		return
+	wizard.request_special()
+
+## True while the sword is away from his hand (Lightning Rod: thrown, or stuck in the ground): no sword attacks.
+func sword_away() -> bool:
+	return _rod != null and _rod.away()
+
+## The special spell's press, if one is held (Maelstrom: water; hidden, nothing calls it now). Not while he swings
+## (ignored, as the spells).
 func press_special_spell() -> void:
 	if wizard.health <= 0.0 or get_tree().paused or wizard.sword_busy():
 		return
-	if special_element == &"water":
+	if special_spell_element == &"water":
 		_maelstrom.press(caster.camera_rig.aim_point)
 
 ## True while a special spell's cast holds him still.
@@ -293,7 +316,8 @@ func rank_down(element: StringName, slot: StringName) -> void:
 					spell_element = &""
 			&"weapon": if weapon_element == element: weapon_element = &""
 			&"dash": if dash_element == element: dash_element = &""
-			&"special_spell": if special_element == element: special_element = &""
+			&"special": if special_element == element: special_element = &""
+			&"special_spell": if special_spell_element == element: special_spell_element = &""
 	if PrisonRun.active:
 		PrisonRun.elements[slot] = held(slot)
 		PrisonRun.ability_ranks.assign(ranks)
@@ -449,6 +473,13 @@ func _strike(at: Vector3) -> void:
 		beam(at_foe, to, &"lightning")
 		_zap_sparks(to, 12)
 		next.element_hit(ZAP_DAMAGE * strength, &"lightning", strength)
+
+## A strike from the sky at `spot` on the ground (Lightning Rod's): its crack, the bolt and its sparks; no damage.
+func sky_strike(spot: Vector3) -> void:
+	_zap_sound.pitch_scale = randf_range(0.95, 1.05)
+	_zap_sound.play()
+	_sky.strike(spot)
+	_zap_sparks(spot + Vector3.UP * 0.1, 18)
 
 ## A zap's sparks at `at`: `count` small sparks flung out fast, falling (no flash or ring: Lightning Bolt has no circle,
 ## the user's call).
@@ -955,6 +986,9 @@ func _heal(amount: float) -> void:
 
 func tick(dt: float) -> void:
 	_maelstrom.tick(dt)
+	if special_element != &"lightning" and _rod.away():
+		_rod.reset()  # (Lightning Rod taken off: the sword is his again)
+	_rod.tick(dt)
 	_cooldown = maxf(0.0, _cooldown - dt)
 	_ward_time = maxf(0.0, _ward_time - dt)
 	_seraph_wait = maxf(0.0, _seraph_wait - dt)
@@ -1106,6 +1140,10 @@ func _spark(from: Vector3, to: Vector3, velocity := Vector3.ZERO, life := 0.15, 
 		var at := from.lerp(to, float(i) / float(count - 1))
 		if i % 4 == 0: kink = U.random_unit() * 0.05 if i > 0 and i < count - 1 else Vector3.ZERO
 		mote(at + kink, velocity, life, size, &"lightning")
+
+## A small jagged arc of lightning from `from` to `to` (Storm Blade's spark; Lightning Rod's on its blade).
+func spark(from: Vector3, to: Vector3) -> void:
+	_spark(from, to)
 
 func mote(at: Vector3, velocity: Vector3, life: float, size: float, element: StringName, is_ring := false, fall := 0.0) -> void:
 	if _motes.is_empty(): return

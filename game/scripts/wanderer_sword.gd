@@ -171,6 +171,13 @@ func draw() -> void:
 		_t = 0.0
 
 
+## It vanishes now, if it is out or appearing (Lightning Rod's throw: it leaves his hand).
+func put_away() -> void:
+	if _state == 1 or _state == 2:
+		_state = 3
+		_t = 0.0
+
+
 ## True while the sword is in his hand (for the trail and the afterimages).
 func out() -> bool:
 	return blade.visible

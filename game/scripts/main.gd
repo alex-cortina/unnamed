@@ -309,17 +309,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_caster.release_charge()
 		return
 	if _wizard.grabbed() and (event.is_action_pressed("swing") or event.is_action_pressed("dash")
-			or event.is_action_pressed("charge") or (event is InputEventKey and ((event as InputEventKey).keycode == KEY_Q
-			or (event as InputEventKey).keycode == KEY_E))):
+			or event.is_action_pressed("charge") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_Q)):
 		return  # (the Shackled's chain has him: Wizard.grab)
 	if event.is_action_pressed("swing"):
 		_wizard.request_swing()
 	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_Q and (event as InputEventKey).pressed \
-			and not (event as InputEventKey).echo and not InspectCamera.active:   # (Q orbits the inspect camera)
-		_wizard.request_special()
-	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_E and (event as InputEventKey).pressed \
-			and not (event as InputEventKey).echo and not InspectCamera.active:   # (the special spell; a crystal in reach
-		_abilities.press_special_spell()                                        # takes E first: _rooms.handle_input)
+			and not (event as InputEventKey).echo and not InspectCamera.active:   # (the special: the sword's, or the
+		_abilities.press_special()                                       # element's; Q orbits the inspect camera)
 	elif event.is_action_pressed("charge"):
 		_abilities.press_cast()
 	elif event.is_action_released("charge"):

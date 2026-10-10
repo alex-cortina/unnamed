@@ -53,7 +53,7 @@ func _run() -> void:
 	var initial := get_first_node_in_group(&"enemies") as Zombie
 	initial._hurt(1000.0, Vector3.ZERO)
 	await _frames(2)
-	_check(_main._rooms.room_reward != null and _main._rooms.room_reward._options.size() == ElementCatalog.slots_of(_main._rooms.room_reward.element).size(), "No reward after last kill")  # (3, or 4 with a special spell: water's Maelstrom)
+	_check(_main._rooms.room_reward != null and _main._rooms.room_reward._options.size() == ElementCatalog.OFFER, "No reward after last kill")  # (always three: the user's call)
 	_check(not _main._rooms.encounter.can_exit() and not _main._rooms.encounter._music.playing, "Reward gate or cutoff incorrect")
 	var reward := _main._rooms.room_reward
 	_check(ElementCatalog.ELEMENTS.has(reward.element), "Invalid random element")
@@ -66,9 +66,9 @@ func _run() -> void:
 	_check(reward.try_interact(), "Reward could not reopen")
 	reward.choose_element(0)
 	var ability := _main._abilities
-	var original_rank := ability.rank_of(fixed_element, &"spell")
+	var original_rank := ability.rank_of(fixed_element, reward.offered[0])
 	for _i in 8: reward.choose_element(0)
-	_check(ability.rank_of(fixed_element, &"spell") == original_rank and _main._rooms.encounter.can_exit(), "Repeated choices granted multiple rewards")
+	_check(ability.rank_of(fixed_element, reward.offered[0]) == original_rank and _main._rooms.encounter.can_exit(), "Repeated choices granted multiple rewards")
 	_check(not paused and not reward.crystal.visible, "Claim left modal/crystal active")
 	var wizard := _main._wizard
 	var caster := _main._caster

@@ -26,18 +26,42 @@ const DETAILS := {
 	&"holy": ["Call down a blast of light at your cursor.\n85 area damage and smite. 30 mana. Right-click.", "Each sword hit adds 20 holy damage and smites.\nSmite: a sword falls on the foe after 3 s, 30 damage.", "Become a seraph as you dash: a barrier blocks\n25 damage for 1.5 s. Foes who strike it are smitten.\nOne barrier every 3 s."]
 }
 
-## The special spells (key E; CLAUDE.md, the six slots): [title, details] for the elements that have one so far.
+## The specials (key Q; each takes the sword special's place): [title, details] for the elements that have one so far.
+const SPECIALS := {
+	&"lightning": ["Lightning Rod", "Throw your sword where you aim. Lightning strikes it every second:\n25 damage round it (double on wet foes). Walk over it to pick it back up.\nNo sword attacks until you do. Key Q."]
+}
+
+## The special spells (the old key E slot; CLAUDE.md, the six slots): [title, details] for the elements that have one so far.
 const SPECIAL_SPELLS := {
 	&"water": ["Maelstrom", "Cast for 1.2 s, walking very slowly: a whirlpool opens where you aim.\nFor 3 s it pulls foes in and hurts them, then bursts for 70.\nEveryone caught is soaked. 60 mana. Key E."]
 }
+## The special spells are hidden (2026-10-09, the user's call: the sword special has the key, no special spell slot).
+## Maelstrom's code stays, for later; true brings it back to the crystals.
+const SPECIAL_SPELLS_ON := false
+
+## The slots in the menus' order, top to bottom (the user's call, 2026-10-09: the F1 menu's columns, the crystal's rows).
+const ORDER: Array[StringName] = [&"weapon", &"dash", &"spell", &"special", &"ultimate", &"special_spell"]
+## A crystal offers this many of its element's slots at most (the user's call: always three); with more, three at random.
+const OFFER := 3
 
 
-## The slots an element offers (a crystal's choices, in order): spell, weapon, dash, and its special spell if it has one.
+## Every slot an element has (its crystal's pool), in ORDER: weapon, dash, spell, and its special if it has one.
 static func slots_of(element: StringName) -> Array[StringName]:
 	var slots := SLOTS.duplicate()
-	if SPECIAL_SPELLS.has(element):
+	if SPECIALS.has(element):
+		slots.append(&"special")
+	if SPECIAL_SPELLS_ON and SPECIAL_SPELLS.has(element):
 		slots.append(&"special_spell")
+	slots.sort_custom(func(a: StringName, b: StringName) -> bool: return ORDER.find(a) < ORDER.find(b))
 	return slots
+
+
+## A crystal's choices: OFFER of the element's slots (all of them if it has no more), picked at random, in ORDER.
+static func offer(element: StringName) -> Array[StringName]:
+	var picked := slots_of(element)
+	while picked.size() > OFFER:
+		picked.remove_at(randi_range(0, picked.size() - 1))
+	return picked
 
 
 static func color(element: StringName) -> Color:
@@ -45,6 +69,11 @@ static func color(element: StringName) -> Color:
 	return Color.hex(color_hex * 256 + 255)
 
 static func title(element: StringName, slot: StringName) -> String:
+	if slot == &"special":
+		if not SPECIALS.has(element):
+			return ""
+		var entry: Array = SPECIALS[element]
+		return str(entry[0])
 	if slot == &"special_spell":
 		if not SPECIAL_SPELLS.has(element):
 			return ""
@@ -54,6 +83,11 @@ static func title(element: StringName, slot: StringName) -> String:
 	return str(names[SLOTS.find(slot)])
 
 static func description(element: StringName, slot: StringName) -> String:
+	if slot == &"special":
+		if not SPECIALS.has(element):
+			return ""
+		var entry: Array = SPECIALS[element]
+		return str(entry[1])
 	if slot == &"special_spell":
 		if not SPECIAL_SPELLS.has(element):
 			return ""

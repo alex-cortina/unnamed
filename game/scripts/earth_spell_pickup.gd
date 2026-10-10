@@ -30,6 +30,7 @@ var _modal: Control
 var _panel: PanelContainer
 var _choice: Button
 var _options: Array[Button] = []
+var offered: Array[StringName] = []  # this crystal's choices (ElementCatalog.offer: three, in the menus' order)
 var _rows: Array[Row] = []  # (_row)
 
 
@@ -94,8 +95,9 @@ func _ready() -> void:
 			"New spell  ·  right mouse button")
 		_choice.pressed.connect(choose_rock_throw)
 	else:
+		offered = ElementCatalog.offer(element)
 		_configure_option(_choice, 0)
-		for i in range(1, ElementCatalog.slots_of(element).size()):
+		for i in range(1, offered.size()):
 			_configure_option(_row(stack), i)
 	var back := Button.new()
 	back.text = "Back  ·  Esc"
@@ -196,7 +198,7 @@ func _configure_option(button: Button, index: int) -> void:
 
 
 func _refresh_option(button: Button, index: int) -> void:
-	var slot := ElementCatalog.slots_of(element)[index]
+	var slot := offered[index]
 	var rank := abilities.rank_of(element, slot) + 1
 	var upgrade := "RANK %d  ·  +%d%%" % [rank, (rank - 1) * 25] if rank > 1 else "RANK 1"
 	var current := abilities.held(slot)
@@ -211,10 +213,9 @@ func _refresh_option(button: Button, index: int) -> void:
 
 
 func choose_element(index: int) -> void:
-	var slots := ElementCatalog.slots_of(element)
-	if state != State.CHOOSING or element == &"earth" or index < 0 or index >= slots.size():
+	if state != State.CHOOSING or element == &"earth" or index < 0 or index >= offered.size():
 		return
-	abilities.equip(element, slots[index])
+	abilities.equip(element, offered[index])
 	state = State.CLAIMED
 	crystal.hide()
 	crystal.set_process(false)
