@@ -136,7 +136,10 @@ if os.environ.get("BLOOMROT_RESKIN", "1") == "1":
 # paint, not the light), on texels its atlas also uses for his brow and rim (painting them put brown spots there). So
 # the beige triangles' faces take the UVs of one even, dark-brown piece inside his right socket instead (it was the most
 # even: the right socket also has olive spots) (../eye-fix.json: their corners, picked in
-# his rest pose: within 3.5 cm of the socket's dark middle, facing in toward it and not down, and light; and those UVs).
+# his rest pose, near the socket's dark middle and facing in toward it: the light ones (within 3.5 cm, not facing down),
+# and the ones dark in the middle but light at a corner (within 4.5 cm; 90% of their texels: they showed as flecks).
+# And five light pieces at its edge that the game camera sees inside it (they showed as a white fleck); the others at
+# its lower lip stay light: from the game camera they lie on the bone, and brown they showed as flaps.
 # (Matched by corners: a four-sided face here is two triangles in the game.)
 eye = json.load(open(os.path.join(HERE, "..", "eye-fix.json")))
 from mathutils.kdtree import KDTree
