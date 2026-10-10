@@ -55,7 +55,8 @@
 #  - For each hit it prints IMPACT: the time of the snap's fastest frame, the "struck"
 #    pose. The game jumps a hit straight to it (zombie.gd HIT_IMPACT, HIT_2_IMPACT), so he
 #    is already struck while the hitstop holds the game still.
-import bpy, json, math, os, sys
+import bmesh, bpy, json, math, os, sys
+import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 
 from bpy_extras import anim_utils
@@ -440,6 +441,56 @@ bsdf.inputs['Metallic'].default_value = 0.0
 bsdf.inputs['Roughness'].default_value = 0.9
 mesh.data.materials.clear()
 mesh.data.materials.append(mat)
+
+# ---- his body cut into PARTS along his bones, for his death (the user's ask, 2026-10-09: "Can we make the pieces from
+# his model?"; big chunks, about 10): each face goes to the part whose bones pull its corners most. Every part stays
+# skinned to the whole rig, so alive he looks the same; the game (BoneBurst.from_body) throws them apart, each frozen in
+# the pose he died in. The shading's normals are kept as they were before the cut (so no seams show where parts meet).
+# It prints PARTS.
+PARTS = {
+    "head": ("Neck", "Head", "HeadTop_End"),
+    "chest": ("Spine1", "Spine2", "LeftShoulder", "RightShoulder"),
+    "hips": ("Hips", "Spine"),
+    "left_upper_arm": ("LeftArm",),
+    "left_forearm": ("LeftForeArm", "LeftHand"),
+    "right_upper_arm": ("RightArm",),
+    "right_forearm": ("RightForeArm", "RightHand"),
+    "left_thigh": ("LeftUpLeg",),
+    "left_shin": ("LeftLeg", "LeftFoot", "LeftToeBase", "LeftToe_End"),
+    "right_thigh": ("RightUpLeg",),
+    "right_shin": ("RightLeg", "RightFoot", "RightToeBase", "RightToe_End"),
+}
+def part_of(group_name):
+    bone = group_name.replace("mixamorig:", "")
+    for part, bones in PARTS.items():
+        if bone in bones or any(bone.startswith(b) for b in bones if b.endswith("Hand")):   # (the fingers: the hand's)
+            return part
+    return "hips"
+me = mesh.data
+me.normals_split_custom_set([tuple(n.vector) for n in me.corner_normals])
+group_part = {g.index: part_of(g.name) for g in mesh.vertex_groups}
+names = list(PARTS)
+vert_pull = np.zeros((len(me.vertices), len(names)))
+for v in me.vertices:
+    for g in v.groups:
+        vert_pull[v.index, names.index(group_part[g.group])] += g.weight
+face_part = [int(np.argmax(vert_pull[list(p.vertices)].sum(0))) for p in me.polygons]
+parts = []
+for k, part in enumerate(names):
+    o = mesh.copy()
+    o.data = me.copy()
+    o.name = o.data.name = "bloomrot_part_" + part
+    sc.collection.objects.link(o)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if face_part[f.index] != k], context='FACES')
+    bm.to_mesh(o.data)
+    bm.free()
+    parts.append((part, len(o.data.polygons)))
+bpy.data.objects.remove(mesh)
+print("PARTS " + ", ".join("%s %d faces" % p for p in parts))
+
 for img in bpy.data.images:
     if img.packed_file is None and img.has_data:
         img.pack()

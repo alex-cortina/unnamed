@@ -807,7 +807,7 @@ func _hurt(amount: float, push: Vector3) -> bool:
 	return true
 
 
-## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
+## He bursts apart (BoneBurst: his body's own parts, or bones), flying on the way the blow went, and is gone.
 func _die(push: Vector3) -> void:
 	if _dead:
 		return
@@ -821,7 +821,11 @@ func _die(push: Vector3) -> void:
 		if b >= 0:
 			bones[bone_name] = b
 	var flat := Vector3(push.x, 0.0, push.z)
-	get_parent().add_child(BoneBurst.new(_skeleton, bones, flat.normalized() if flat.length() > 0.01 else Vector3.ZERO))
+	var way := flat.normalized() if flat.length() > 0.01 else Vector3.ZERO
+	if _meshes.size() > 1:   # (his model is cut into parts: they fly apart, his own body)
+		get_parent().add_child(BoneBurst.from_body(_skeleton, _meshes, way))
+	else:
+		get_parent().add_child(BoneBurst.new(_skeleton, bones, way))
 	queue_free()
 
 

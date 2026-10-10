@@ -7,6 +7,7 @@ extends Node3D
 ## feet, each sized from his skeleton.
 ##
 ## Use: BoneBurst.new(skeleton, bones, push), added to the zombie's parent, before he is freed.
+## A body cut into parts (the Bloomrot: BoneBurst.from_body) comes apart into those parts instead: his own model.
 
 const BONE_HEX := 0xb3a88e  # (old, dirty bone: paler than the zombie, so the bones read on the ground)
 const GRAVITY := 9.8
@@ -18,10 +19,16 @@ const BOUNCE := 0.3              # of their speed down kept, bouncing up
 const FRICTION := 0.55           # of their speed along the ground kept, each bounce
 const LIE := 5.0                 # seconds they lie before sinking
 const SINK_TIME := 1.2           # seconds they take to sink
+const BODY_SPIN := Vector2(2.0, 6.0)  # radians per second a body part tumbles (big: slower than a bone)
+## The bone each body part follows most (its name after "bloomrot_part_": models/bloomrot/scripts/clips.py PARTS).
+const PART_BONE: Dictionary[String, String] = {"head": "Head", "chest": "Spine2", "hips": "Hips",
+	"left_upper_arm": "LeftArm", "left_forearm": "LeftForeArm", "right_upper_arm": "RightArm",
+	"right_forearm": "RightForeArm", "left_thigh": "LeftUpLeg", "left_shin": "LeftLeg", "right_thigh": "RightUpLeg",
+	"right_shin": "RightLeg"}
 
 
 class Piece:
-	var node: MeshInstance3D
+	var node: Node3D
 	var vel := Vector3.ZERO
 	var spin := Vector3.ZERO
 	var low := 0.05   # how far below its middle its lowest point reaches (it lands on that)
@@ -114,6 +121,66 @@ func _init(skeleton: Skeleton3D, bones: Dictionary[String, int], push: Vector3) 
 				_add(_geometry("end"), p, Basis(Vector3.UP, _rng.randf() * TAU), hips, push)
 
 
+## The body's own parts (`meshes`, each skinned to `skeleton`; the user's ask, 2026-10-09: "Can we make the pieces
+## from his model?"): each flies off as one piece, held in the pose he died in by its own copy of his skeleton, out
+## from his hips and on along `push`, as the bones do.
+static func from_body(skeleton: Skeleton3D, meshes: Array[MeshInstance3D], push: Vector3) -> BoneBurst:
+	var no_bones: Dictionary[String, int] = {}
+	var burst := BoneBurst.new(skeleton, no_bones, push)
+	var hips_bone := _find(skeleton, "Hips")
+	var hips := skeleton.global_transform * skeleton.get_bone_global_pose(hips_bone).origin if hips_bone >= 0 		else skeleton.global_position
+	for mi in meshes:
+		burst._add_part(skeleton, mi, hips, push)
+	return burst
+
+
+static func _find(skeleton: Skeleton3D, bone_name: String) -> int:
+	for prefix: String in ["mixamorig_", "mixamorig:"]:
+		var b := skeleton.find_bone(prefix + bone_name)
+		if b >= 0:
+			return b
+	return -1
+
+
+## Body part `mi` as one piece: a copy of `skeleton` holds it in the pose it is in now.
+func _add_part(skeleton: Skeleton3D, mi: MeshInstance3D, hips: Vector3, push: Vector3) -> void:
+	var held := Skeleton3D.new()
+	for b in skeleton.get_bone_count():
+		held.add_bone(skeleton.get_bone_name(b))
+	for b in skeleton.get_bone_count():
+		held.set_bone_parent(b, skeleton.get_bone_parent(b))
+		held.set_bone_rest(b, skeleton.get_bone_rest(b))
+		held.set_bone_pose_position(b, skeleton.get_bone_pose_position(b))
+		held.set_bone_pose_rotation(b, skeleton.get_bone_pose_rotation(b))
+		held.set_bone_pose_scale(b, skeleton.get_bone_pose_scale(b))
+	# its middle, where he is now: its rest middle, moved as the bone it follows most has moved from its rest
+	var part := String(mi.name).trim_prefix("bloomrot_part_")
+	var follows: String = PART_BONE.get(part, "Hips")
+	var b := _find(skeleton, follows)
+	var box := mi.get_aabb()
+	var moved := skeleton.get_bone_global_pose(b) * skeleton.get_bone_global_rest(b).affine_inverse() if b >= 0 		else Transform3D.IDENTITY
+	var at := skeleton.global_transform * moved * (mi.transform * box.get_center())
+	var p := Piece.new()
+	p.node = Node3D.new()
+	p.node.name = "Part_" + part
+	p.node.position = at
+	add_child(p.node)
+	held.transform = p.node.transform.affine_inverse() * skeleton.global_transform
+	p.node.add_child(held)
+	var local := mi.transform
+	mi.get_parent().remove_child(mi)
+	held.add_child(mi)
+	mi.transform = local
+	mi.skeleton = NodePath("..")
+	var out := Vector3(at.x - hips.x, 0.0, at.z - hips.z)
+	out = out.normalized() if out.length() > 0.02 else U.random_unit() * Vector3(1.0, 0.0, 1.0)
+	p.vel = out.normalized() * _rng.randf_range(OUT.x, OUT.y) + Vector3.UP * _rng.randf_range(UP.x, UP.y) + push * PUSH
+	p.spin = U.random_unit() * _rng.randf_range(BODY_SPIN.x, BODY_SPIN.y)
+	var size := box.size * skeleton.global_basis.get_scale()
+	p.low = maxf(0.04, minf(size.x, minf(size.y, size.z)) * 0.35)
+	_pieces.append(p)
+
+
 func _process(dt: float) -> void:
 	_t += dt
 	if _t >= LIE + SINK_TIME:
@@ -145,11 +212,12 @@ func _add(g: Geo.Data, at: Vector3, turn: Basis, hips: Vector3, push: Vector3) -
 		for v in g.pos:
 			low = minf(low, v.length())
 		_low_cache[id] = maxf(0.015, low)
-	p.node = MeshInstance3D.new()
-	p.node.mesh = _mesh_cache[id]
-	p.node.material_override = _mat
-	p.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	p.node.transform = Transform3D(turn, at)
+	var bone := MeshInstance3D.new()
+	bone.mesh = _mesh_cache[id]
+	bone.material_override = _mat
+	bone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	bone.transform = Transform3D(turn, at)
+	p.node = bone
 	add_child(p.node)
 	var out := Vector3(at.x - hips.x, 0.0, at.z - hips.z)
 	out = out.normalized() if out.length() > 0.02 else U.random_unit() * Vector3(1.0, 0.0, 1.0)
