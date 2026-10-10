@@ -38,9 +38,9 @@ const BLEND := 0.14  # seconds: every move blends in over this fixed time
 ## How much further out than a zombie the player's swings stop at him (Wizard.LUNGE_STOP): he is bigger.
 const BULK := 0.5
 
-## His health (the user's call: 200), and what the player's sword takes from it (as from a zombie: the combo's swings
+## His health (the user's call: 125, 2026-10-09), and what the player's sword takes from it (as from a zombie: the combo's swings
 ## 33, 25 and 50, the dash attack 40).
-const MAX_HEALTH := 200.0
+const MAX_HEALTH := 125.0
 const SWING_DAMAGE: Array[float] = [33.0, 25.0, 50.0]
 const DASH_DAMAGE := 40.0
 ## His body, for sword hits: a capsule from his hips to his head, and one from his hips down to the ground.
