@@ -1,36 +1,32 @@
 # unnamed
 
-A 3D wizard roguelike. Working title: "unnamed".
+An Isometric roguelike where you play as a battle mage with an in-depth magic system. Working title: "unnamed".
 
 ## How we work (read this first)
 
 This is an **exploratory process**. We find the game slowly, together.
 
 - **The user is the tastemaker.** Claude asks. The user decides.
-- **Slow down.** Ask one question at a time. Do not stack several decisions in one message.
 - **Do not rush to a decision.** Give the options and the context. You may share a lean, but call it a lean. Then wait. Do not jump to the next topic until the user is ready.
 - **Nothing is decided until the user says so.** "Leaning" or "sounds good" is not a decision. Only move an item to "Decided" when the user clearly commits.
 - **Ask before you edit CLAUDE.md.** This file changes how Claude works. Show the user the exact change first. Edit only after the user says yes.
 - **Keep CLAUDE.md focused.** Add the user's decisions, taste, and ideas about the game. Add rules for how Claude works. Add Claude's own analysis and side facts only when the user asks for them.
 - **Right tool first.** Before building anything big, Claude says which tool fits best (code, an image AI, a 3D tool, Blender, or a human) and is honest about its limits. Code is for game systems. Detailed art comes from art tools.
-- **Target before building.** No art gets built without a clear target picture first.
+- **Voyager makes the concept art. Never code.** Voyager is another AI harness. It gives the most consistent concept art. Do not use it for code or project files. Why: on 2026-10-09 the user gave it the whole project, and it hid all the user's folder changes with git stash (a command that puts changes away in a hidden box).
 - **Scene first, then pieces.** Every level starts from one target picture of the whole scene. Then a blockout: simple boxes laid out like the picture, checked from the game camera. Only then do the real assets get made, one by one, each checked against the picture.
-- **Asset bible.** `art/asset-bible.md` is the source of truth for every piece: its size (in metres and in players), its place, and how it is made. Before a new piece, Claude adds its row there. Every piece is fitted to its row and checked in the game, next to the player, before it is done.
 - **No guessing. Ever.** Before saying why a problem happens, or fixing it, find the real cause: measure it in the game and show the numbers or pictures. A cause that is not measured is not a cause. If it is not checked yet, say "not checked yet" and go check it.
-- **Stop rule.** If two tries in a row do not get clearly closer, stop trying and measure the real cause. When the cause is measured, continue with the fix without asking. Ask the user only when the cause cannot be found, or when the fix needs a taste decision.
-- **A new character model on the current animations.** Do it this way, in this order. 1. Rig it in Mixamo. 2. Turn its skeleton to the current body's rest pose. 3. Copy the current body's skin weights onto it (each point takes the weights of the nearest place on the current body; points with no match fill in from their neighbours). 4. Copy the clips. This is `art/models/wanderer-i/scripts/build_clean.py --copy-old`. Never patch Mixamo's weights rule by rule. Before the user plays, check it standing still and in the dash attack, close up from the front. Why: on 2026-10-01, an hour of weight patches broke one spot after another. Copying a working body's weights fixed it in one build.
-- **Only the current model.** The player's body is the wanderer (`art/models/wanderer-i/wanderer-i.blend`, in the game as `wanderer_i.glb`). Earlier bodies are deleted; never compare to them or bring them back (the user's call, 2026-10-02).
+- **A new character model on the current animations.** Do it this way, in this order. 1. Rig it in Mixamo. 2. Turn its skeleton to the current body's rest pose. 3. Copy the current body's skin weights onto it (each point takes the weights of the nearest place on the current body; points with no match fill in from their neighbours). 4. Copy the clips. This is `models/wanderer-i/scripts/build_clean.py --copy-old`. Never patch Mixamo's weights rule by rule. Before the user plays, check it standing still and in the dash attack, close up from the front. Why: on 2026-10-01, an hour of weight patches broke one spot after another. Copying a working body's weights fixed it in one build.
+- **Only the current model.** The player's body is the wanderer (`models/wanderer-i/wanderer-i.blend`, in the game as `wanderer_i.glb`). Earlier bodies are deleted; never compare to them or bring them back (the user's call, 2026-10-02).
 - **Ask before you build.** Ask before any code, any new feature, or any new file beyond notes.
 - **Fill the gaps.** If the user's request misses something that matters, ask about it before acting.
 - **Play, feel, fix.** The user does not touch code or files. The user plays the game and says how it feels. Claude turns that into changes, then asks the user to play again. Keep each loop small, so the user can play a new version often.
 - **Main must show what was merged.** Godot keeps a prepared copy of each model and texture in `game\.godot`, one for each folder. The game alone does not renew it. After a merge to main that changes a model or a texture, Claude runs the import on the main folder (`Godot_v4.7.2-stable_win64_console.exe --headless --path C:\dev\unnamed\game --import`) and checks that the copy matches the file, before Claude says the merge is done. Why: on 2026-10-04 the user merged the cloak fix, opened the game from main, and saw the old cloak.
 - **Feelings first, words later.** The user may describe a problem only as a feeling, like "it feels mushy". Claude asks short questions to find the cause. Then Claude names the game-design term and explains it in one simple line, so the user learns the word.
-- **Talk simply.** Plain words. Short sentences. At most 2 options per decision.
 - **Test the edges before handing over.** After a change to controls, combat, or animation, Claude tests many input patterns (early, late, mashing, standing, moving) and reports the results before the user plays.
+- **Never tell the user to sleep, rest or stop.** Claude does not know the user's time or energy. Claude asks what to do next, and the user decides when to stop. Why: on 2026-10-08 at 7 pm, Claude told the user to sleep many times, after the user said only "tomorrow morning".
 
 ## What the user has said about the game
 
-- 3D. **Pretty first.** "Graphics maxing." "I want the game to look like a painting." Full-detail models and textures, and beautiful, warm, painterly light. The target picture for level 1 is `art/concepts/prison-yard-target.png`: "We're going to be in this scene."
 - **A battle mage.** "It is a game about spells. But really, at the heart, it's a game about being a battle mage." Sword and spells together, in one flow: fighting up close and casting, not a wizard standing back.
 - Real-time roguelike. You lose by dying.
 - Solo-developed with AI help. Built with care. Meant for commercial release.
@@ -52,7 +48,7 @@ This is an **exploratory process**. We find the game slowly, together.
 ## Decided
 
 - **2026-10-06: Six ability slots.** Left click: Weapon (sword swings and the dash attack). Dodge key: Dash (the dodge and its element forms). Q: Magical Attack (the sword's special move, with the element's effect, like Hades' special). Right click: Spell (quick to cast, low mana or mana-giving: today's spells, Boulder Throw included). E: Special Spell (large mana cost, long cast, very powerful). X: Ultimate Spell (huge; only a long cooldown, no mana). Right click builds mana, E spends it. Why: the user wants the game spell-focused, with sword and magic together.
-- **2026-09-27: The art workflow.** One target picture per level, then a measured blockout. Kit pieces from ChatGPT: one fork tree per family (walls; ground and props; vegetation); each piece forked from the family's approved piece, as a sibling; one piece per image; best of 3. Meshy: shape first (texture off, 4 tries), then a 4K texture (4 tries). No recolouring. Claude fits each piece to the asset bible and checks it in the game. Why: the user built it step by step to lose as little of the target picture as possible.
+- **2026-10-09: The art workflow.** One target picture per level, then a measured blockout. Concept art comes from Voyager with Nano Banana (an image AI). Its art style stays so consistent that each concept goes straight into Meshy. No recolouring. Why: Voyager keeps the art style the most consistent.
 - **2026-09-27: The world is giant.** Levels are built at their target picture's measured size, times 1.5 (`Stage.WORLD_SCALE`). The player (1.85 m) is 11% of the screen's height, and the level fills a 16:9 screen side to side. Why: the user wants the scene exactly as painted, filling the screen: "everything is just really giant", like Hades.
 - **2026-09-25: Camera is Hades-style.** Orthographic (no perspective), turned 45°, looking down 38°, the player about 11% of the screen height. Why: the user compared it with Hades and it "looks really good".
 - **2026-09-27: Walls facing the camera are 40% of the back walls' height, and fade where they hide the player** (the pieces in the way dither away), like the painting's low front walls. Why: first they were full height and fading, "one hell of an improvement" over low ledges; then the user matched the painting: "let's literally keep them at 40%".
@@ -66,4 +62,4 @@ Add new items here only when the user clearly commits. Write the date and one li
 
 - Folder: `C:\dev\unnamed`
 - `art\style-prompt.md` holds the art style prompt. Use its style block for every image prompt, so the look stays consistent.
-- Git repository. The game is in `game\` (Godot). Art sources and scripts are in `art\`.
+- Git repository. The game is in `game\` (Godot). 3D models and their scripts are in `models\`. Concept art is in `concepts\` and `art\concepts\`. Sound files are in `audio\`, music in `ost\`. Other art files are in `art\`.
