@@ -1,0 +1,194 @@
+00:00.094  reports          | WARNING Unable to open 'C:\Users\User1\AppData\Roaming\Blender Foundation\Blender\5.2\config\userpref.blend': Permission denied
+Blender 5.2.0 LTS (hash fbe6228777e7 built 2026-07-14 01:35:40)
+00:02.578  blend            | Read blend: "C:\dev\unnamed\models\element-crystals\floating_relics.blend"
+C:\dev\unnamed\models\element-crystals\texture_floating_relics.py:34: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat=bpy.data.materials.new(element+'_painted_concept');mat.use_nodes=True
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+00:00:51 | INFO: Starting glTF 2.0 export
+00:00:51 | INFO: Extracting primitive: Mineral
+00:00:51 | INFO: Primitives created: 6
+00:00:51 | INFO: Extracting primitive: Satellite_00
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Extracting primitive: Satellite_01
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Extracting primitive: Satellite_02
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Extracting primitive: Satellite_03
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Extracting primitive: Satellite_04
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Extracting primitive: Satellite_05
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Extracting primitive: Satellite_06
+00:00:51 | INFO: Primitives created: 5
+00:00:51 | INFO: Finished glTF 2.0 export in 0.1162879467010498 s
+C:\dev\unnamed\models\element-crystals\texture_floating_relics.py:34: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  mat=bpy.data.materials.new(element+'_painted_concept');mat.use_nodes=True
+
+00:00:57 | INFO: Starting glTF 2.0 export
+00:00:57 | INFO: Extracting primitive: Flame_splinter_L
+00:00:57 | INFO: Primitives created: 6
+00:00:57 | INFO: Extracting primitive: Satellite_00.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Extracting primitive: Satellite_01.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Extracting primitive: Satellite_02.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Extracting primitive: Satellite_03.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Extracting primitive: Satellite_04.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Extracting primitive: Satellite_05.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Extracting primitive: Satellite_06.001
+00:00:57 | INFO: Primitives created: 5
+00:00:57 | INFO: Finished glTF 2.0 export in 0.051802873611450195 s
+
+00:00:59 | INFO: Starting glTF 2.0 export
+00:00:59 | INFO: Extracting primitive: Mineral.002
+00:00:59 | INFO: Primitives created: 6
+00:00:59 | INFO: Extracting primitive: Satellite_00.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Extracting primitive: Satellite_01.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Extracting primitive: Satellite_02.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Extracting primitive: Satellite_03.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Extracting primitive: Satellite_04.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Extracting primitive: Satellite_05.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Extracting primitive: Satellite_06.002
+00:00:59 | INFO: Primitives created: 5
+00:00:59 | INFO: Finished glTF 2.0 export in 0.05071544647216797 s
+
+00:01:00 | INFO: Starting glTF 2.0 export
+00:01:00 | INFO: Extracting primitive: Mineral.003
+00:01:00 | INFO: Primitives created: 6
+00:01:00 | INFO: Extracting primitive: Satellite_00.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Extracting primitive: Satellite_01.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Extracting primitive: Satellite_02.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Extracting primitive: Satellite_03.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Extracting primitive: Satellite_04.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Extracting primitive: Satellite_05.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Extracting primitive: Satellite_06.003
+00:01:00 | INFO: Primitives created: 5
+00:01:00 | INFO: Finished glTF 2.0 export in 0.05421590805053711 s
+
+00:01:03 | INFO: Starting glTF 2.0 export
+00:01:03 | INFO: Extracting primitive: Mineral.004
+00:01:03 | INFO: Primitives created: 6
+00:01:03 | INFO: Extracting primitive: Satellite_00.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Extracting primitive: Satellite_01.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Extracting primitive: Satellite_02.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Extracting primitive: Satellite_03.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Extracting primitive: Satellite_04.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Extracting primitive: Satellite_05.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Extracting primitive: Satellite_06.004
+00:01:03 | INFO: Primitives created: 5
+00:01:03 | INFO: Finished glTF 2.0 export in 0.05138087272644043 s
+
+00:01:04 | INFO: Starting glTF 2.0 export
+00:01:04 | INFO: Extracting primitive: Mineral.005
+00:01:04 | INFO: Primitives created: 6
+00:01:04 | INFO: Extracting primitive: Satellite_00.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Extracting primitive: Satellite_01.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Extracting primitive: Satellite_02.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Extracting primitive: Satellite_03.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Extracting primitive: Satellite_04.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Extracting primitive: Satellite_05.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Extracting primitive: Satellite_06.005
+00:01:04 | INFO: Primitives created: 5
+00:01:04 | INFO: Finished glTF 2.0 export in 0.14288020133972168 s
+
+00:01:06 | INFO: Starting glTF 2.0 export
+00:01:06 | INFO: Extracting primitive: Mineral.006
+00:01:06 | INFO: Primitives created: 6
+00:01:06 | INFO: Extracting primitive: Satellite_00.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Extracting primitive: Satellite_01.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Extracting primitive: Satellite_02.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Extracting primitive: Satellite_03.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Extracting primitive: Satellite_04.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Extracting primitive: Satellite_05.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Extracting primitive: Satellite_06.006
+00:01:06 | INFO: Primitives created: 5
+00:01:06 | INFO: Finished glTF 2.0 export in 0.061891794204711914 s
+
+00:01:07 | INFO: Starting glTF 2.0 export
+00:01:07 | INFO: Extracting primitive: Mineral.007
+00:01:07 | INFO: Primitives created: 6
+00:01:07 | INFO: Extracting primitive: Satellite_00.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Extracting primitive: Satellite_01.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Extracting primitive: Satellite_02.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Extracting primitive: Satellite_03.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Extracting primitive: Satellite_04.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Extracting primitive: Satellite_05.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Extracting primitive: Satellite_06.007
+00:01:07 | INFO: Primitives created: 5
+00:01:07 | INFO: Finished glTF 2.0 export in 0.05409812927246094 s
+
+00:01:17 | INFO: Starting glTF 2.0 export
+00:01:17 | INFO: Extracting primitive: Ice_branch
+00:01:17 | INFO: Primitives created: 6
+00:01:17 | INFO: Extracting primitive: Satellite_00.008
+00:01:17 | INFO: Primitives created: 5
+00:01:17 | INFO: Extracting primitive: Satellite_01.008
+00:01:17 | INFO: Primitives created: 5
+00:01:17 | INFO: Finished glTF 2.0 export in 0.03282928466796875 s
+
+00:01:18 | INFO: Starting glTF 2.0 export
+00:01:18 | INFO: Extracting primitive: Mineral.009
+00:01:18 | INFO: Primitives created: 6
+00:01:18 | INFO: Extracting primitive: Satellite_00.009
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Extracting primitive: Satellite_01.009
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Extracting primitive: Satellite_02.008
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Extracting primitive: Satellite_03.008
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Extracting primitive: Satellite_04.008
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Extracting primitive: Satellite_05.008
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Extracting primitive: Satellite_06.008
+00:01:18 | INFO: Primitives created: 5
+00:01:18 | INFO: Finished glTF 2.0 export in 0.05022144317626953 s
+00:33.328  image.write      | ERROR OpenImageIO write failed: Could not open file "\.thumbnails\large\blender_6752_df4312cb5a70379ab4aa23990d0f74ff.png.png"
+
+Info: Saved as "floating_relics_textured.blend"
+CONCEPT_TEXTURES: exported
+
+Blender quit

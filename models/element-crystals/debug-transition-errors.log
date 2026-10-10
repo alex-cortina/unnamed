@@ -1,0 +1,1400 @@
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+WARNING: Vector3 cannot be normalized, the elements must be finite. Making (0, 0, 0) as a fallback.
+   at: normalize (./core/math/vector3.h:551)
+   GDScript backtrace (most recent call first):
+       [0] compute_normals (res://scripts/geo.gd:60)
+       [1] _ivy_mat (res://scripts/blockout.gd:772)
+       [2] _ivy_mats (res://scripts/blockout.gd:625)
+       [3] _ready (res://scripts/blockout.gd:178)
+       [4] _ready (res://scripts/main.gd:69)
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)
+ERROR: Parameter "material" is null.
+   at: material_casts_shadows (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2610)
+ERROR: Parameter "material" is null.
+   at: material_is_animated (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2597)
+ERROR: Parameter "material" is null.
+   at: material_get_instance_shader_parameters (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2641)
+ERROR: Parameter "material" is null.
+   at: material_update_dependency (servers/rendering/renderer_rd/storage_rd/material_storage.cpp:2653)

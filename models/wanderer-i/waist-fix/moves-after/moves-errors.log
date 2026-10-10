@@ -1,0 +1,8 @@
+SCRIPT ERROR: Parse Error: Could not parse global class "ElementalAbilities" from "res://scripts/elemental_abilities.gd".
+   at: GDScript::reload (res://tests/parity_moves.gd:61)
+SCRIPT ERROR: Parse Error: The method "equip()" is not present on the inferred type "Variant" (but may be present on a subtype). (Warning treated as error.)
+   at: GDScript::reload (res://tests/parity_moves.gd:75)
+SCRIPT ERROR: Parse Error: The method "equip()" is not present on the inferred type "Variant" (but may be present on a subtype). (Warning treated as error.)
+   at: GDScript::reload (res://tests/parity_moves.gd:78)
+ERROR: Failed to load script "res://tests/parity_moves.gd" with error "Parse error".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)

@@ -1,0 +1,219 @@
+00:00.093  reports          | WARNING Unable to open 'C:\Users\User1\AppData\Roaming\Blender Foundation\Blender\5.2\config\userpref.blend': Permission denied
+Blender 5.2.0 LTS (hash fbe6228777e7 built 2026-07-14 01:35:40)
+00:02.672  blend            | Read blend: "C:\dev\unnamed\models\element-crystals\floating_relics.blend"
+C:\dev\unnamed\models\element-crystals\finish_flat_relics.py:42: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+00:21:35 | INFO: Starting glTF 2.0 export
+00:21:35 | INFO: Extracting primitive: earth_Crack_recess
+00:21:35 | INFO: Primitives created: 1
+00:21:35 | INFO: Extracting primitive: earth_Cracks
+00:21:35 | INFO: Primitives created: 1
+00:21:35 | INFO: Extracting primitive: Emblem
+00:21:35 | INFO: Primitives created: 1
+00:21:35 | INFO: Extracting primitive: Mineral
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_0
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_1
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_2
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_3
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_4
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_5
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_6
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Finished glTF 2.0 export in 0.1357409954071045 s
+C:\dev\unnamed\models\element-crystals\finish_flat_relics.py:42: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  m.use_nodes = True
+
+00:21:35 | INFO: Starting glTF 2.0 export
+00:21:35 | INFO: Extracting primitive: Emblem
+00:21:35 | INFO: Primitives created: 1
+00:21:35 | INFO: Extracting primitive: Mineral
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_0
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_1
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_2
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_3
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_4
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_5
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_6
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Finished glTF 2.0 export in 0.05913257598876953 s
+
+00:21:35 | INFO: Starting glTF 2.0 export
+00:21:35 | INFO: Extracting primitive: Emblem
+00:21:35 | INFO: Primitives created: 1
+00:21:35 | INFO: Extracting primitive: Mineral
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_0
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_1
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_2
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_3
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_4
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_5
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_6
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Finished glTF 2.0 export in 0.04908108711242676 s
+
+00:21:35 | INFO: Starting glTF 2.0 export
+00:21:35 | INFO: Extracting primitive: Emblem
+00:21:35 | INFO: Primitives created: 1
+00:21:35 | INFO: Extracting primitive: Mineral
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_0
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_1
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_2
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_3
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_4
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_5
+00:21:35 | INFO: Primitives created: 5
+00:21:35 | INFO: Extracting primitive: Shard_6
+00:21:35 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.05186271667480469 s
+
+00:21:36 | INFO: Starting glTF 2.0 export
+00:21:36 | INFO: Extracting primitive: Emblem
+00:21:36 | INFO: Primitives created: 1
+00:21:36 | INFO: Extracting primitive: Mineral
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_0
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_1
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_2
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_3
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_4
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_5
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_6
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.07868003845214844 s
+
+00:21:36 | INFO: Starting glTF 2.0 export
+00:21:36 | INFO: Extracting primitive: Emblem
+00:21:36 | INFO: Primitives created: 1
+00:21:36 | INFO: Extracting primitive: Mineral
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_0
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_1
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_2
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_3
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_4
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_5
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_6
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.11037707328796387 s
+
+00:21:36 | INFO: Starting glTF 2.0 export
+00:21:36 | INFO: Extracting primitive: Emblem
+00:21:36 | INFO: Primitives created: 1
+00:21:36 | INFO: Extracting primitive: Mineral
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_0
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_1
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_2
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_3
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_4
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_5
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_6
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.05234932899475098 s
+
+00:21:36 | INFO: Starting glTF 2.0 export
+00:21:36 | INFO: Extracting primitive: Emblem
+00:21:36 | INFO: Primitives created: 1
+00:21:36 | INFO: Extracting primitive: Mineral
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_0
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_1
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_2
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_3
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_4
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_5
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_6
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.05804896354675293 s
+
+00:21:36 | INFO: Starting glTF 2.0 export
+00:21:36 | INFO: Extracting primitive: Emblem
+00:21:36 | INFO: Primitives created: 1
+00:21:36 | INFO: Extracting primitive: Mineral
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_0
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_1
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.039231061935424805 s
+
+00:21:36 | INFO: Starting glTF 2.0 export
+00:21:36 | INFO: Extracting primitive: Emblem
+00:21:36 | INFO: Primitives created: 1
+00:21:36 | INFO: Extracting primitive: Mineral
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_0
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_1
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_2
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_3
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_4
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_5
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Extracting primitive: Shard_6
+00:21:36 | INFO: Primitives created: 5
+00:21:36 | INFO: Finished glTF 2.0 export in 0.06531763076782227 s
+00:04.718  image.write      | ERROR OpenImageIO write failed: Could not open file "\.thumbnails\large\blender_30716_4a1ec58f0560d240d4418566f812ea9a.png.png"
+
+Info: Deleted 74 data-block(s)
+Info: Saved as "floating_relics_flat.blend"
+FLAT_RELICS: PASS — ten texture-free models exported
+
+Blender quit

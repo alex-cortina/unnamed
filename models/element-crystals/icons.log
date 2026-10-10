@@ -1,0 +1,80 @@
+00:00.093  reports          | WARNING Unable to open 'C:\Users\User1\AppData\Roaming\Blender Foundation\Blender\5.2\config\userpref.blend': Permission denied
+Blender 5.2.0 LTS (hash fbe6228777e7 built 2026-07-14 01:35:40)
+00:02.875  blend            | Read blend: "C:\dev\unnamed\models\element-crystals\element_crystals.blend"
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+23:11:39 | INFO: Starting glTF 2.0 export
+23:11:39 | INFO: Extracting primitive: Earth_plate
+23:11:39 | INFO: Primitives created: 9
+23:11:39 | INFO: Extracting primitive: Basalt_ring
+23:11:39 | INFO: Primitives created: 9
+23:11:39 | INFO: Finished glTF 2.0 export in 0.15328049659729004 s
+
+23:11:39 | INFO: Starting glTF 2.0 export
+23:11:39 | INFO: Extracting primitive: Flame_inner
+23:11:39 | INFO: Primitives created: 13
+23:11:39 | INFO: Extracting primitive: Basalt_ring.016
+23:11:39 | INFO: Primitives created: 9
+23:11:39 | INFO: Finished glTF 2.0 export in 0.08188343048095703 s
+
+23:11:39 | INFO: Starting glTF 2.0 export
+23:11:39 | INFO: Extracting primitive: Fractured_crystal.001
+23:11:39 | INFO: Primitives created: 13
+23:11:39 | INFO: Extracting primitive: Basalt_ring.032
+23:11:39 | INFO: Primitives created: 9
+23:11:39 | INFO: Finished glTF 2.0 export in 0.07574987411499023 s
+
+23:11:40 | INFO: Starting glTF 2.0 export
+23:11:40 | INFO: Extracting primitive: Fractured_crystal.002
+23:11:40 | INFO: Primitives created: 13
+23:11:40 | INFO: Extracting primitive: Basalt_ring.048
+23:11:40 | INFO: Primitives created: 9
+23:11:40 | INFO: Finished glTF 2.0 export in 0.09220504760742188 s
+
+23:11:40 | INFO: Starting glTF 2.0 export
+23:11:40 | INFO: Extracting primitive: Fractured_crystal.003
+23:11:40 | INFO: Primitives created: 13
+23:11:40 | INFO: Extracting primitive: Basalt_ring.064
+23:11:40 | INFO: Primitives created: 9
+23:11:40 | INFO: Finished glTF 2.0 export in 0.07131648063659668 s
+
+23:11:41 | INFO: Starting glTF 2.0 export
+23:11:41 | INFO: Extracting primitive: Fractured_crystal.004
+23:11:41 | INFO: Primitives created: 13
+23:11:41 | INFO: Extracting primitive: Basalt_ring.080
+23:11:41 | INFO: Primitives created: 9
+23:11:41 | INFO: Finished glTF 2.0 export in 0.06885385513305664 s
+
+23:11:41 | INFO: Starting glTF 2.0 export
+23:11:41 | INFO: Extracting primitive: Fractured_crystal.005
+23:11:41 | INFO: Primitives created: 13
+23:11:41 | INFO: Extracting primitive: Basalt_ring.096
+23:11:41 | INFO: Primitives created: 9
+23:11:41 | INFO: Finished glTF 2.0 export in 0.12192249298095703 s
+
+23:11:41 | INFO: Starting glTF 2.0 export
+23:11:41 | INFO: Extracting primitive: Fractured_crystal.006
+23:11:41 | INFO: Primitives created: 13
+23:11:41 | INFO: Extracting primitive: Basalt_ring.112
+23:11:41 | INFO: Primitives created: 9
+23:11:41 | INFO: Finished glTF 2.0 export in 0.06836271286010742 s
+
+23:11:41 | INFO: Starting glTF 2.0 export
+23:11:41 | INFO: Extracting primitive: Central_ice
+23:11:41 | INFO: Primitives created: 13
+23:11:41 | INFO: Extracting primitive: Basalt_ring.128
+23:11:41 | INFO: Primitives created: 9
+23:11:41 | INFO: Finished glTF 2.0 export in 0.07193279266357422 s
+
+23:11:41 | INFO: Starting glTF 2.0 export
+23:11:41 | INFO: Extracting primitive: Fractured_crystal.007
+23:11:41 | INFO: Primitives created: 13
+23:11:41 | INFO: Extracting primitive: Basalt_ring.144
+23:11:41 | INFO: Primitives created: 9
+23:11:41 | INFO: Finished glTF 2.0 export in 0.09273195266723633 s
+00:06.640  image.write      | ERROR OpenImageIO write failed: Could not open file "\.thumbnails\large\blender_31832_f41f6c085b14b5902d7364371d918668.png.png"
+
+Info: Saved as "element_crystals.blend"
+CLEAN_ICONS: 10 updated; body geometry preserved
+
+Blender quit

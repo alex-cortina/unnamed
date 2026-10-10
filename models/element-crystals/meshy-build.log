@@ -1,0 +1,195 @@
+00:00.094  reports          | WARNING Unable to open 'C:\Users\User1\AppData\Roaming\Blender Foundation\Blender\5.2\config\userpref.blend': Permission denied
+Blender 5.2.0 LTS (hash fbe6228777e7 built 2026-07-14 01:35:40)
+00:28:27 | INFO: Data are loaded, start creating Blender stuff
+00:28:27 | INFO: Blender create Mesh node 0
+00:28:27 | INFO: glTF import finished in 0.66s
+Warning: No mesh data to join
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.2\5.2\scripts\addons_core\io_scene_gltf2\bf_intern_meshopt_bridge.dll
+00:28:29 | INFO: Starting glTF 2.0 export
+00:28:29 | INFO: Extracting primitive: Mineral
+00:28:30 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_0
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_1
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_2
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_3
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_4
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_5
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Finished glTF 2.0 export in 0.8078486919403076 s
+
+Warning: No mesh data to join
+00:28:30 | INFO: Starting glTF 2.0 export
+00:28:30 | INFO: Extracting primitive: Mineral
+00:28:30 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_0
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_1
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_2
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_3
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_4
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Finished glTF 2.0 export in 0.1331191062927246 s
+
+Warning: No mesh data to join
+00:28:30 | INFO: Starting glTF 2.0 export
+00:28:30 | INFO: Extracting primitive: Mineral
+00:28:30 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_0
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_1
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_2
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_3
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_4
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_5
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Finished glTF 2.0 export in 0.10704398155212402 s
+
+Warning: No mesh data to join
+00:28:30 | INFO: Starting glTF 2.0 export
+00:28:30 | INFO: Extracting primitive: Mineral
+00:28:30 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_0
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_1
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_2
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_3
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_4
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_5
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Finished glTF 2.0 export in 0.1233212947845459 s
+
+00:28:30 | INFO: Starting glTF 2.0 export
+00:28:30 | INFO: Extracting primitive: Mineral
+00:28:30 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_0
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_1
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_2
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_3
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_4
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_5
+00:28:30 | INFO: Primitives created: 1
+00:28:30 | INFO: Extracting primitive: Shard_6
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Finished glTF 2.0 export in 0.12047362327575684 s
+
+Warning: No mesh data to join
+00:28:31 | INFO: Starting glTF 2.0 export
+00:28:31 | INFO: Extracting primitive: Mineral
+00:28:31 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_0
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_1
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_2
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_3
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_4
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_5
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Finished glTF 2.0 export in 0.12415814399719238 s
+
+Warning: No mesh data to join
+00:28:31 | INFO: Starting glTF 2.0 export
+00:28:31 | INFO: Extracting primitive: Mineral
+00:28:31 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_0
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_1
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_2
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_3
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_4
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_5
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_6
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Finished glTF 2.0 export in 0.11365914344787598 s
+
+Warning: No mesh data to join
+00:28:31 | INFO: Starting glTF 2.0 export
+00:28:31 | INFO: Extracting primitive: Mineral
+00:28:31 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_0
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_1
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_2
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_3
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_4
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_5
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Finished glTF 2.0 export in 0.11161398887634277 s
+
+00:28:31 | INFO: Starting glTF 2.0 export
+00:28:31 | INFO: Extracting primitive: Mineral
+00:28:31 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_0
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Extracting primitive: Shard_1
+00:28:31 | INFO: Primitives created: 1
+00:28:31 | INFO: Finished glTF 2.0 export in 0.10347795486450195 s
+
+Warning: No mesh data to join
+00:28:31 | INFO: Starting glTF 2.0 export
+00:28:31 | INFO: Extracting primitive: Mineral
+00:28:32 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Extracting primitive: Shard_0
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Extracting primitive: Shard_1
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Extracting primitive: Shard_2
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Extracting primitive: Shard_3
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Extracting primitive: Shard_4
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Extracting primitive: Shard_5
+00:28:32 | INFO: Primitives created: 1
+00:28:32 | INFO: Finished glTF 2.0 export in 0.10407114028930664 s
+00:08.141  image.write      | ERROR OpenImageIO write failed: Could not open file "\.thumbnails\large\blender_28904_ca8a9fe0c77d380cb0312c64c5851da4.png.png"
+
+Info: No new files have been packed
+Info: Saved as "meshy_relics.blend"
+MESHY_RELICS: PASS — ten models, preserved UVs and shared textures
+
+Blender quit
