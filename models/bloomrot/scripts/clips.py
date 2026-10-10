@@ -119,6 +119,17 @@ for m in mesh.modifiers:
 arm.name = arm.data.name = "bloomrot_rig"
 mesh.name = mesh.data.name = "bloomrot"
 arm.animation_data.action = None
+# His upper body skinned again by Blender's bone heat (the Shackled's upper_body.py: his arms swung ARMS_OUT out, a
+# watertight copy, heat on it, the weights taken back), not Mixamo's: with his arms hanging close to his sides, Mixamo
+# had his belly follow his right upper arm, and in the run, as his arms reach forward, his belly's skin stretched over
+# 100 times (the user saw it, 2026-10-09: "his torso expands and distorts"). It fades in from FADE_FROM to FADE_TO high
+# (below his hips, his legs keep Mixamo's). BLOOMROT_RESKIN=0 builds without it (the baseline to measure against).
+FADE_FROM, FADE_TO = 0.95, 1.10  # m up (his hips are 1.11 m up)
+if os.environ.get("BLOOMROT_RESKIN", "1") == "1":
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "shackled", "scripts"))
+    import upper_body
+    upper_body.FADE_FROM, upper_body.FADE_TO = FADE_FROM, FADE_TO
+    upper_body.rebuild(arm, mesh)
 # parents before children (sample works down the tree)
 bones = sorted((b.name for b in arm.data.bones), key=lambda n: len(arm.data.bones[n].parent_recursive))
 hips_rest = arm.data.bones[HIPS].matrix_local
