@@ -9,6 +9,19 @@ extends RefCounted
 ## Mixamo's "Sword And Shield Slash" on the upper body. See wanderer_skinned.gd.
 
 const SCENE := preload("res://assets/characters/wanderer_i/wanderer_i.glb")
+## The wanderer with his cloak as its own piece (the user's decision, 2026-10-16, CLAUDE.md: "The cloak is its own piece,
+## made to work with any animation"): cut from the body (models/wanderer-i/scripts/cloak_split.py), hung from his chest
+## on bone chains that swing and that his body pushes aside (cloak_rig.py, WandererCape), and shoulders made under it
+## (shoulder_skin.py; their middle on "ShoulderPad" bones, turned half as far as the arm: WandererRig.pads). On trial:
+## loaded only with the user arg --cloak or the project setting wanderer/cloak_trial on, till the user approves it.
+const SCENE_CLOAK := "res://assets/characters/wanderer_i/wanderer_i_cloak.glb"
+
+
+static func scene() -> PackedScene:
+	if OS.get_cmdline_user_args().has("--cloak") or ProjectSettings.get_setting("wanderer/cloak_trial", false):
+		return load(SCENE_CLOAK) as PackedScene
+	return SCENE
+
 ## His arms swing this share of the walk and run clips' swing (his mantle hangs over the upper arms; see
 ## WandererSkinned.calm_arms).
 const CALM_ARMS := 0.45
@@ -73,6 +86,12 @@ const BOULDER_SWIPE := Vector2(0.1, 0.06)
 ## The boulder hangs at chest height (Caster.ROCK_UP 1.2 m, ROCK_AHEAD 1.05 m) and his shoulder is at 1.48 m: 16 deg
 ## down from it. The cast points this far down, so the palm faces the boulder, not over it.
 const BOULDER_DOWN_DEG := 15.0
+## The hold's hand, lower and nearer ("a little more chill": the user's pose, the pose tool, 2026-10-17, at 0.45 s): the
+## wrist this far from his shoulder (m: up, ahead along the aim, out to his left), about his chin, and the elbow bent
+## low and out (where it bends toward). Measured from his pose: the wrist up 0.12, ahead 0.25, out 0.41 from the
+## shoulders' middle (the shoulder joint sits at 0.02, 0.01, 0.22); before, the hand stood over his head (up 0.23).
+const BOULDER_HOLD_AT := Vector3(0.10, 0.31, 0.13)  # (set 0.24, 0.19 it landed 0.07 short and 0.06 out: the cast turns the arm)
+const BOULDER_HOLD_ELBOW := Vector3(-0.09, 0.10, 0.28)
 ## The throw's end (the user's pose, 2026-10-15, the pose tool at 1.11 s: "at the end of the rock throw, can his wrist be
 ## down like this?"): the hand drops from bent back, palm out, to this, as the swipe goes through (BOULDER_SWIPE).
 const BOULDER_END_HAND := Quaternion(-0.27045378, 0.3383222, -0.012649141, 0.90123963)
@@ -202,7 +221,7 @@ const HEAVY_GRIP_OUT := -30.0
 
 ## Builds him under `facing` (the node that turns with his aim).
 static func build(facing: Node3D) -> WandererSkinned:
-	var body := WandererSkinned.new(SCENE, IDLE_CLIP, WALK_DROP, RUN_DROP)
+	var body := WandererSkinned.new(scene(), IDLE_CLIP, WALK_DROP, RUN_DROP)
 	body.run_stride = RUN_STRIDE
 	body.run_blend = RUN_BLEND
 	body.toe_in_hip = TOE_IN_HIP
@@ -254,6 +273,8 @@ static func casts() -> Dictionary[StringName, WandererSkinned.CastMove]:
 	# (only the arm moves: no chest turn, no lean, no stance; the user's call)
 	rock.palm = Vector2(0.05, BOULDER_REACHED - 0.05)
 	rock.down_deg = BOULDER_DOWN_DEG
+	rock.high_at = BOULDER_HOLD_AT
+	rock.elbow_to = BOULDER_HOLD_ELBOW
 	rock.end_hand = BOULDER_END_HAND
 	rock.end_hand_at = Vector2(hold - BOULDER_SWIPE.x, hold + BOULDER_SWIPE.y)
 	# Maelstrom (water's special spell): the open hand rises as he casts, then swipes down at the spot as it opens

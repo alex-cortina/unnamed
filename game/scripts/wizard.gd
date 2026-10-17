@@ -51,11 +51,17 @@ const REST_L: Array[float] = [0.0, -0.12, -0.2, 0.0, 0.0, 0.0, 0.0]  # fire arm 
 # deg to the side at full charge, from lean -0.08 - 0.05 and roll -0.04 - 0.02)
 const COCK_L: Array[float] = [2.0, -1.5, -1.5, 0.3, 0.04, 0.0, 1.0]     # quarterback hold
 const PULL_L: Array[float] = [0.3, 0.05, -0.1, 0.12, 0.0, 0.0, 0.0]    # added at full charge
-const OVER_L: Array[float] = [1.0, -2.4, -1.2, 0.12, 0.0, -0.02, 0.7]      # hand over the shoulder
-const RELEASE_L: Array[float] = [0.25, -2.35, -0.35, -0.12, 0.1, 0.0, 0.35] # arm forward/high: let go
-const FOLLOW_L: Array[float] = [-0.35, -1.35, -0.25, -0.3, 0.17, 0.03, 0.0] # follow-through
+# The throw is a push from the palm (the user's call, 2026-10-17: the overhand toss "jerks his arm forward ... jarring
+# and out of place"; they picked the push): from the hold beside his head, the open hand drives straight ahead at
+# shoulder height (the flame leaves it on the way, at THROW_RELEASE: the spell's timing as before), slows to a stop at
+# PUSH_TIME and sinks back to his side.
+# It ends at the user's pose (2026-10-17, the pose tool: the elbow bent, the open hand up before his chest; "that should
+# be the end of the fireball throw, and then after this frame, he should bring his arm back down"): PUSH_L's arm and
+# their turns on it, in fireball_throw.json's key at PUSH_TIME. From there it sinks straight back to his side.
+const PUSH_L: Array[float] = [0.2, -1.45, -0.4, -0.1, 0.08, 0.0, 0.5]       # arm ahead: let go
 const THROW_RELEASE := 0.11  # seconds after the button comes up
-const THROW_FOLLOW := 0.3
+const PUSH_TIME := 0.24      # the push's arm reaches PUSH_L
+const THROW_FOLLOW := PUSH_TIME  # the arm starts down
 const THROW_END := 0.62
 const POSE_SPRING := 22.0    # ~0.22 s ease into / out of the hold
 
@@ -489,6 +495,16 @@ func dodging() -> bool:
 
 
 ## The pose values at the moment the throw starts (the throw animates from here).
+## The left palm as drawn (WandererSkinned.left_palm: [its middle, the way it faces]), and the skeleton whose update
+## draws it.
+func left_palm() -> PackedVector3Array:
+	return _skinned.left_palm() if _skinned != null else PackedVector3Array()
+
+
+func body_skeleton() -> Skeleton3D:
+	return _skinned.rig.skeleton if _skinned != null else null
+
+
 func begin_throw() -> void:
 	_throw_from = cast_pose.duplicate()
 
@@ -692,33 +708,30 @@ func tick(dt: float, time: float, aim_point: Vector3) -> void:
 		_tick_blade_trail(dt)
 
 
-# left arm + body: spring into the quarterback hold while charging, keyframed overhand throw on release
+# left arm + body: spring into the hold while charging, the palm's push on release
 func _tick_fire_arm(dt: float, time: float) -> void:
 	if caster.throw_t >= 0.0:
 		caster.throw_t += dt
 		var t := caster.throw_t
 		for k in POSE_N:
 			var v: float
-			if t < THROW_RELEASE:
-				# accelerating whip from the hold, up over the shoulder (through OVER_L), to the release point
-				var u := U.ease_in_quad(t / THROW_RELEASE)
-				var a := _throw_from[k]
-				var b := RELEASE_L[k]
-				var c := 2.0 * OVER_L[k] - (a + b) / 2.0
-				v = (1.0 - u) * (1.0 - u) * a + 2.0 * u * (1.0 - u) * c + u * u * b
-			elif t < THROW_FOLLOW:
-				v = lerpf(RELEASE_L[k], FOLLOW_L[k], U.ease_out_cubic((t - THROW_RELEASE) / (THROW_FOLLOW - THROW_RELEASE)))
+			if t < PUSH_TIME:
+				v = lerpf(_throw_from[k], PUSH_L[k], U.ease_in_out_quad(t / PUSH_TIME))  # the push, eased in and out
 			else:
-				v = lerpf(FOLLOW_L[k], REST_L[k], U.ease_in_out_quad(minf(1.0, (t - THROW_FOLLOW) / (THROW_END - THROW_FOLLOW))))
+				v = lerpf(PUSH_L[k], REST_L[k], U.ease_in_out_quad(minf(1.0, (t - THROW_FOLLOW) / (THROW_END - THROW_FOLLOW))))
 			_cast_vel[k] = (v - cast_pose[k]) / dt if dt > 0.0 else 0.0  # so an interrupting charge picks up smoothly
 			cast_pose[k] = v
 		if t >= THROW_END:
 			caster.throw_t = -1.0
 			_cast_vel.fill(0.0)
 	else:
-		var c := caster.charge if caster.charging else 0.0  # pull a touch further back as the charge grows
+		var c := caster.charge if caster.charging else 0.0  # the body pulls a touch further back as the charge grows
 		for k in POSE_N:
-			var target: float = COCK_L[k] + PULL_L[k] * c if caster.charging else REST_L[k]
+			# (the arm does not: it stays in the user's relaxed hold the whole charge, the hand up beside his head; the
+			# user's call, 2026-10-17: "stay in my pose for the whole charge". Their pose rides on this full-charge arm
+			# in the move file fireball_charge.json, and the throw starts from it: fireball_throw.json)
+			var pull := 1.0 if k <= P.ELBOW else c
+			var target: float = COCK_L[k] + PULL_L[k] * pull if caster.charging else REST_L[k]
 			if k == P.PITCH:
 				target += sin(time * 1.9) * 0.03
 			_spring_pose(k, target, dt)

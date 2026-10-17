@@ -102,6 +102,12 @@ func _scan(first: bool) -> void:
 			shaders.append(path)
 		elif path.ends_with(".json"):
 			moves = true
+	for path: String in _times.keys():  # (a file gone: a move's changes taken off are read again too)
+		if not path in files:
+			_times.erase(path)
+			_sums.erase(path)
+			if path.ends_with(".json") and not first:
+				moves = true
 	if not scripts.is_empty():
 		_reload_scripts(scripts)
 	if not shaders.is_empty():

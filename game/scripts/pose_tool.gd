@@ -24,8 +24,9 @@ extends Node
 ## just start interacting with that move immediately"): the timeline along the bottom holds the move the wanderer is in
 ## as P is pressed (or the one he did last), its playhead at that moment; click a Bloomrot or a Shackled and it holds
 ## theirs. Each body records its moves as they play (MovePlayer). Posing a part at the playhead keys the change there
-## (as Blender's auto-key); the changes are laid on the move, from none at its start to none at its end (Move), and
-## saved at once: the game plays them from then on. Click or drag the bar to move the playhead; drag a key's diamond to
+## (as Blender's auto-key); the changes are laid on the move, from none at its start to none at its end (Move), on the
+## tool's own copy only: they are never saved, and the game's moves never change (for references only, as Claude is
+## asked; the user, 2026-10-16). Click or drag the bar to move the playhead; drag a key's diamond to
 ## move it in time. Space plays the move, looping, at the game's speed.
 
 ## The Claude chat (the user's call, 2026-10-16: "have this app come and take up some percentage of the screen, maybe
@@ -39,6 +40,11 @@ extends Node
 ## its move, the playhead, the selected part, each part's turn, the move's change there, and for the wanderer where
 ## his arms are) and a picture of the screen, as the user sees it, to LIVE_JPG: as it opens, as a drag ends, and as
 ## the playhead or a key changes. Only the latest is kept.
+
+## Drawing on the screen (the user's ask, 2026-10-16: "a way that I can draw circles and arrows and stuff"): Alt +
+## left-drag draws a free line, Alt + right-drag an arrow (from the press to the release); Backspace takes the last
+## one off, Shift + Backspace all. They stay on the screen (not on the bodies) till the tool closes, and they are in
+## the picture shared with Claude (LIVE_JPG).
 
 ## The parts (no fingers: Meshy joined them, and they melt when bent), each with the bone at its far end.
 const PART_BONES: PackedStringArray = ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm",
@@ -63,9 +69,10 @@ const NONE := Vector2i(-1, -1)  # no part: (enemy, part)
 const HELP := "Left-drag a body part: swing it at its joint\nCtrl + left-drag: twist it\n" \
 	+ "Shift + left-drag or W A S D: move the view (Shift: faster)   ·   Right-drag: turn the camera   ·   Wheel: zoom\n" \
 	+ "R: reset the part   ·   Ctrl+Z: undo   ·   H: hide all this\n" \
-	+ "Ctrl+S: save a picture for Claude   ·   C: back to the game (changes to the move are kept as you make them)\n" \
+	+ "Ctrl+S: save a picture for Claude   ·   C: back to the game (poses are for reference only: the game's moves stay)\n" \
 	+ "Timeline:  Space: play   ·   Left/Right: a frame (Shift: to a key)   ·   K: key the pose   ·   Delete: remove the key\n" \
-	+ "Ctrl+Delete: undo all changes to this move   ·   T: the hit lands here   ·   Ctrl+C / Ctrl+V: copy / paste the pose"
+	+ "Ctrl+Delete: undo all changes to this move   ·   T: the hit lands here   ·   Ctrl+C / Ctrl+V: copy / paste the pose\n" \
+	+ "Draw:  Alt + left-drag: a line   ·   Alt + right-drag: an arrow   ·   Backspace: take the last off (Shift: all)"
 const CHAT_SCRIPT := "res://tools/claude_window.ps1"
 const CHAT_SIZE := Vector2(0.4, 0.55)  # of the screen's usable width and height, at its bottom right
 const OPEN_KEY := KEY_C  # opens and closes it (main.gd; Ctrl+C in it copies a pose)
@@ -123,6 +130,8 @@ var _head := 0.0          # the playhead (s)
 var _playing := false
 var _drag_key: Move.KeyPose = null
 var _clipboard: Dictionary[String, Quaternion] = {}
+var _strokes: Array[PackedVector2Array] = []  # the drawings (screen points, at 1080 high) ...
+var _arrows: Array[bool] = []                # ... each an arrow (its first point to its last) or a free line
 var _chat_shown := false  # (the Claude app's window over the game's corner)
 var _chat_pipe: FileAccess  # ... the helper that moves it (tools/claude_window.ps1, "serve"), started with the tool, ...
 var _chat_pid := -1         # ... its process (it does each move at once, in order)
@@ -278,6 +287,8 @@ func close() -> void:
 	active = false
 	_playing = false
 	MovePlayer.editing = false
+	_strokes.clear()
+	_arrows.clear()
 	_show_bars(true)
 	_show_effects(true)
 	_show_chat(false)
@@ -477,8 +488,15 @@ func _input(event: InputEvent) -> void:
 				_reset_part()
 			KEY_H:
 				_show(not _shown)
+			KEY_BACKSPACE:
+				if key.shift_pressed:
+					_strokes.clear()
+					_arrows.clear()
+				elif not _strokes.is_empty():
+					_strokes.pop_back()
+					_arrows.pop_back()
 		_refresh_text()
-		if key.keycode in [KEY_K, KEY_SPACE, KEY_DELETE, KEY_X, KEY_T, KEY_V, KEY_Z, KEY_R]:
+		if key.keycode in [KEY_K, KEY_SPACE, KEY_DELETE, KEY_X, KEY_T, KEY_V, KEY_Z, KEY_R, KEY_BACKSPACE]:
 			_share()
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -486,6 +504,14 @@ func _input(event: InputEvent) -> void:
 			_zoom(button.position, 0.9)
 		elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
 			_zoom(button.position, 1.0 / 0.9)
+		elif button.alt_pressed and button.pressed and button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			var arrow := button.button_index == MOUSE_BUTTON_RIGHT
+			_strokes.append(PackedVector2Array([_to_ref(button.position), _to_ref(button.position)]))
+			_arrows.append(arrow)
+			_drag = 8 if arrow else 7
+		elif _drag in [7, 8] and not button.pressed:
+			_drag = 0
+			_share()
 		elif button.button_index == MOUSE_BUTTON_RIGHT:
 			_drag = 3 if button.pressed else 0
 		elif button.button_index == MOUSE_BUTTON_LEFT:
@@ -502,7 +528,7 @@ func _input(event: InputEvent) -> void:
 					_drag = 2 if button.ctrl_pressed else 1
 			else:
 				if _drag == 5 and _move != null:
-					_move.save()  # (a key moved in time)
+					pass  # (a key moved in time: on the tool's own copy only)
 				if _drag in [1, 2, 5, 6]:
 					_share()
 				_drag = 0
@@ -524,6 +550,12 @@ func _input(event: InputEvent) -> void:
 				_place_camera()
 			4:
 				_pan(motion.relative)
+			7:
+				var at := _to_ref(motion.position)
+				if at.distance_to(_strokes[-1][_strokes[-1].size() - 1]) > 3.0:
+					_strokes[-1].append(at)
+			8:
+				_strokes[-1][1] = _to_ref(motion.position)
 			_:
 				var hover := _pick(motion.position)
 				if hover != _hover:
@@ -606,7 +638,7 @@ func _changed(t: int) -> void:
 	_note = ""
 	if _move != null and t == _move_t and not _playing:
 		_move.set_key(_head, _deltas_shown())
-		_move.save()
+		pass  # (the tool's own copy only: never saved)
 	_apply_sketch(t)
 
 
@@ -645,7 +677,7 @@ func _undo_step() -> void:
 		_move.length = last["length"]
 		var events: Dictionary[String, float] = last["events"]
 		_move.events = events
-		_move.save()
+		pass  # (the tool's own copy only: never saved)
 	_dirty = true
 	_apply_sketch(t)
 
@@ -670,6 +702,17 @@ func _share() -> void:
 	var file := ConfigFile.new()
 	var t := _move_t if _move != null else (_selected.x if _selected != NONE else _default_target())
 	file.set_value("now", "time", Time.get_datetime_string_from_system())
+	# (the view, so a mark on the picture can be found in the world: the camera, its size and the screen's)
+	file.set_value("view", "camera", _camera.global_transform)
+	file.set_value("view", "ortho_size", _camera.size)
+	file.set_value("view", "screen", _overlay.get_viewport_rect().size)
+	for ti in _targets.size():
+		file.set_value("view", "body %d" % ti, _targets[ti].sk.global_transform)
+	if t >= 0 and t < _targets.size():  # (every bone as shown, the cloak's chains too: the frame can be rebuilt)
+		var sk := _targets[t].sk
+		for b in sk.get_bone_count():
+			file.set_value("all bones", sk.get_bone_name(b), Transform3D(Basis(sk.get_bone_pose_rotation(b)),
+				sk.get_bone_pose_position(b)))
 	if _selected != NONE:
 		file.set_value("now", "selected", "%s's %s" % [_targets[_selected.x].label, PART_NAMES[_selected.y]])
 	if _move != null:
@@ -702,6 +745,8 @@ func _share() -> void:
 
 
 func _share_picture() -> void:
+	if not active:  # (closed before the frame was drawn: that frame is the game's, not what the user saw)
+		return
 	var image := get_viewport().get_texture().get_image()
 	if image != null:
 		image.save_jpg(LIVE_JPG, 0.85)
@@ -792,6 +837,7 @@ func _draw_parts() -> void:
 	if not active or not _shown:
 		return
 	_draw_timeline()
+	_draw_strokes()
 	for t in _targets.size():
 		var target := _targets[t]
 		if not is_instance_valid(target.sk):
@@ -872,11 +918,16 @@ func _load_move(t: int) -> void:
 	_take = info[1]
 	var now: float = info[2]
 	_move_t = t
-	_move = Move.changes_for(p.kind, id)
-	if _move == null:
-		_move = Move.new()
-		_move.id = id
-		_move.kind = p.kind
+	# the tool's own copy of the move's changes: posing never changes the game's moves (the user, 2026-10-16: "the pose
+	# tool shouldn't be changing animations. It's just for references for a new prompt only": it had saved every pose
+	# into the move on the timeline, and a pose made while he ran changed his run)
+	var shared := Move.changes_for(p.kind, id)
+	_move = Move.new()
+	_move.id = id
+	_move.kind = p.kind
+	if shared != null:
+		_move.keys = shared.copy_keys()
+		_move.events = shared.events.duplicate()
 	_move.length = _take.duration()
 	_head = clampf(Move.snap(now), 0.0, _move.length)
 	target.sketch.clear()
@@ -930,7 +981,7 @@ func _key_pose() -> void:
 		return
 	_push_undo(_move_t)
 	_move.set_key(_head, _deltas_shown())
-	_move.save()
+	pass  # (the tool's own copy only: never saved)
 	_dirty = true
 
 
@@ -976,7 +1027,7 @@ func _delete_key() -> void:
 		return
 	_push_undo(_move_t)
 	_move.keys.remove_at(i)
-	_move.save()
+	pass  # (the tool's own copy only: never saved)
 	_show_head()
 	_dirty = true
 
@@ -988,7 +1039,7 @@ func _clear_move() -> void:
 	_push_undo(_move_t)
 	_move.keys.clear()
 	_move.events.clear()
-	_move.save()
+	pass  # (the tool's own copy only: never saved)
 	_show_head()
 	_note = "changes to this move undone"
 
@@ -1003,7 +1054,7 @@ func _toggle_hit() -> void:
 	else:
 		_move.events["hit"] = _head
 	if not _move.keys.is_empty():
-		_move.save()
+		pass  # (the tool's own copy only: never saved)
 	_dirty = true
 
 
@@ -1116,3 +1167,33 @@ func _draw_timeline() -> void:
 	_overlay.draw_string(font, r.position + Vector2(0.0, -12.0 * px), "%s's %s  ·  %.2f s / %.2f s  ·  %s%s" % [
 		_targets[_move_t].label, _move.id.replace("_", " "), _head, _move.length, changed,
 		"  ·  playing" if _playing else ""], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 1.0, 1.0, 0.95))
+
+
+## A screen point in the drawings' own terms (the screen as if 1080 high), so they keep their place if the window
+## changes size.
+func _to_ref(at: Vector2) -> Vector2:
+	return at * (1080.0 / _overlay.get_viewport_rect().size.y)
+
+
+func _draw_strokes() -> void:
+	var k := _overlay.get_viewport_rect().size.y / 1080.0
+	var ink := Color(1.0, 0.25, 0.2)
+	var edge := Color(0.0, 0.0, 0.0, 0.7)
+	for i in _strokes.size():
+		var pts := PackedVector2Array()
+		for p in _strokes[i]:
+			pts.append(p * k)
+		if pts.size() < 2:
+			continue
+		var lines: Array[PackedVector2Array] = [pts]
+		if _arrows[i]:
+			var a := pts[0]
+			var b := pts[pts.size() - 1]
+			lines = [PackedVector2Array([a, b])]
+			var back := (a - b).normalized() * 22.0 * k
+			if back != Vector2.ZERO:
+				lines.append(PackedVector2Array([b + back.rotated(0.45), b, b + back.rotated(-0.45)]))
+		for line in lines:
+			_overlay.draw_polyline(line, edge, 8.0 * k, true)
+		for line in lines:
+			_overlay.draw_polyline(line, ink, 4.5 * k, true)

@@ -22,6 +22,12 @@
 //           them inside the yard's walls, below their tops, so no crown or branch cuts through a wall).
 //   CARD_NORMAL  lit as if facing `card_normal` (world space, set in the shader's vertex(); on both sides): leaf
 //           cards take the light of the crown they cover, not of their own faces (forest.gd).
+//   LIMB_PUSH  cloth kept off the body's limbs (the wanderer's cloak, 2026-10-16: the user's "arms clipping out of the
+//           cape"): every point of it inside one of `limb_count` capsules (model space: `limb_a` one end and the radius
+//           in w, `limb_b` the other end) goes straight out, into a band LIMB_BAND thick at that capsule's surface. A
+//           point inside goes out toward the nearest surface, so cloth that a limb moves into rides on the limb; one
+//           just outside stays (no seam). In the band the points keep their order (how far out each was), so the
+//           cloak's two layers stay apart: pushed onto one surface, they flickered against each other (dark specks).
 //   SMOOTH  the color map filtered smoothly (painted textures, not the chunky pixel ones)
 //   SWATCH  a code-built model's material (the Act 1 kit, 2026-10-11): no UVs, no baked texture, only its material's
 //           name; the `map` is that material's seamless hand-painted swatch (Swatches), laid over the model from its
@@ -208,6 +214,29 @@ float paving_inside(vec2 p) {
 		best = max(best, min(min(p.x - r.x, r.z - p.x), min(p.y - r.y, r.w - p.y)));
 	}
 	return best;
+}
+#endif
+
+#ifdef LIMB_PUSH
+uniform vec4 limb_a[8];
+uniform vec4 limb_b[8];
+uniform int limb_count = 0;
+const float LIMB_BAND = 0.012;
+
+void vertex() {
+	vec3 p = VERTEX;
+	for (int k = 0; k < limb_count; k++) {
+		vec3 a = limb_a[k].xyz;
+		vec3 ab = limb_b[k].xyz - a;
+		float r = limb_a[k].w;
+		vec3 c = a + ab * clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+		vec3 d = p - c;
+		float len = length(d);
+		if (len < r) {
+			p = c + (len > 1e-4 ? d / len : NORMAL) * (r - LIMB_BAND * (1.0 - len / r));
+		}
+	}
+	VERTEX = p;
 }
 #endif
 

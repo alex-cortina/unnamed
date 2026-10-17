@@ -6,8 +6,9 @@ extends SkeletonModifier3D
 ## move from it), and lays the user's changes to that move (Move.changes_for) on top, at that time.
 
 const KEEP := 6.0  # s: a take longer than this stops recording (a stuck move)
-## The moves that go on and on (standing, walking, running): P just after a move ends (he stands again) opens that
-## move, not these, if it ended under RECENT s before.
+## The moves that go on and on (standing, walking, running). Standing just after a move ended (under RECENT s before),
+## the editor opens that move, not the idle; running or walking, the run or walk he is in (opening a stop he ran on
+## from showed the stop's pose, not the run's: the user's report, 2026-10-16, "the sword is incorrect").
 const LOOPS: PackedStringArray = ["idle", "walk", "walk_back", "run"]
 const RECENT := 1.0
 
@@ -49,7 +50,7 @@ static func on(sk: Skeleton3D, kind_name := "", move_clock := Callable()) -> Mov
 ## the one that played last), [move, take, time now]; [] if none yet.
 func take_to_edit() -> Array:
 	var now := Time.get_ticks_msec() / 1000.0
-	if (take_id == "" or take_id in LOOPS) and last.has(recent_action) and now - recent_end < RECENT:
+	if (take_id == "" or take_id == "idle") and last.has(recent_action) and now - recent_end < RECENT:
 		var done: Move.Take = last[recent_action]
 		return [recent_action, done, done.duration()]
 	if take_id != "" and take != null:

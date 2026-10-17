@@ -1,7 +1,8 @@
 extends SceneTree
-## The animation editor (PoseTool's timeline, Move, MovePlayer): the move playing as P is pressed opens on the
-## timeline at that moment; a change keys itself and is saved at once; the game plays the move with it from then on;
-## the playhead, keys, play, undo and clearing; a Bloomrot's move by clicking it.
+## The animation editor (PoseTool's timeline, Move, MovePlayer): the move playing as C is pressed opens on the
+## timeline at that moment; a pose keys itself on the tool's own copy and is never saved (the user, 2026-10-16: "the pose
+## tool shouldn't be changing animations. It's just for references"); the game's move stays as it was; the playhead,
+## keys, play, undo and clearing; a Bloomrot's move by clicking it.
 
 var _failures := 0
 var _checks := 0
@@ -111,7 +112,8 @@ func _run() -> void:
 	tool._turn(Vector2i(t, fore), Quaternion(Vector3.UP, deg_to_rad(50.0)))
 	var edited := target.sk.get_bone_pose_rotation(arm_b)
 	_check(_deg(before, edited) > 30.0, "The forearm did not turn")
-	_check(tool._move.keys.size() == 1 and FileAccess.file_exists(path), "The change was not keyed and saved")
+	_check(tool._move.keys.size() == 1, "The change was not keyed on the tool's copy")
+	_check(not FileAccess.file_exists(path), "A pose was saved into the game's move (reference only)")
 	# away and back: the change is there; at the start, none
 	tool._set_head(0.0)
 	var start: Quaternion = tool._take.pose_at(0.0)["LeftForeArm"]
@@ -126,7 +128,7 @@ func _run() -> void:
 	_key(tool, KEY_SPACE)
 	tool._set_head(0.6)
 	tool.close()
-	# the game plays the throw with the change
+	# the game plays the throw as it was: the pose was for reference only
 	await create_timer(1.8).timeout
 	_throw(main)
 	while skin._cast_t < 0.6:
@@ -134,10 +136,8 @@ func _run() -> void:
 	var sk := skin.rig.skeleton
 	await sk.skeleton_updated
 	var base: Quaternion = player.take.pose_at(player.take_t)["LeftForeArm"]
-	var change: Quaternion = tool._move.delta_at(player.take_t)["LeftForeArm"]
 	var shown := sk.get_bone_pose_rotation(arm_b)
-	_check(_deg(shown, base * change) < 2.0, "In the game the throw is not changed (%.1f deg off)" % _deg(shown, base * change))
-	_check(_deg(shown, base) > 20.0, "In the game the change is too small (%.1f deg)" % _deg(shown, base))
+	_check(_deg(shown, base) < 1.0, "In the game the throw changed after a reference pose (%.1f deg)" % _deg(shown, base))
 	while skin.casting():
 		await process_frame
 	await create_timer(0.3).timeout  # (just after it: P opens the throw, not his standing)
@@ -145,11 +145,8 @@ func _run() -> void:
 	_check(tool.open(main._camera, main._wizard) and tool._move != null and tool._move.id == "cast_boulder",
 		"Reopened, the last move is not on the timeline")
 	if tool._move != null:
-		_key(tool, KEY_DELETE, true)
-		_check(tool._move.keys.is_empty() and not FileAccess.file_exists(path), "Ctrl+Delete did not clear the move")
-		_key(tool, KEY_Z, true)
-		_check(tool._move.keys.size() == 1 and FileAccess.file_exists(path), "Undo did not bring the change back")
-		_key(tool, KEY_DELETE, true)
+		_check(tool._move.keys.is_empty(), "Reopened, the reference pose was still on the timeline")
+	_check(not FileAccess.file_exists(path), "A move file appeared")
 	tool.close()
 	await _enemy(main, tool)
 	_finish()

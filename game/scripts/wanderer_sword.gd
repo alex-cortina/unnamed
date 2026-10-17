@@ -13,13 +13,14 @@ const SWORD_HOLD := 1.25
 const SWORD_STILL := 0.3  # below this much of locomotion's move (standing) for SWORD_STILL_T s, a sword no swing holds
 const SWORD_STILL_T := 0.2  # vanishes (he carries it only while he moves)
 const SWORD_APPEAR := 0.08      # s: it grows into the hand, with a flash of glow
-const SWORD_VANISH := 0.35      # s: it fades away as a glowing afterimage
+const SWORD_VANISH := 0.22      # s: it fades away as a glowing afterimage (0.35: the user, 2026-10-17, wanted the carried
+                                # sword gone and the arm back "quicker", from a stop)
 const SWORD_FLASH := 0.22       # s: the glow of its appearing lingers this long (it grows in faster)
 const SWORD_FLASH_GLOW := 0.9   # opacity of the appearing flash, and of the vanishing afterimage
 const SWORD_FADE_GLOW := 0.75
 const SWORD_GLOW := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow
 const GLOW_NODE := "SwordGlow"
-const ARM_FREE := 0.3  # s: after the sword has vanished, the arm comes back from holding it (the fist opens)
+const ARM_FREE := 0.2  # s: after the sword has vanished, the arm comes back from holding it (the fist opens; 0.3 before)
 const BLADE_BASE := -0.19  # the sword's local y (WandererModel.build_sword) where the trail starts (below the guard) ...
 const BLADE_TIP := -0.97   # ... and ends
 ## The sword hand's fist: these bones curl about the axes of the slash clip's own fist, by add_sword's angles.
@@ -42,6 +43,10 @@ const CARRY_ARM_KEEP := 0.3
 const CARRY_REACH_BACK := deg_to_rad(45.0)
 const CARRY_REACH_OUT := deg_to_rad(28.0)
 const CARRY_MOVING := Vector2(0.15, 0.5)  # locomotion's move over which the carry pose comes in (none standing)
+## ... and once it is in, it holds while the sword is out or fading: the sword vanishes behind his back, and only then
+## does the arm come forward (ARM_FREE). Before, the stop brought the arm forward in 0.2 s with the sword still in the
+## fist, and it faded out in front of him (measured 2026-10-16; the user: "it should dematerialize first, and then he
+## should move his arm").
 ## The dash attack's wind-up (a coil before its thrust): the sword arm pulls back (the upper arm down, back and a
 ## little out; the forearm forward, the hand by the ribs), the blade level at the target; over WINDUP_IN s from the
 ## click, held, then let go over WINDUP_OUT (seconds after the click) as the thrust speeds up.
@@ -98,6 +103,7 @@ var _overlay: Material            # the blade's enchantment, or null (overlay)
 var _fist := PackedInt32Array()
 var _fist_curl: Array[Quaternion] = []
 var _carry_w := 1.0               # how much the arm carries the sword (no swing has it): the carry's arm and wrist
+var _carry_held := 0.0            # the carry's level (CARRY_MOVING of the movement), latched while the sword is out
 var _still_t := 0.0               # s he has stood still with the sword out and no swing
 var _idle_arm: Array[Quaternion] = []  # the idle's first frame: the sword arm's shoulder, upper arm, forearm
 var _state := 0                   # 0 away, 1 appearing, 2 held, 3 vanishing
@@ -193,19 +199,27 @@ func blade_points() -> PackedVector3Array:
 ## `heavy_arm` how much a whole-body swing has it (its own grip, heavy_grip); `fighting` a swing plays or waits;
 ## `dash_done` the dash attack's thrust is done and no move key is held (it goes at once, standing); `move`
 ## locomotion's move (0 standing .. 1).
-func tick(dt: float, slash_w: float, heavy_arm: float, fighting: bool, dash_done: bool, move: float) -> void:
+## `moving_input`: a movement key is held. Carried (he ran with it), letting them all go vanishes it at once (the user,
+## 2026-10-17: "especially if the player lets go of any of the movement keys"), instead of after SWORD_STILL_T still.
+func tick(dt: float, slash_w: float, heavy_arm: float, fighting: bool, dash_done: bool, move: float,
+		moving_input: bool) -> void:
 	var arm := maxf(slash_w, heavy_arm)
 	var grip := _grip
 	if arm > 0.001:
 		grip = _grip.interpolate_with(heavy_grip, heavy_arm * (1.0 - slash_w) / arm)
 	blade.transform = grip  # (in the fist as a hand holds it; carried, the wrist and the loose fist point it: _carry_wrist)
 	_carry_w = 1.0 - arm
-	_tick_state(dt, fighting, dash_done, move)
+	_tick_state(dt, fighting, dash_done, move, not moving_input and _carry_held > 0.5)
+	var now := _carry_moving(move)
+	if _carry_w < 0.999 or (_state == 0 and armed <= 0.001):
+		_carry_held = now  # (a swing has the arm, or the sword is gone and let go: the carry follows the movement again)
+	elif _state != 0:
+		_carry_held = maxf(_carry_held, now)  # (out or fading: it holds; armed lets it go once the sword is gone)
 
 
 ## It comes and goes (see the top): appearing, held while he fights and for SWORD_HOLD seconds after the last swing,
 ## then vanishing.
-func _tick_state(dt: float, fighting: bool, dash_done: bool, move: float) -> void:
+func _tick_state(dt: float, fighting: bool, dash_done: bool, move: float, let_go: bool) -> void:
 	_t += dt
 	_flash += dt
 	var glow := 0.0
@@ -229,7 +243,7 @@ func _tick_state(dt: float, fighting: bool, dash_done: bool, move: float) -> voi
 			if fighting and not dash_done:
 				_t = 0.0  # the hold counts from the last swing's end
 				_still_t = 0.0
-			elif _t >= SWORD_HOLD or _still_t >= SWORD_STILL_T or dash_done:  # (standing still, it goes: he carries it only moving)
+			elif _t >= SWORD_HOLD or _still_t >= SWORD_STILL_T or dash_done or let_go:  # (standing still, it goes: he carries it only moving)
 				_state = 3
 				_t = 0.0
 		3:
@@ -258,12 +272,12 @@ func pose_fist() -> void:
 
 ## Carried (the sword out, no swing has the arm): the arm hangs straight and reaches back, the blade low and loose
 ## (see CARRY_STAND). `move`: locomotion's move; `run`: how much he runs (0..1). Needs fresh globals; leaves them fresh.
-func pose_carry(move: float, run: float) -> void:
-	if _carry_arm(move):
+func pose_carry(run: float) -> void:
+	if _carry_arm():
 		rig.compute_globals()
-		_carry_reach(move)
+		_carry_reach()
 		rig.compute_globals()
-	if _carry_wrist(move, run):
+	if _carry_wrist(run):
 		rig.compute_globals()
 
 
@@ -274,8 +288,8 @@ func _carry_moving(move: float) -> float:
 
 ## Carried (the sword out, no swing has the arm; a cast leaves it be: it throws with the left): the sword arm swings
 ## less (CARRY_ARM_KEEP of locomotion's), nearer the idle's hanging arm. True if it moved.
-func _carry_arm(move: float) -> bool:
-	var w := armed * _carry_w * _carry_moving(move) * (1.0 - CARRY_ARM_KEEP)
+func _carry_arm() -> bool:
+	var w := armed * _carry_w * _carry_held * (1.0 - CARRY_ARM_KEEP)
 	if _idle == null or w <= 0.001:
 		return false
 	if _idle_arm.is_empty():
@@ -290,8 +304,8 @@ func _carry_arm(move: float) -> bool:
 
 
 ## Carried: the sword arm straight (the elbow as at rest) and reaching back from hanging (CARRY_REACH_BACK, _OUT).
-func _carry_reach(move: float) -> void:
-	var w := armed * _carry_w * _carry_moving(move)
+func _carry_reach() -> void:
+	var w := armed * _carry_w * _carry_held
 	if w <= 0.001:
 		return
 	var arm := rig.right[1]
@@ -307,8 +321,8 @@ func _carry_reach(move: float) -> void:
 
 ## Carried: the blade hangs low and loose (see CARRY_STAND): the wrist bends toward it, then the sword pivots in
 ## the fist the rest of the way and turns its edge down and back. True if the hand bent.
-func _carry_wrist(move: float, run: float) -> bool:
-	var w := armed * _carry_w * _carry_moving(move)
+func _carry_wrist(run: float) -> bool:
+	var w := armed * _carry_w * _carry_held
 	if w <= 0.001:
 		return false
 	var hand_t := rig.global[_hand]

@@ -1,0 +1,19 @@
+{
+	"events": {},
+	"keys": [
+		{
+			"bones": {
+				"LeftArm": [
+					0.02907,
+					0.10357,
+					0.10383,
+					0.98876
+				]
+			},
+			"t": 0.5
+		}
+	],
+	"kind": "wanderer",
+	"length": 1.53794705867767,
+	"move": "cast_boulder"
+}

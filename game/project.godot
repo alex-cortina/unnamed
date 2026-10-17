@@ -139,3 +139,7 @@ grade_amount={
 "type": "float",
 "value": 0.0
 }
+
+[wanderer]
+
+cloak_trial=false

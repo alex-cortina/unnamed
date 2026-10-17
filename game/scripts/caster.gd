@@ -62,6 +62,8 @@ var _radius := IDLE_FLAME_R
 var _emit := 0.0
 var _suck := 0.0
 var _center := Vector3.ZERO
+var _palm_hooked := false  # (_hold_in_palm runs after each update of his skeleton)
+var _time := 0.0
 var _rock_since := INF   # seconds since the last rock throw began
 var _rock_buffer := 0.0   # seconds a remembered click still counts
 var _rock_pending := false  # summoned, but not pushed yet
@@ -217,6 +219,23 @@ func _launch() -> void:
 	_reignite = 0.0
 
 
+## The ball in his palm (the user's ask, 2026-10-17: "it should always be in the palm of his hand until he releases
+## it"; it sat above where the arm's code put the wrist, before the move changes: about 30 cm off the hand as drawn in
+## the hold). After each update of his skeleton: the ball's middle a radius out of the palm, and the flame, its light
+## and the water orb moved there. The throw lets it go from there (_launch, at THROW_RELEASE).
+func _hold_in_palm() -> void:
+	var palm := wizard.left_palm()
+	if palm.size() < 2:
+		return
+	_center = palm[0] + palm[1] * (_radius * 0.85 + 0.015)
+	_flame.position = _center
+	if _maxed:
+		_flame.position.x += sin(_time * 60.0) * 0.012
+	_light.position = _center + Vector3(0.0, 0.05, 0.0)
+	if _water_orb != null and _water_orb.visible:
+		_water_orb.global_position = _center
+
+
 func tick(dt: float, time: float) -> void:
 	_fire_since += dt
 	_rock_since += dt
@@ -264,13 +283,14 @@ func tick(dt: float, time: float) -> void:
 	_light.visible = lit and not water
 	_tick_water_orb(water and held, r, dt)
 
-	# ball sits on the palm: ahead of the open hand at rest, straight above it when the elbow is cocked
-	var elbow_k := clampf(wizard.cast_pose[Wizard.P.ELBOW] / Wizard.COCK_L[Wizard.P.ELBOW], 0.0, 1.0)
-	var ahead := r * 0.7 * (1.0 - elbow_k)
-	_center = wizard.left_hand.global_position
-	_center.y += 0.08 + r * 0.75
-	_center.x += sin(wizard.yaw) * ahead
-	_center.z += cos(wizard.yaw) * ahead
+	# the ball sits in his palm as the hand is drawn: placed after each update of his skeleton (_hold_in_palm); without
+	# a body, above the wrist
+	_time = time
+	if not _palm_hooked and wizard.body_skeleton() != null:
+		wizard.body_skeleton().skeleton_updated.connect(_hold_in_palm)
+		_palm_hooked = true
+	if not _palm_hooked:
+		_center = wizard.left_hand.global_position + Vector3(0.0, 0.08 + r * 0.75, 0.0)
 
 	# top of the whip: launch from exactly where the hand holds it now
 	if _pending and throw_t >= Wizard.THROW_RELEASE:

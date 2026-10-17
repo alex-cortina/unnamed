@@ -39,6 +39,7 @@ extends Node3D
 ## He faces +Z; his left side (the fire arm) is +X.
 
 const SHADER := preload("res://shaders/lit_actor_gltf.gdshader")
+const CLOAK_SHADER := preload("res://shaders/lit_cloak_gltf.gdshader")  # (a "cloak" mesh: kept off the limbs)
 
 # ----- locomotion -----
 const WALK_CLIP := &"walking"
@@ -120,6 +121,7 @@ const HEAVY_UNLEAN := Vector2(0.17, 0.05)  # s before the plant: his running lea
 
 ## Where the flame sits: his left wrist, moved every frame (the caster reads it).
 var left_hand: Node3D
+var _palm_local := Vector3.ZERO  # (left_palm: the way the left palm faces, in the hand bone's own frame)
 ## Metres he covers in one cycle of the run clip (its planted foot stays put); 0: RUN_SPEED
 ## times the clip's length (G's run). A model sets these after new().
 var run_stride := 0.0
@@ -172,6 +174,7 @@ var _foot_in := PackedFloat32Array([1.0, 1.0])  # ... fixed once from the rest p
 
 var _phase := 0.0
 var _balance_on := false   # the right arm out to balance the left's cast (_pose_right_arm)
+var _cloth: ClothCape  # the back cape's real cloth, or null (ClothCape)
 var _sounds: WandererSounds  # his footsteps and the sword's whoosh
 const DASH_ID := 99   # the dash attack's id for the whoosh (the combo's swings: their index)
 ## A foot just landed (its footstep played).
@@ -355,6 +358,8 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 	for n in rig.skeleton.find_children("*", "MeshInstance3D", true, false):
 		setup_mesh(n as MeshInstance3D)
 	WandererCape.add(rig)  # (cloth physics, on a body with cape chains)
+	_cloth = ClothCape.make(rig)  # (real cloth for the cape's chains: ClothCape.CHAINS; the springs skip them)
+	WandererCape.add_limb_push(rig)  # (the cloak drawn off his limbs, on a body with a "cloak" mesh)
 
 	_from_pos = rig.rest_pos.duplicate()
 	_from_rot = rig.rest_rot.duplicate()
@@ -395,7 +400,7 @@ static func setup_mesh(mi: MeshInstance3D) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for s in mi.mesh.get_surface_count():
 		var m := ShaderMaterial.new()
-		m.shader = SHADER
+		m.shader = CLOAK_SHADER if mi.name.begins_with("cloak") else SHADER
 		var src := mi.mesh.surface_get_material(s) as BaseMaterial3D
 		if src != null:
 			m.set_shader_parameter("albedo", src.albedo_color)
@@ -470,6 +475,12 @@ func animate(dt: float, w: Wizard) -> void:
 	_cast_palm = 0.0
 	_cast_hand = 0.0
 	_pose_cast(dt)
+	if _w != null and _w.caster.throw_t >= 0.0:  # (the fire throw's push: the hand opens flat as it drives ahead)
+		var tt := _w.caster.throw_t
+		var flat := smoothstep(0.0, Wizard.THROW_RELEASE, tt) * (1.0 - smoothstep(Wizard.THROW_FOLLOW, Wizard.THROW_END, tt))
+		_cast_hand = maxf(_cast_hand, flat)
+		_cast_palm = maxf(_cast_palm, flat)
+		_push_palm(smoothstep(0.03, Wizard.PUSH_TIME, tt) * (1.0 - smoothstep(Wizard.THROW_FOLLOW, Wizard.THROW_END, tt)))
 	_open_left_hand(_cast_hand)  # (relaxed, never the clip's fist, all through the cast ...)
 	_spread_left_hand(_cast_palm)  # (... then flat as the palm opens)
 	_pose_right_arm(cp)
@@ -478,7 +489,7 @@ func animate(dt: float, w: Wizard) -> void:
 	_run_clench()
 	rig.compute_globals()
 	if _sword != null:
-		_sword.pose_carry(_move, _run_amount)
+		_sword.pose_carry(_run_amount)
 		# (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
 		_sword.dash_arm(dt, _heavy_on and _dash_i >= 0 and _slash_i == _dash_i, _heavy_in, _heavy_t / heavy_key_rate,
 			_arm_w, dash_aim_on, dash_aim)
@@ -486,6 +497,8 @@ func animate(dt: float, w: Wizard) -> void:
 	rig.swing_cape(dt)
 	rig.swing_flaps(dt)
 	rig.apply()
+	if _cloth != null:
+		_cloth.step(dt)  # (after the pose: the cape's chains turned to run through the cloth)
 	left_hand.global_position = rig.skeleton.global_transform * rig.global[rig.left[3]].origin
 
 
@@ -789,6 +802,44 @@ func _calm_arms() -> void:
 				rig.rot[b] = (_calm_ref[k] * Quaternion(d.get_axis().normalized(), d.get_angle() * elbows)).normalized()
 		else:
 			rig.rot[b] = rig.rot[b].slerp(_calm_ref[k], w).normalized()
+
+
+## The left palm as it is drawn, in world space (read it after the skeleton's update: the move changes are in it):
+## [its middle (halfway from the wrist to the index finger's first joint: this body has no middle-finger bones), the
+## way it faces (out of the palm; at rest it faces his middle, where the fingers curl: seen on the model, 2026-10-17)].
+func left_palm() -> PackedVector3Array:
+	var sk := rig.skeleton
+	var hand := rig.left[3]
+	var index := rig.find("LeftHandIndex1")
+	if index < 0:
+		return PackedVector3Array()
+	if _palm_local == Vector3.ZERO:
+		_palm_local = rig.rest_global[hand].basis.orthonormalized().inverse() * -rig.to_left
+	var g := sk.global_transform
+	var h := sk.get_bone_global_pose(hand)
+	var mid := (g * h.origin).lerp(g * sk.get_bone_global_pose(index).origin, 0.5)
+	return PackedVector3Array([mid, (g.basis * h.basis.orthonormalized() * _palm_local).normalized()])
+
+
+## The fire throw's push: the left palm turns to face the way he pushes (ahead of his chest), the fingers up, `w` of
+## the way. (At rest the palm faces his middle, as _spread_left_hand has it; a bone's long axis, to the fingers, is Y.)
+func _push_palm(w: float) -> void:
+	if w <= 0.001:
+		return
+	rig.compute_globals()
+	var hand := rig.left[3]
+	var now := rig.global[hand].basis.orthonormalized()
+	var palm_local := rig.rest_global[hand].basis.orthonormalized().inverse() * -rig.to_left
+	var palm := now * palm_local
+	var fingers := now * Vector3.UP
+	var chest := rig.chest_frame()
+	var ahead := (chest * rig.to_left.cross(rig.up)).normalized()
+	var up := chest * rig.up
+	up = (up - ahead * up.dot(ahead)).normalized()
+	fingers = (fingers - palm * fingers.dot(palm)).normalized()
+	var from := Basis(palm, fingers, palm.cross(fingers))
+	var to := Basis(ahead, up, ahead.cross(up))
+	rig.turn_bone(hand, Quaternion.IDENTITY.slerp((to * from.inverse()).get_rotation_quaternion(), w))
 
 
 ## The left hand opens flat (each finger bone turned back toward its rest pose, the open hand), `w` of the way.
@@ -2093,7 +2144,7 @@ func _tick_slash(dt: float) -> void:
 	# the dash attack's thrust done (its arm coming back) and no move key held: the sword goes at once, standing
 	var dash_done := _heavy_on and _dash_i >= 0 and _slash_i == _dash_i and not _had_input \
 		and _heavy_t / heavy_key_rate >= WandererSword.THRUST_OUT.x
-	_sword.tick(dt, _slash_w, heavy_arm, _slash_on or _heavy_on, dash_done, _move)
+	_sword.tick(dt, _slash_w, heavy_arm, _slash_on or _heavy_on, dash_done, _move, _had_input)
 	if _slash_w <= 0.001 or _slash_i < 0:
 		return
 	var clip := _slashes[_slash_i]
