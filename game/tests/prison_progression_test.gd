@@ -82,7 +82,12 @@ func _run() -> void:
 			_check(stage.constrain_enemy(s.position, s.position).distance_to(s.position) < 0.01, "Shackled spawn intersects obstacle")
 			for zombie in enemies:
 				_check(s.position.distance_to(zombie.position) > 0.5, "Shackled spawned on a zombie")
-		_check(encounter._music.playing and (encounter._music.stream as AudioStreamOggVorbis).loop, "Combat music must play from room 1 onwards")
+		_check(encounter._music.playing and (encounter._music.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD, "Combat music must play from room 1 onwards")
+		# the ambient (between fights only): carried through the door from the last room, fading out as the fight comes
+		if room >= 2:
+			_check(encounter._ambient.playing and encounter._ambient_rate < 0.0, "Ambient did not carry into the next room, fading out")
+		else:
+			_check(not encounter._ambient.playing, "Ambient played at the run's first fight")
 		if room >= 2:
 			_check(absf(encounter._music.get_playback_position() - PrisonRun.combat_music_position) < 1.0 and PrisonRun.combat_music_position > 1.0, "Next room did not resume saved music position")
 		_check(not encounter.can_exit(), "Exit unlocked before fighting")
@@ -130,12 +135,14 @@ func _run() -> void:
 		_check(first.state_name() != "SPAWN", "Spawn not completed after 2 seconds")
 		first._skeleton.force_update_all_bone_transforms()
 		var chest := first.chest_point()
-		first.health = Zombie.ROCK_DAMAGE + 1.0   # (one boulder kills a zombie: keep this one standing for the rest)
+		first.health = Enemy.ROCK_DAMAGE + 1.0   # (one boulder kills a zombie: keep this one standing for the rest)
 		_check(first.rock_hit(chest - Vector3.RIGHT * 2.0, chest + Vector3.RIGHT * 2.0, 0.2), "Standing zombie did not take a rock hit")
 		_check(is_equal_approx(first.health, 1.0), "Rock damage changed")
 		await _frames(4)
 		encounter._process(1.0)
 		_check(is_equal_approx(encounter._music.volume_db, PrisonEncounter.MUSIC_VOLUME), "Music not at combat volume after spawn")
+		encounter._process(1.1)
+		_check(not encounter._ambient.playing, "Ambient still playing in the fight")
 		for zombie in enemies:
 			if zombie != first:
 				zombie._process(2.01)
@@ -171,12 +178,27 @@ func _run() -> void:
 			if i < enemies.size() - 1:
 				_check(not encounter.can_exit() and encounter._music.playing, "Wave cleared before last death")
 		_check(encounter.cleared and not encounter.can_exit() and not encounter._music.playing, "Last death did not offer reward/cut music")
-		_check(main._rooms.room_reward != null and main._rooms.room_reward._options.size() == 3, "Room did not offer three elemental choices")
+		var reward := main._rooms.room_reward
+		var expect: Array[StringName] = []
+		for slot in ElementCatalog.slots_of(reward.element):
+			var owner := main._abilities.held(slot)
+			if owner == &"" or owner == reward.element:
+				expect.append(slot)
+		_check(reward._options.size() == mini(expect.size(), ElementCatalog.OFFER), "Room offered a locked slot, or too few")
+		for slot in reward.offered:
+			var owner := main._abilities.held(slot)
+			_check(owner == &"" or owner == reward.element, "A slot held by another element was offered")
 		main._wizard.position = main._rooms.room_reward.crystal.global_position
 		_check(main._rooms.room_reward.try_interact(), "Could not collect room reward")
-		main._rooms.room_reward.choose_element(2)
+		if reward.offered.is_empty():
+			reward.take_nothing()
+		else:
+			reward.choose_element(reward.offered.size() - 1)
 		_check(encounter.can_exit() and not paused, "Reward choice did not unlock exit")
 		_check(absf(PrisonRun.combat_music_position - cutoff) < 0.15 and PrisonRun.combat_music_position > 1.0, "Cutoff position was not saved")
+		_check(encounter._ambient.playing and encounter._ambient_rate > 0.0, "Ambient did not start when the room was cleared")
+		encounter._process(PrisonEncounter.AMBIENT_IN + 0.1)
+		_check(absf(encounter._ambient.volume_db - PrisonEncounter.AMBIENT_VOLUME) < 0.1, "Ambient did not fade in to its volume")
 		var saved := PrisonRun.combat_music_position
 		await create_timer(0.10).timeout
 		_check(PrisonRun.combat_music_position == saved and not encounter._music.playing, "Music advanced in cleared room")

@@ -34,6 +34,25 @@ const LAYOUT_PILLAR := 3.4      # its pillars' height, and its middle block's
 const LAYOUT_BLOCK := 2.4
 const SPAWN_CLEAR := 5.0        # m: no creature starts this close to where he comes in
 
+## Room 1's night (its target picture, concepts/forest-prison/cell-block-target-v1.jpg: the user's ask, 2026-10-10),
+## in place of the square rooms' warm sun: a pale moon from the sun's side, a cool rim, warmer and stronger torches,
+## thin blue-grey fog (the mist itself lies below the floor, in the forest: CellBlockBlockout.MIST_LAYERS). Tuned against the target, spot by spot
+## (art/opening-cell-block/lighting-v1/measure.py).
+const NIGHT_MOON := 0xd6d2c4
+const NIGHT_MOON_ENERGY := 1.15
+const NIGHT_RIM := 0x8fa8cc
+const NIGHT_RIM_ENERGY := 2.0
+const NIGHT_TORCH := 0xff7a1e
+const NIGHT_TORCH_ENERGY := 36.0
+const NIGHT_TORCH_RANGE := 7.0
+const NIGHT_FOG := 0x5a7084
+const NIGHT_FOG_DENSITY := 0.018
+const NIGHT_SKY := 0x1c2633
+const NIGHT_HEMI_SKY := 0x9aa8b8
+const NIGHT_HEMI_GROUND := 0x3a3428
+const NIGHT_HEMI := 0.9
+const NIGHT_GRADE := 0.35
+
 
 func _ready() -> void:
 	name = "PrisonGateHall" if gate_hall else "LowPolyPrison"
@@ -47,16 +66,35 @@ func _ready() -> void:
 		_torches.pop_back()
 		_torches.append_array([Vector3(-2.25, 2.35, 6.87), Vector3(2.25, 2.35, 6.87)])
 	rotation.y = ROOM_YAW
-	Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
-	Stage.set_grade(0.35)
+	if gate_hall:
+		Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
+		Stage.set_grade(0.35)
+	else:
+		Stage.set_atmosphere(NIGHT_FOG, NIGHT_FOG_DENSITY, NIGHT_SKY, NIGHT_HEMI_SKY, NIGHT_HEMI_GROUND, NIGHT_HEMI)
+		Stage.set_grade(NIGHT_GRADE)
 	var room_scene: PackedScene = ROOM
+	if not gate_hall and Room1V2.ON:  # (room 1 v2: the user's experiment, 2026-10-11)
+		room_scene = load(Room1V2.SCENE_PATH) as PackedScene
 	if gate_hall:
 		room_scene = HALL_BLOCKOUT if "--gate-hall-blockout" in OS.get_cmdline_user_args() else load("res://assets/props/low-poly-prison/prison_gate_hall.glb") as PackedScene
 	var art := room_scene.instantiate() as Node3D
 	add_child(art)
 	_fit_materials(art)
+	if not gate_hall and Room1V2.ON:
+		Room1V2.paint(art)
 	_lights()
+	if not gate_hall:  # (room 1: its forest-prison blockout, the user's call 2026-10-10)
+		add_child(CellBlockBlockout.new())
+		if CellBlockBlockout.SHOW_CRATES and not Room1V2.ON:
+			obstacles.append(CellBlockBlockout.CRATE)
+		if CellBlockBlockout.SHOW_CORNER_TREE and not Room1V2.ON:
+			obstacles.append(CellBlockBlockout.CORNER_TREE_BLOCK)
 	for box in PROPS:
+		if not gate_hall and not Room1V2.ON and box != PROPS[3]:
+			continue  # (room 1: only the right corner's props, as in its target picture: CellBlockBlockout)
+		if not gate_hall and not Room1V2.ON:
+			obstacles.append(CellBlockBlockout.RIGHT_CORNER_PROPS)  # (moved onto the picture's spots)
+			continue
 		# Collision rectangles live in world x/z; scene children inherit the rotation.
 		obstacles.append(Rect2(Vector2(box.position.y, -box.end.x), Vector2(box.size.y, box.size.x)))
 	obstacles.append(Rect2(-12, -12, 4.65, 24))
@@ -283,9 +321,10 @@ func _fit_materials(node: Node) -> void:
 func _lights(sun_parent: Node3D = null) -> void:
 	if sun_parent == null:
 		sun_parent = self
+	var night := (layout == null and not gate_hall) or (layout != null and Room1V2.ON)  # (room 1's night, and v2's rooms)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Mats.srgb(0xffd08a)
-	sun.light_energy = Lights.energy(3.0)
+	sun.light_color = Mats.srgb(NIGHT_MOON if night else 0xffd08a)
+	sun.light_energy = Lights.energy(NIGHT_MOON_ENERGY if night else 3.0)
 	sun.light_specular = 0.0
 	sun.basis = Basis.looking_at(Vector3(8, -11, 5).normalized(), Vector3.UP)
 	sun.shadow_enabled = true
@@ -295,12 +334,12 @@ func _lights(sun_parent: Node3D = null) -> void:
 	sun.shadow_normal_bias = 0.1
 	sun_parent.add_child(sun)
 	var rim := DirectionalLight3D.new()
-	rim.light_color = Mats.srgb(0x7299cf)
-	rim.light_energy = Lights.energy(0.9)
+	rim.light_color = Mats.srgb(NIGHT_RIM if night else 0x7299cf)
+	rim.light_energy = Lights.energy(NIGHT_RIM_ENERGY if night else 0.9)
 	rim.basis = Basis.looking_at(Vector3(-6, -6, 8).normalized(), Vector3.UP)
 	sun_parent.add_child(rim)
 	for point in _torches:
-		var light := Lights.omni(0xff9b45, 24.0, 6.0)
+		var light := Lights.omni(NIGHT_TORCH, NIGHT_TORCH_ENERGY, NIGHT_TORCH_RANGE) if night else Lights.omni(0xff9b45, 24.0, 6.0)
 		light.position = point + Vector3(0.1, 0.25, 0.1)
 		add_child(light)
 
@@ -326,8 +365,20 @@ func tick(_dt: float, time: float) -> void:
 ## lintel), its blocks (pillars, the middle block), torches by the exit; and the cells its creatures can stand in.
 func _build_layout() -> void:
 	name = "PrisonLayoutRoom%d" % PrisonRun.room_number
-	Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
-	Stage.set_grade(0.35)
+	var v2 := Room1V2.ON and ResourceLoader.exists(Room1V2.layout_scene(PrisonRun.room_number))
+	if v2:  # (the room built in code, as room 1 v2: models/room1-v2/build_layout_room.py; its night, as room 1's)
+		Stage.set_atmosphere(NIGHT_FOG, NIGHT_FOG_DENSITY, NIGHT_SKY, NIGHT_HEMI_SKY, NIGHT_HEMI_GROUND, NIGHT_HEMI)
+		Stage.set_grade(NIGHT_GRADE)
+		var art := (load(Room1V2.layout_scene(PrisonRun.room_number)) as PackedScene).instantiate() as Node3D
+		add_child(art)
+		_fit_materials(art)
+		Room1V2.paint(art)
+		add_child(CellBlockBlockout.new())  # (with v2 on: only the forest floor far below and the mist)
+		for prop in Room1V2.layout_props(PrisonRun.room_number):
+			obstacles.append(prop)
+	else:
+		Stage.set_atmosphere(0x17232d, 0.013, 0x17232d, 0x94b6d0, 0x554b35, 1.05)
+		Stage.set_grade(0.35)
 	for b in layout.blocks:
 		obstacles.append(b)
 	var floor_st := _surface()
@@ -371,12 +422,13 @@ func _build_layout() -> void:
 	for b in layout.blocks:
 		var h := LAYOUT_PILLAR if b.size.x < 3.0 else LAYOUT_BLOCK
 		_box(block_st, Vector3(b.get_center().x, h * 0.5, b.get_center().y), Vector3(b.size.x, h, b.size.y))
-	_add_surface(base_st, 0x354143)
-	_add_surface(floor_st, 0x6e7570)
-	_add_surface(high_st, 0x8a8a77)
-	_add_surface(low_st, 0x777e71)
-	_add_surface(block_st, 0x99947b)
-	_add_surface(gate_st, 0x4a4f4a)
+	if not v2:
+		_add_surface(base_st, 0x354143)
+		_add_surface(floor_st, 0x6e7570)
+		_add_surface(high_st, 0x8a8a77)
+		_add_surface(low_st, 0x777e71)
+		_add_surface(block_st, 0x99947b)
+		_add_surface(gate_st, 0x4a4f4a)
 	# the cells a creature can stand in (floor, clear of the blocks), for their paths
 	for c in cells:
 		var centre := Vector2(c) + Vector2(0.5, 0.5)

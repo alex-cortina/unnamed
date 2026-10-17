@@ -14,7 +14,7 @@ const CELL := Vector2(180, 54)  # (five columns across a 1280-wide screen)
 ## ultimate (X) has no abilities yet.
 const COLUMNS: Array[StringName] = [&"weapon", &"dash", &"spell", &"special", &"ultimate"]
 const HEADERS: Dictionary[StringName, String] = {&"weapon": "Weapon (left click)", &"dash": "Dash", &"spell": "Spell (right click)",
-	&"special": "Special (Q)", &"ultimate": "Ultimate (X)"}
+	&"special": "Special (E)", &"ultimate": "Ultimate (X)"}
 const COMING: Array[StringName] = [&"ultimate"]  # (no abilities yet: every cell "(none yet)")
 const ROWS: Array[StringName] = [&"water", &"life", &"holy", &"cold", &"fire", &"lightning"]  # (the menu's row order, after earth)
 const DEV_CELL := Vector2(195, 34)  # (the dev row's smaller buttons)
@@ -105,7 +105,7 @@ func _rebuild() -> void:
 		if column == &"special":
 			var plain := _held(column) == &""
 			_grid.add_child(_button("Sword Special" + (" (held)" if plain else ""), Color(0.5, 0.5, 0.5), plain,
-				"Key Q: a dash forward into a wide slash. An element's special replaces it.", _clear.bind(column)))
+				"Key E: a dash forward into a wide slash. An element's special replaces it.", _clear.bind(column)))
 			continue
 		var empty := _held(column) == &"" and (column != &"spell" or not caster.rock_unlocked)
 		_grid.add_child(_button("None" + (" (held)" if empty else ""), Color(0.5, 0.5, 0.5), empty,

@@ -43,12 +43,9 @@ func _process(dt: float) -> void:
 	for n in get_tree().get_nodes_in_group(&"enemies"):
 		var health := 0.0
 		var max_health := 0.0
-		if n is Zombie:
-			health = (n as Zombie).health
-			max_health = Zombie.MAX_HEALTH
-		elif n is Shackled:
-			health = (n as Shackled).health
-			max_health = Shackled.MAX_HEALTH
+		if n is Enemy:
+			health = (n as Enemy).health
+			max_health = (n as Enemy).max_health()
 		else:
 			continue
 		var e := n as Node3D

@@ -23,6 +23,11 @@
 //   CARD_NORMAL  lit as if facing `card_normal` (world space, set in the shader's vertex(); on both sides): leaf
 //           cards take the light of the crown they cover, not of their own faces (forest.gd).
 //   SMOOTH  the color map filtered smoothly (painted textures, not the chunky pixel ones)
+//   SWATCH  a code-built model's material (the Act 1 kit, 2026-10-11): no UVs, no baked texture, only its material's
+//           name; the `map` is that material's seamless hand-painted swatch (Swatches), laid over the model from its
+//           three sides in its own space (triplanar: each face takes the side it faces most, blended at the edges), one
+//           swatch every 1 / map_repeat metres, so it sticks to the model as it moves, whatever its shape. The swatch
+//           runs along the model's x on its front and back, along z on its sides, and along x on its top.
 //   PAVING  a floor of slabs laid in world space (the map repeats every 1 / map_repeat metres, whatever the mesh),
 //           in and around `rects` (xz: min x, min z, max x, max z): whole slabs (`slab_map`, from slab_map.py: each
 //           pixel's slab's centre, a random number, and how far in from its edge the pixel is) are kept or dropped,
@@ -59,7 +64,7 @@ uniform sampler2D map : source_color, filter_linear_mipmap_anisotropic, repeat_e
 uniform bool use_normal_map = false;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float normal_depth = 1.0;
-#elif defined(SMOOTH)
+#elif defined(SMOOTH) || defined(SWATCH)
 uniform sampler2D map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 #else
 uniform sampler2D map : source_color, filter_nearest_mipmap_anisotropic, repeat_enable;
@@ -84,6 +89,33 @@ void vertex() {
 
 #ifdef CUTOUT
 uniform float cutout = 0.5;
+#endif
+
+#ifdef SWATCH
+varying vec3 swatch_pos;
+varying vec3 swatch_normal;
+
+void vertex() {
+	swatch_pos = VERTEX;
+	swatch_normal = NORMAL;
+}
+
+uniform bool swatch_turn = false;  // (the swatch a quarter turn on the sides: a barrel's upright staves)
+
+vec4 swatch(vec3 p, vec3 n) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= w.x + w.y + w.z;
+	if (swatch_turn) {
+		vec4 side_t = texture(map, vec2(-p.y, p.z) * map_repeat);
+		vec4 top_t = texture(map, vec2(p.x, p.z) * map_repeat);
+		vec4 front_t = texture(map, vec2(-p.y, p.x) * map_repeat);
+		return side_t * w.x + top_t * w.y + front_t * w.z;
+	}
+	vec4 side = texture(map, vec2(p.z, -p.y) * map_repeat);   // (faces looking along x)
+	vec4 top = texture(map, vec2(p.x, p.z) * map_repeat);     // (faces looking up or down)
+	vec4 front = texture(map, vec2(p.x, -p.y) * map_repeat);  // (faces looking along z)
+	return side * w.x + top * w.y + front * w.z;
+}
 #endif
 
 #ifdef CARD_NORMAL
@@ -206,6 +238,11 @@ void fragment() {
 #ifdef TINT
 	c *= COLOR;
 #endif
+#ifdef SWATCH
+	if (use_map) {
+		c *= swatch(swatch_pos, normalize(swatch_normal));
+	}
+#else
 	if (use_map) {
 		vec2 t = UV * map_repeat;
 #ifdef PAVING
@@ -219,6 +256,7 @@ void fragment() {
 		c *= texture(map, vec2(t.x, 1.0 - t.y));  // UVs are in Three's convention (v up)
 #endif
 	}
+#endif
 #ifdef LEAF_CALM
 	float luma = dot(c.rgb, vec3(0.3, 0.59, 0.11));
 	c.rgb *= 1.0 - leaf_gloss * smoothstep(0.3, 0.75, luma);

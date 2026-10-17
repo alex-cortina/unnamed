@@ -46,8 +46,11 @@ const GHOST_COLOR := Vector3(0.9, 0.3, 0.06)  # the dash afterimages' glow (Elem
 enum P { YAW, PITCH, ELBOW, TWIST, LEAN, ROLL, BAL }
 const POSE_N := 7
 const REST_L: Array[float] = [0.0, -0.12, -0.2, 0.0, 0.0, 0.0, 0.0]  # fire arm hangs at his side
-const COCK_L: Array[float] = [2.0, -1.5, -1.5, 0.3, -0.08, -0.04, 1.0]     # quarterback hold
-const PULL_L: Array[float] = [0.3, 0.05, -0.1, 0.12, -0.05, -0.02, 0.0]    # added at full charge
+# (the charge's lean and roll: he stands upright, leaning a little forward into it, not tipped back and to the side;
+# the user's call, 2026-10-16: "he leans back a little, and it looks kind of strange": measured 5.7 deg back and 2.3
+# deg to the side at full charge, from lean -0.08 - 0.05 and roll -0.04 - 0.02)
+const COCK_L: Array[float] = [2.0, -1.5, -1.5, 0.3, 0.04, 0.0, 1.0]     # quarterback hold
+const PULL_L: Array[float] = [0.3, 0.05, -0.1, 0.12, 0.0, 0.0, 0.0]    # added at full charge
 const OVER_L: Array[float] = [1.0, -2.4, -1.2, 0.12, 0.0, -0.02, 0.7]      # hand over the shoulder
 const RELEASE_L: Array[float] = [0.25, -2.35, -0.35, -0.12, 0.1, 0.0, 0.35] # arm forward/high: let go
 const FOLLOW_L: Array[float] = [-0.35, -1.35, -0.25, -0.3, 0.17, 0.03, 0.0] # follow-through
@@ -394,7 +397,7 @@ func sword_hitstop() -> int:
 
 ## The sword special (key Q; the user's call: like Hades' special, spammable, lower damage, with a use): a wide
 ## crouched slash that sends a crescent of force out in front (SpecialWave). Every enemy within SPECIAL_REACH and
-## SPECIAL_CONE of his facing takes Zombie.SPECIAL_DAMAGE and is staggered (his attack cut short; no knockback).
+## SPECIAL_CONE of his facing takes Enemy.SPECIAL_DAMAGE and is staggered (his attack cut short; no knockback).
 ## No mana: only SPECIAL_COOLDOWN between, and not during a dodge.
 const SPECIAL_REACH := 4.0
 const SPECIAL_CONE := deg_to_rad(60.0)   # each side of his facing
@@ -413,12 +416,12 @@ func request_special() -> void:
 
 
 ## The special's dash: every enemy within SPECIAL_DASH_REACH of his path from `from` to here is cut (once a special),
-## Zombie.SPECIAL_DASH_DAMAGE and a stagger.
+## Enemy.SPECIAL_DASH_DAMAGE and a stagger.
 func _special_dash_hits(from: Vector3) -> void:
 	for n in get_tree().get_nodes_in_group(&"enemies"):
-		if not n is Zombie:
+		if not n is Enemy:
 			continue
-		var z := n as Zombie
+		var z := n as Enemy
 		var id := z.get_instance_id()
 		if _special_cut.has(id):
 			continue
@@ -426,7 +429,7 @@ func _special_dash_hits(from: Vector3) -> void:
 				Vector3(from.x, 0, from.z), Vector3(position.x, 0, position.z))
 		if p.distance_to(Vector3(z.position.x, 0, z.position.z)) <= SPECIAL_DASH_REACH:
 			_special_cut[id] = true
-			z.special_hit(from, Zombie.SPECIAL_DASH_DAMAGE)
+			z.special_hit(from, Enemy.SPECIAL_DASH_DAMAGE)
 
 
 ## The special's strike: its wave goes out, and hits every enemy in its cone.
@@ -434,9 +437,9 @@ func _special_strike() -> void:
 	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
 	get_parent().add_child(SpecialWave.new(position + Vector3.UP * 1.0, yaw, SPECIAL_REACH))
 	for n in get_tree().get_nodes_in_group(&"enemies"):
-		if not n is Zombie:
+		if not n is Enemy:
 			continue
-		var z := n as Zombie
+		var z := n as Enemy
 		var to := z.position - position
 		to.y = 0.0
 		if to.length() > SPECIAL_REACH or (to.length() > 0.3 and fwd.angle_to(to) > SPECIAL_CONE):
@@ -456,7 +459,10 @@ func play_hit(swing: int) -> void:
 
 
 func request_swing() -> void:
-	if grabbed() or (abilities != null and abilities.sword_away()):  # (Lightning Rod: no sword in his hand)
+	if grabbed():
+		return
+	if abilities != null and abilities.sword_away():  # (Lightning Rod: no sword in his hand: the click calls it back)
+		abilities.recall_sword()
 		return
 	_skinned.request_slash()  # (a body without a sword ignores it)
 
@@ -499,6 +505,23 @@ func reachable(p: Vector3) -> Vector3:
 	return _resolve_collisions(p)
 
 
+## What he is doing, in a few words (the pose tool's label for the frame it froze him in).
+func pose_note() -> String:
+	if _skinned.casting():
+		return "%s cast at %.2f s" % [_skinned.cast_kind, _skinned._cast_t]
+	if _skinned.swinging():
+		return "sword swing %d" % _skinned.swing_index()
+	if dodging():
+		return "dodge"
+	var speed := Vector2(vel.x, vel.z).length()
+	return "standing" if speed < 0.3 else "moving %.1f m/s" % speed
+
+
+## World: between his palms (Cold Bolt's push: the bolt gathers and leaves there).
+func palms() -> Vector3:
+	return _skinned.palms
+
+
 ## The sword leaves his hand now, if it is out (Lightning Rod's throw): it vanishes as it does after a fight.
 func put_sword_away() -> void:
 	_skinned.put_sword_away()
@@ -507,6 +530,11 @@ func put_sword_away() -> void:
 ## The sword appears in his hand (Lightning Rod: he picked it up).
 func draw_sword() -> void:
 	_skinned.draw_sword()
+
+
+## Where the sword sits in his hand, in the world (even while it is away): Lightning Rod's recall flies it there.
+func sword_hand() -> Transform3D:
+	return _skinned.blade_world() if _skinned.has_sword() else Transform3D(Basis(), position + Vector3.UP * 1.1)
 
 
 ## The sword's size in the world (its hand's scale), for a sword out of his hand to match it.

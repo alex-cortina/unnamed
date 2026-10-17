@@ -53,10 +53,13 @@ func choosing() -> bool:
 		or (earth_pickup != null and earth_pickup.state == EarthSpellPickup.State.CHOOSING)
 
 
-## Key E takes a crystal in reach. True if it used the event.
+## INTERACT_KEY takes a crystal in reach. True if it used the event.
+const INTERACT_KEY := KEY_F  # (the user's call, 2026-10-14; it was E, which is the special's now: Main.SPECIAL_KEY)
+
+
 func handle_input(event: InputEvent) -> bool:
 	var key := event as InputEventKey
-	if key == null or not (key.keycode == KEY_E or key.physical_keycode == KEY_E) or not key.pressed or key.echo:
+	if key == null or not (key.keycode == INTERACT_KEY or key.physical_keycode == INTERACT_KEY) or not key.pressed or key.echo:
 		return false
 	if room_reward != null and room_reward.try_interact():
 		return true

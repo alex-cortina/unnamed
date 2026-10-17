@@ -121,10 +121,10 @@ func _run() -> void:
 			_check((a.position - at).dot(Vector3(0, 0, -1)) > 1.0, "Wave did not carry its foe")
 			a.position = at
 		elif element == &"cold":
-			# Cold Bolt: a toss, a bolt that leaves the hand, flies and strikes; spam waits its turn (BOLT_EVERY)
+			# Cold Bolt: a push, a bolt that leaves the palms, flies and strikes; spam waits its turn (COLD_EVERY)
 			ability.press_cast()
 			var mana_after := wizard.mana
-			_check(mana_after == 92.0 and wizard._skinned.casting(), "Cold Bolt did not cost 8 or toss")
+			_check(mana_after == 92.0 and wizard._skinned.casting(), "Cold Bolt did not cost 8 or push")
 			for _i in 8: ability.press_cast()
 			_check(wizard.mana == mana_after, "Cold Bolt spam bypassed its pace")
 			for _i in 30: ability.tick(1.0 / 60.0)

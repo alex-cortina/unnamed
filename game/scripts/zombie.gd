@@ -1,5 +1,5 @@
 class_name Zombie
-extends Node3D
+extends Enemy
 ## The zombie: the Bloomrot (models/bloomrot), a Meshy model rigged by Mixamo, with the old flower
 ## zombie's clips (models/zombie) moved onto him by models/bloomrot/scripts/clips.py. He crawls after
 ## `target` for CRAWL_TIME, stands up, then runs at it (Mixamo "Zombie Running"). Within
@@ -10,8 +10,6 @@ extends Node3D
 ## move him (no knockback); on the ground (crawling, standing up) he ignores it for now. Hits take his health; at 0
 ## he bursts into his bones (see MAX_HEALTH). Key 1 puts a new one in
 ## front of the player (see main.gd). He faces +Z, like the wanderer.
-
-signal died
 
 enum State { CRAWL, STAND, RUN, ATTACK, HIT, FALL, SPAWN }
 
@@ -63,6 +61,19 @@ const SWIPE_DAMAGE := 33.0
 ## into the stand-up's first pose (the fall ends far from it: a BLEND-long change would jump), then stands up and runs
 ## again. While down his hits are ignored, as on the ground before he first stands.
 const SWIPE_END := 1.1
+## His sounds (audio/zombie-*.md; the user's picks, 2026-10-10): a snarl as each attack starts (one of four, at
+## random, never the same twice in a row), a grunt when the sword hits him, a wet splat when he bursts. Quiet to start
+## (Claude's first guesses run loud). Shared by all zombies: at most VOICES of each at once, so a crowd does not roar.
+const ATTACK_SOUNDS: Array[AudioStream] = [preload("res://assets/audio/zombie/attack_1.ogg"),
+		preload("res://assets/audio/zombie/attack_2.ogg"), preload("res://assets/audio/zombie/attack_3.ogg"),
+		preload("res://assets/audio/zombie/attack_4.ogg")]
+const ATTACK_DB := -24.0
+const HIT_SOUND := preload("res://assets/audio/zombie/hit.ogg")
+const HIT_DB := -26.0
+const DEATH_SOUND := preload("res://assets/audio/zombie/death.ogg")
+const DEATH_DB := -22.0
+const VOICES := 3
+static var _voices: Dictionary[StringName, AudioStreamPlayer] = {}
 const FALL_TIME := 0.4
 const FALL_LIE := 0.35
 const FALL_SLOW := 8.0
@@ -102,61 +113,19 @@ const HIT_END := 1.1
 const HIT_LIGHT_IMPACT := 0.367
 const HIT_2_IMPACT := 0.333
 
-## A sword hit freezes the whole game ("hitstop", so the hit feels heavy) for as many
-## frames as the attack asks (Wizard.sword_hitstop). Counted in frames, not seconds, so
-## every hit of one kind freezes exactly as long. Hits during a freeze do not add to it.
 
 ## His health (the user's call: 100), and what each hit takes from it (the user's calls: the combo's swings 33, 25
 ## and 50, the dash attack 40; a boulder 100). At 0 he dies: he bursts into his bones (BoneBurst).
 const MAX_HEALTH := 100.0
 const SWING_DAMAGE: Array[float] = [33.0, 25.0, 50.0]
 const DASH_DAMAGE := 40.0
-const ROCK_DAMAGE := 100.0
 
-## A rock (Rocks, the player's right click) makes him flinch as a sword hit does: this many frames of hitstop,
-## this hitstun (seconds), the muted head snap (`hit_light`), sped to end with it.
-const ROCK_HITSTOP := 3
-const ROCK_HITSTUN := 0.4
-## The sword special (Wizard.special): its dash through him (SPECIAL_DASH_DAMAGE, the user's call), its wave
-## (SPECIAL_DAMAGE): each with a short hitstop and a stagger (his attack cut short).
-const SPECIAL_DASH_DAMAGE := 35.0
-const SPECIAL_DAMAGE := 15.0
-const SPECIAL_HITSTOP := 2
-const SPECIAL_HITSTUN := 0.45
 
 ## The blade moves far in one frame at a swing's peak: test it at this many places between
 ## last frame's and this frame's, so it cannot pass through him unseen.
 const BLADE_STEPS := 4
-const WET_DRY := 1.0   # s: wet, he dries over the last this many seconds
-const WET_DRIP := 0.3  # s: about this long between the drops that fall off him
-const CHILL_THAW := 0.6    # s: chilled, his frost thaws over the last this many seconds
-const CHILL_MIST := 14.0   # puffs of cold mist off him a second
-const BURN_FADE := 0.6     # s: burning, his embers die down over the last this many seconds
-const BURN_FLAMES := 40.0  # flames rising off him a second
-const SMITE_TIME := 3.0    # s: holy's smite sword hangs over him this long, then falls on him ...
-const SMITE_FALL := 0.15    # ... its last this many seconds crashing down
-const SMITE_DAMAGE := 30.0  # its damage at rank 1
-const SMITE_HEIGHT := 0.55  # m: its tip this far over his head
-const SMITE_SCALE := 0.8    # its size, to the player's sword
 
-var target: Node3D
-var arena: LowPolyPrison
 var _spawn_left := 0.0
-var _dead := false
-var wet_left := 0.0
-var chill_left := 0.0
-var frozen_left := 0.0
-var burn_left := 0.0
-var _burning := 0.0  # how much his body shows the burn (_tick_burn)
-var _flame_t := 0.0
-var _soaked := 0.0  # how wet his body shows (_tick_wet)
-var _drip_t := 0.0  # s to his next drop
-var _chilled := 0.0  # how much frost his body shows (_tick_chill)
-var _mist_t := 0.0
-var _meshes: Array[MeshInstance3D] = []
-var _smite_left := 0.0      # s until the smite's sword falls on him (0: none)
-var _smite_damage := 0.0
-var _smite: Node3D          # the smite's sword (_smite_sword), made the first time
 
 var _skeleton: Skeleton3D
 var _hips_bone := -1
@@ -164,7 +133,6 @@ var _head_bone := -1
 var _chest_bone := -1
 var _blade_last := PackedVector3Array()  # the blade last frame, while it cuts
 var _cut_hit := false  # this cut has hit him already (one hit per cut)
-var health := MAX_HEALTH
 var _swiped := false  # this attack's swipe has come (it hits once)
 var _fall_t := 0.0     # seconds since he began to fall
 var _fall_lying := false  # he is down: easing into the stand-up's first pose
@@ -172,7 +140,6 @@ var _fall_from := 0.0     # the attack clip's time he began to fall at
 var _fall_arms: Array[Vector2i] = []  # FALL_ARMS: bone, and its rotation track in the attack clip (-1: none)
 var _on_spot := true   # he is round the target where his place is (see _surround_goal): he may swipe
 var _stun_left := 0.0  # seconds of hitstun left (Wizard.sword_hitstun), while in HIT
-static var _stop_until := -1  # the process frame the hitstop ends on, or -1: none
 
 var _anim: AnimationPlayer
 var _run_clip: Animation
@@ -192,6 +159,7 @@ var _root_basis := Basis.IDENTITY
 
 func _init() -> void:
 	name = "Zombie"
+	health = MAX_HEALTH
 	add_to_group(&"enemies")
 	var body := SCENE.instantiate() as Node3D
 	add_child(body)
@@ -200,6 +168,7 @@ func _init() -> void:
 		_meshes.append(n as MeshInstance3D)
 	_anim =body.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	_skeleton = body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	MovePlayer.on(_skeleton, "bloomrot", _move_clock)  # (the animation editor: its moves, and the user's changes)
 	_hips_bone = _find_bone("Hips")
 	_head_bone = _find_bone("Head")
 	_chest_bone = _find_bone("Spine2")
@@ -265,6 +234,22 @@ func _find_bone(mixamo: String) -> int:
 	return -1
 
 
+## The move it is in, for the animation editor (MovePlayer): [its name, s into it] ("": none, it crawls or runs).
+func _move_clock() -> Array:
+	match _state:
+		State.ATTACK:
+			return ["attack", _anim.current_animation_position]
+		State.FALL:
+			return ["fall", _fall_t]
+		State.HIT:
+			return ["hit", -1.0]
+		State.STAND:
+			return ["stand_up", _anim.current_animation_position]
+		State.SPAWN:
+			return ["rise", _anim.current_animation_position]
+	return ["", 0.0]
+
+
 func _process(dt: float) -> void:
 	if _dead or (target is Wizard and (target as Wizard).health <= 0.0):
 		return
@@ -277,7 +262,7 @@ func _process(dt: float) -> void:
 	if not _tick_elements(dt):
 		return
 	if chill_left > 0.0:
-		dt *= 0.55
+		dt *= CHILL_SLOW
 	var previous := position
 	_anim.advance(dt)
 	if _state == State.ATTACK:
@@ -564,56 +549,48 @@ func _check_sword() -> void:
 			return
 
 
-## A rock flying from a to b, `radius` in size: if it passes through his body (as a sword hit tests it), it is true
-## (the rock bursts on him) and he takes ROCK_DAMAGE. Standing, he flinches (ROCK_HITSTOP, ROCK_HITSTUN); lying on
-## the ground (crawling, getting up, fallen: the user's call that the boulder hits him there too), he only takes the
-## blow, so the getting up plays on.
-func rock_hit(a: Vector3, b: Vector3, radius: float) -> bool:
-	if _dead or _state == State.SPAWN or _hips_bone < 0:
-		return false
-	var hips := _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
-	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
-	var feet := Vector3(hips.x, global_position.y, hips.z)
-	if not (_near(a, b, hips, head, BODY_RADIUS + radius) or _near(a, b, feet, hips, LEGS_RADIUS + radius)):
-		return false
-	_hitstop(ROCK_HITSTOP)
-	if _hurt(ROCK_DAMAGE, b - a):
-		return true
-	if not lying():
-		_react(1, ROCK_HITSTUN, false)
-	return true
-
-
 ## True while he is on the ground: crawling out, getting up, or fallen.
 func lying() -> bool:
 	return _state == State.CRAWL or _state == State.STAND or _state == State.FALL
 
 
-## How high a thrown thing must fly to strike him (the boulder's aim): his chest standing, his body on the ground.
-func strike_height() -> float:
-	if not lying() or _hips_bone < 0:
-		return Rocks.HIT_HEIGHT
-	var hips := _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
-	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
-	return clampf((hips.y + head.y) * 0.5, 0.25, Rocks.HIT_HEIGHT)
+func max_health() -> float:
+	return MAX_HEALTH
 
 
-## The sword special reaches him (from `from`, his place): once he stands, he takes `damage` (SPECIAL_DAMAGE, the
-## wave's; SPECIAL_DASH_DAMAGE, its dash's) and is staggered (whatever he was doing, his attack too, cut short).
-func special_hit(from: Vector3, damage: float = SPECIAL_DAMAGE) -> void:
-	if _dead or _state == State.SPAWN or _state == State.CRAWL or _state == State.STAND or _state == State.FALL:
-		return
-	_hitstop(SPECIAL_HITSTOP)
-	if target is Wizard:
-		(target as Wizard).play_hit(1)
-	if not _hurt(damage, position - from):
-		_react(1, SPECIAL_HITSTUN, false)
+func spawning() -> bool:
+	return _state == State.SPAWN
 
 
-## True when segment a..b comes within `radius` of segment c..d.
-func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> bool:
-	var p := Geometry3D.get_closest_points_between_segments(a, b, c, d)
-	return p[0].distance_to(p[1]) <= radius
+func hips_point() -> Vector3:
+	if _hips_bone < 0:
+		return super()
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_hips_bone).origin
+
+
+func head_point() -> Vector3:
+	if _head_bone < 0:
+		return super()
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
+
+
+func body_radius() -> float:
+	return BODY_RADIUS
+
+
+func legs_radius() -> float:
+	return LEGS_RADIUS
+
+
+## A short stagger (an element's blow, a boulder, the special): the muted head snap (`hit_light`), sped to end with
+## the stun.
+func _flinch(stun: float) -> void:
+	_react(1, stun, false)
+
+
+## (his root motion's start moves with him)
+func _shifted(by: Vector3) -> void:
+	_root_from += by
 
 
 ## A sword hit: the hitstop, and his reaction, from its struck pose.
@@ -630,6 +607,7 @@ func _start_hit() -> void:
 	var damage: float = DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)]
 	if target is Wizard and (target as Wizard).abilities != null:
 		damage = (target as Wizard).abilities.sword_damage(damage, self)
+	_sound(&"hit")
 	var killed := _hurt(damage, position - from)
 	if target is Wizard and (target as Wizard).abilities != null:
 		(target as Wizard).abilities.weapon_hit(self)
@@ -638,222 +616,12 @@ func _start_hit() -> void:
 	_react(2 if swing < 0 else clampi(swing, 0, 2), (target as Wizard).sword_hitstun() if target is Wizard else 0.4, dash)
 
 
-## An element's blow: `amount` from his health, and its status on him. Holy smites him (one sword at a time):
-## SMITE_DAMAGE times `power` (the rank strength of what struck him) when it falls.
-func element_hit(amount: float, element: StringName, power := 1.0) -> void:
-	if _dead or _state == State.SPAWN:
-		return
-	if element == &"lightning" and wet_left > 0.0:
-		amount *= 2.0
-	match element:
-		&"holy":
-			smite(power)
-		&"water":
-			wet_left = 5.0
-			burn_left = 0.0
-		&"cold":
-			chill_left = 3.0
-			if wet_left > 0.0: frozen_left = 1.5
-		&"fire":
-			burn_left = 3.0
-			wet_left = 0.0
-			chill_left = 0.0
-			frozen_left = 0.0
-	if _hurt(amount, Vector3.ZERO):
-		return
-	if blocks_lunge() and frozen_left <= 0.0:
-		_react(1, 0.18, false)
-
-
-## Chilled, without a blow (Winter Form's blizzard): as cold's element_hit (a wet foe freezes), but no damage and no
-## flinch.
-func chill() -> void:
-	if _dead or _state == State.SPAWN:
-		return
-	chill_left = maxf(chill_left, 3.0)
-	if wet_left > 0.0:
-		frozen_left = maxf(frozen_left, 1.5)
-
-
-## On fire, without a blow (Phoenix Form's dash): as fire's element_hit (it dries and thaws him), but no damage
-## and no flinch.
-func ignite() -> void:
-	if _dead or _state == State.SPAWN:
-		return
-	burn_left = 3.0
-	wet_left = 0.0
-	chill_left = 0.0
-	frozen_left = 0.0
-
-
-## Wet, without a blow (Water Form's dash): as water's element_hit, but no damage and no flinch.
-func soak() -> void:
-	if _dead or _state == State.SPAWN:
-		return
-	wet_left = 5.0
-	burn_left = 0.0
-
-
-## Carried to `at` (Tidal Wave's front: the user's call), as far as the walls let him.
-func carry_to(at: Vector3) -> void:
-	if _dead: return
-	var proposed := Vector3(at.x, position.y, at.z)
-	var resolved := arena.constrain_enemy(position, proposed) if arena != null else proposed
-	_root_from += resolved - position
-	position = resolved
-
-
-func push_away(from: Vector3, distance: float) -> void:
-	if _dead: return
-	var direction := (position - from).normalized()
-	var proposed := position + direction * distance
-	var resolved := arena.constrain_enemy(position, proposed) if arena != null else proposed
-	_root_from += resolved - position
-	position = resolved
-
-
-## Wet (wet_left): his body soaked (the actor shader's `wet`: darker, with a cool sheen), drying over its last
-## WET_DRY s, and a drop falling off him every WET_DRIP s or so.
-func _tick_wet(dt: float) -> void:
-	var soaked := clampf(wet_left / WET_DRY, 0.0, 1.0)
-	if soaked != _soaked:
-		_soaked = soaked
-		for mesh in _meshes:
-			mesh.set_instance_shader_parameter(&"wet", soaked)
-	if soaked <= 0.0 or not (target is Wizard) or (target as Wizard).abilities == null:
-		return
-	_drip_t -= dt
-	if _drip_t <= 0.0:
-		_drip_t = WET_DRIP * randf_range(0.6, 1.4)
-		var at := position + Vector3(randf_range(-0.25, 0.25), randf_range(0.6, 1.4), randf_range(-0.25, 0.25))
-		(target as Wizard).abilities.mote(at, Vector3.DOWN * 0.3, 0.5, randf_range(0.025, 0.04), &"splash", false, 9.0)
-
-
-## Smites him (holy damage does; Seraph Form's barrier does to whoever hits it): one sword at a time, falling after
-## SMITE_TIME s for SMITE_DAMAGE times `power` (the rank strength of what smote him).
-func smite(power := 1.0) -> void:
-	if _dead or _state == State.SPAWN or _smite_left > 0.0:
-		return
-	_smite_left = SMITE_TIME
-	_smite_damage = SMITE_DAMAGE * power
-	_smite_sword()
-
-
-## The smite's sword (Hallowed Blade's look: a small glowing copy of his own sword), point down over his head.
-func _smite_sword() -> void:
-	if _smite == null:
-		_smite = Node3D.new()
-		_smite.top_level = true
-		add_child(_smite)
-		var sword := WandererModel.build_sword(_smite)
-		sword.scale = Vector3.ONE * SMITE_SCALE
-		sword.position.y = SMITE_SCALE * 0.98  # (its tip, at -0.98, on the node)
-		var glow := Mats.additive(Vector3(1.0, 0.72, 0.28))
-		for n in sword.find_children("*", "MeshInstance3D", true, false):
-			var mesh := n as MeshInstance3D
-			mesh.material_override = glow
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_smite.visible = true
-
-
-## The smite (_smite_left): the sword hangs over his head, bobbing and turning, for SMITE_TIME s, its last
-## SMITE_FALL s crashing down into him; then its damage, in a burst of holy light.
-func _tick_smite(dt: float) -> void:
-	if _smite_left <= 0.0:
-		return
-	_smite_left = maxf(0.0, _smite_left - dt)
-	var head := global_position + Vector3.UP * 1.7
-	if _head_bone >= 0:
-		head = _skeleton.global_transform * _skeleton.get_bone_global_pose(_head_bone).origin
-	var hang := SMITE_HEIGHT + 0.05 * sin(_smite_left * 5.0)
-	var fall := clampf(1.0 - _smite_left / SMITE_FALL, 0.0, 1.0)
-	_smite.global_position = head + Vector3.UP * lerpf(hang, -0.6, fall * fall)
-	_smite.rotation.y += dt * (1.5 if fall <= 0.0 else 0.0)
-	if _smite_left > 0.0:
-		return
-	_smite.visible = false
-	if target is Wizard and (target as Wizard).abilities != null:
-		var abilities := (target as Wizard).abilities
-		abilities.burst(head, &"holy", 26)
-		abilities.ring(global_position, 1.0, &"holy")
-	element_hit(_smite_damage, &"smite")
-
-
-## Chilled (chill_left, or frozen_left): frost over his body (the actor shader's `chill`), thawing over its last
-## CHILL_THAW s, and a thin cold mist sinking off him (CHILL_MIST puffs a second), like the Frost Blade's.
-func _tick_chill(dt: float) -> void:
-	var chilled := clampf(maxf(chill_left, frozen_left) / CHILL_THAW, 0.0, 1.0)
-	if chilled != _chilled:
-		_chilled = chilled
-		for mesh in _meshes:
-			mesh.set_instance_shader_parameter(&"chill", chilled)
-	if chilled <= 0.0 or not (target is Wizard) or (target as Wizard).abilities == null:
-		return
-	var smoke := (target as Wizard).abilities.smoke
-	if smoke == null:
-		return
-	_mist_t += dt * CHILL_MIST * chilled
-	while _mist_t >= 1.0:
-		_mist_t -= 1.0
-		var at := position + Vector3(randf_range(-0.3, 0.3), randf_range(0.5, 1.5), randf_range(-0.3, 0.3))
-		var drift := Vector3(randf_range(-0.15, 0.15), -0.25, randf_range(-0.15, 0.15))
-		smoke.spawn(at, drift, randf_range(0.7, 1.1), 0.12, 0.45, ParticlePool.Ramp.MIST, -0.4, 1.5)
-
-
-func _tick_elements(dt: float) -> bool:
-	_tick_smite(dt)
-	if _dead:
-		return false
-	wet_left = maxf(0.0, wet_left - dt)
-	chill_left = maxf(0.0, chill_left - dt)
-	frozen_left = maxf(0.0, frozen_left - dt)
-	if burn_left > 0.0:
-		var burning_time := minf(dt, burn_left)
-		burn_left = maxf(0.0, burn_left - dt)
-		if _hurt(6.0 * burning_time, Vector3.ZERO): return false
-	_tick_wet(dt)
-	_tick_chill(dt)
-	_tick_burn(dt)
-	return frozen_left <= 0.0
-
-
-## Burning (burn_left): charred patches with glowing embers over his body (the actor shader's `burn`), dying down
-## over its last BURN_FADE s, and flames rising off him (BURN_FLAMES a second), like the Flame Blade's.
-func _tick_burn(dt: float) -> void:
-	var burning := clampf(burn_left / BURN_FADE, 0.0, 1.0)
-	if burning != _burning:
-		_burning = burning
-		for mesh in _meshes:
-			mesh.set_instance_shader_parameter(&"burn", burning)
-	if burning <= 0.0 or not (target is Wizard) or (target as Wizard).abilities == null:
-		return
-	var fire := (target as Wizard).abilities.fire
-	if fire == null:
-		return
-	_flame_t += dt * BURN_FLAMES * burning
-	while _flame_t >= 1.0:
-		_flame_t -= 1.0
-		var at := position + Vector3(randf_range(-0.3, 0.3), randf_range(0.3, 1.5), randf_range(-0.3, 0.3))
-		fire.spawn(at, Vector3.UP * 0.9, randf_range(0.35, 0.5), 0.24, 0.03, ParticlePool.Ramp.FIRE)
-
-
-func _hurt(amount: float, push: Vector3) -> bool:
-	if _dead:
-		return true
-	health = maxf(0.0, health - amount)
-	if health > 0.0:
-		return false
-	_die(push)
-	return true
-
-
 ## He bursts apart (BoneBurst: his body's own parts, or bones), flying on the way the blow went, and is gone.
 func _die(push: Vector3) -> void:
 	if _dead:
 		return
-	_dead = true
-	remove_from_group(&"enemies")
-	died.emit()
+	_mark_dead()
+	_sound(&"death")
 	var bones: Dictionary[String, int] = {}
 	for bone_name: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftArm", "LeftForeArm", "LeftHand",
 			"RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
@@ -891,25 +659,7 @@ func _react(i: int, stun: float, own_speed: bool) -> void:
 
 ## Freezes the whole game for `frames` frames.
 func _hitstop(frames: int) -> void:
-	freeze(frames)
-
-
-## The hitstop itself, for anything the sword hits (the Shackled too): one freeze at a time, shared.
-static func freeze(frames: int) -> void:
-	if _stop_until >= 0:
-		return
-	Engine.time_scale = 0.0
-	_stop_until = Engine.get_process_frames() + frames
-	var tree := Engine.get_main_loop() as SceneTree
-	if not tree.process_frame.is_connected(_tick_hitstop):
-		tree.process_frame.connect(_tick_hitstop)
-
-
-## Every frame (SceneTree.process_frame): ends the hitstop on its frame.
-static func _tick_hitstop() -> void:
-	if _stop_until >= 0 and Engine.get_process_frames() >= _stop_until:
-		_stop_until = -1
-		Engine.time_scale = 1.0
+	freeze(frames)  # (Enemy.freeze)
 
 
 func _start_attack() -> void:
@@ -924,6 +674,7 @@ func _start_attack() -> void:
 	_swiped = false
 	_anim.speed_scale = 1.0
 	_play("attack")
+	_sound(&"attack")
 
 
 func _on_clip_done(clip: StringName) -> void:
@@ -948,3 +699,33 @@ func _act() -> void:
 		_play("run")
 		if _attack_speed > 0.0:  # (running on out of an attack: in step)
 			_anim.seek(_run_t, true)
+
+
+## Plays one of his sounds (`kind`: attack, hit, death) on the zombies' shared player for it (made the first time,
+## in the scene: it outlives him).
+func _sound(kind: StringName) -> void:
+	var player: AudioStreamPlayer = null
+	if _voices.has(kind) and is_instance_valid(_voices[kind]):
+		player = _voices[kind]
+	if player == null:
+		player = AudioStreamPlayer.new()
+		player.max_polyphony = VOICES
+		match kind:
+			&"attack":
+				var pick := AudioStreamRandomizer.new()
+				pick.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+				pick.random_pitch = 1.05
+				for stream in ATTACK_SOUNDS:
+					pick.add_stream(-1, stream)
+				player.stream = pick
+				player.volume_db = ATTACK_DB
+			&"hit":
+				player.stream = HIT_SOUND
+				player.volume_db = HIT_DB
+			_:
+				player.stream = DEATH_SOUND
+				player.volume_db = DEATH_DB
+		var scene := get_tree().current_scene
+		(scene if scene != null else get_tree().root).add_child(player)
+		_voices[kind] = player
+	player.play()

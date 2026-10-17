@@ -438,6 +438,40 @@ def sword_special():
     return [fig, fx]
 
 
+def lightning_special():
+    """Lightning Rod (key Q): his sword stuck point-down in the ground before him, a bolt from the sky striking its
+    hilt, sparks and a ring of light at its foot; his open hand out toward it (the recall: it comes back to him)."""
+    fig, hand = figure("cast")
+    fx = layer()
+    d = ImageDraw.Draw(fx)
+    c = ELEMENT_COLOURS["lightning"]
+    gx, gy, tipy = 40, 24, 42  # (the grip's top, and where the point goes into the ground)
+    # a ring of light on the ground round its foot, and cracks
+    d.ellipse([33, tipy - 2, 47, tipy + 3], outline=rgba(lighten(c, 0.2)), width=1)
+    for x0, y0, x1, y1 in ((40, 43, 36, 45), (40, 43, 45, 46), (41, 43, 44, 41)):
+        line(fx, x0, y0, x1, y1, darken(c, 0.4))
+    # the sword: blade straight down into the ground, crossguard, grip, pommel
+    line(fx, gx, gy + 3, gx, tipy, STEEL_DARK, 3)
+    line(fx, gx, gy + 3, gx, tipy, STEEL, 1)
+    line(fx, gx - 3, gy + 3, gx + 3, gy + 3, (0x5A, 0x4A, 0x2E), 1)
+    line(fx, gx, gy, gx, gy + 2, (0x4A, 0x36, 0x24), 2)
+    px(fx, gx, gy - 1, (0x8A, 0x7A, 0x5A))
+    # the bolt from the sky, zigzag, onto the pommel: a violet glow round a white core
+    bolt = [(44, 0), (41, 5), (45, 9), (40, 14), (43, 18), (40, gy - 1)]
+    for i in range(len(bolt) - 1):
+        line(fx, *bolt[i], *bolt[i + 1], c, 3)
+    for i in range(len(bolt) - 1):
+        line(fx, *bolt[i], *bolt[i + 1], (0xF4, 0xEC, 0xFF), 1)
+    # sparks off the blade
+    for x, y in ((36, 28), (44, 30), (35, 35), (45, 37), (37, 21), (44, 23)):
+        px(fx, x, y, lighten(c, 0.5))
+    # a faint violet glow from his open hand toward it (the call back)
+    hx, hy = hand
+    for k, (x, y) in enumerate(((hx + 1, hy), (hx + 2, hy + 1))):
+        px(fx, x, y, lighten(c, 0.3), 200 - k * 60)
+    return [fig, fx]
+
+
 def compose(element, parts):
     img = tile(element)
     for i, part in enumerate(parts):  # (the figure, always second from last, before its effects, outlined)
@@ -454,6 +488,7 @@ def build():
         icons[element + "_dash"] = compose(element, dash(element))
     icons["water_special_spell"] = compose("water", special_spell("water"))
     icons["sword_special"] = compose("none", sword_special())
+    icons["lightning_special"] = compose("lightning", lightning_special())
     for name, img in icons.items():
         img.save(os.path.join(OUT, name + ".png"))
     # the preview: every icon at 4x, in rows by element

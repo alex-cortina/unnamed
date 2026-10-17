@@ -12,6 +12,8 @@ const SHACKLED_COUNTS: Array[int] = [0, 0, 1, 2, 3, 3, 4]  # (on top of the zomb
 static var room_number := 1
 static var mana := 100.0
 static var combat_music_position := 0.0
+static var ambient_position := 0.0      # the forest prison's ambient track: where it was, and ...
+static var ambient_playing := false     # ... whether it was playing as he left the room (PrisonEncounter)
 static var elements: Dictionary[StringName, StringName] = {}
 static var ability_ranks: Dictionary[String, int] = {}
 
@@ -25,6 +27,8 @@ static func begin() -> void:
 	room_number = 1
 	mana = Wizard.START_MANA
 	combat_music_position = 0.0
+	ambient_position = 0.0
+	ambient_playing = false
 	elements.clear()
 	ability_ranks.clear()
 

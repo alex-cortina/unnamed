@@ -1,5 +1,5 @@
 class_name Shackled
-extends Node3D
+extends Enemy
 ## The Shackled (models/shackled): a huge prisoner brute, "a heavier enemy". The Meshy model "Ironbound Colossus",
 ## rigged by Mixamo, built by models/shackled/scripts/build.py. Key 2 puts a new one in front of the player (see
 ## main.gd). He faces +Z, like the wanderer.
@@ -12,12 +12,11 @@ extends Node3D
 ## He has MAX_HEALTH (the user's call). Sword hits take it (as on a zombie: the same damage per swing, the same
 ## hitstop) and stagger him (the user's call, 2026-10-06: "he should be interrupted and hit"): whatever he was doing
 ## stops (a chain in the air vanishes, a punch never lands), and he plays his hit (Mixamo "Standing React Small From
-## Left", see HIT_IMPACT) for the swing's hitstun, as a zombie does. Spells and rocks do not reach him yet (they only know zombies).
+## Left", see HIT_IMPACT) for the swing's hitstun, as a zombie does. The sword's element, spells, rocks and the sword
+## special reach him as they reach a zombie (Enemy, the user's call, 2026-10-09).
 ## At 0 he bursts into his bones, as a zombie does.
 ## The walk, the hit and the punch are clips. The throw and the yank are placeholders (the user's call): they bend his
 ## right arm in code (_aim_arm), over the walk (held still, but for the wind-up).
-
-signal died
 
 enum State { WALK, THROW, CHAIN_OUT, CHAIN_BACK, PULL, PUNCH, HIT }
 
@@ -113,6 +112,8 @@ const CHAIN_SPEED := 26.0
 const CHAIN_LEAD := 0.5
 const CATCH_RADIUS := 0.9
 const CHAIN_BACK_SPEED := 30.0
+const CHAIN_WALL_STEP := 0.15   # m: the thrown chain is tested against the walls this often along its flight ...
+const CHAIN_WALL_RADIUS := 0.1  # ... its head this big (a wall nearer than this stops it)
 const PULL_SPEED := 14.0
 const PULL_STOP := 1.0
 const PULL_MAX := 1.2
@@ -142,9 +143,6 @@ const LINK_PITCH := 0.0594 * SIZE
 const THROW_OUT: Array[Vector3] = [Vector3(0.2, 0.15, 1.0), Vector3(0.05, 0.05, 1.0)]  # flung out at the player
 const YANK: Array[Vector3] = [Vector3(0.7, -0.3, -0.6), Vector3(0.4, -0.1, 0.5)]       # hauled back to his hip
 
-var target: Node3D
-var arena: LowPolyPrison
-var health := MAX_HEALTH
 var _anim: AnimationPlayer
 var _skeleton: Skeleton3D
 var _bones: Dictionary[String, int] = {}
@@ -160,7 +158,6 @@ var _lasso_tip := Vector3.ZERO    # where the whirling chain's end was last (the
 var _punched := false
 var _fist_last := Vector3.INF    # where the fist was last frame, in the punch
 var _from_pull := false          # this punch follows a yank (the yank's arm pose fades out under it)
-var _dead := false
 var posing := false  # the pose tool has him (PoseTool): his own _process waits
 var _pose_delta: Dictionary[int, Quaternion] = {}  # bone -> the pose tool's change from the clip's hold-end pose
 var _pose_punching: Dictionary[int, bool] = {}  # its bones in his punching arm (PUNCH_ARM: they let go at the swing)
@@ -173,14 +170,17 @@ var _cut_hit := false
 
 func _init() -> void:
 	name = "Shackled"
+	health = MAX_HEALTH
 	add_to_group(&"enemies")
 	var body := SCENE.instantiate() as Node3D
 	body.scale = Vector3.ONE * SIZE
 	add_child(body)
 	for n in body.find_children("*", "MeshInstance3D", true, false):
 		WandererSkinned.setup_mesh(n as MeshInstance3D)
+		_meshes.append(n as MeshInstance3D)
 	_anim = body.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
 	_skeleton = body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	MovePlayer.on(_skeleton, "shackled", _move_clock)  # (the animation editor: his moves, and the user's changes)
 	for bone_name: String in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "LeftArm",
 			"LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand", "RightHandMiddle1",
 			"LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"]:
@@ -211,6 +211,14 @@ func place(from: Vector3, toward: Vector3) -> void:
 	rotation.y = atan2(from.x - position.x, from.z - position.z)
 
 
+## The move he is in, for the animation editor (MovePlayer): [its name, s into it] ("": none, he walks).
+func _move_clock() -> Array:
+	if _state == State.WALK:
+		return ["", 0.0]
+	var move_name: String = State.keys()[_state]
+	return [move_name.to_lower(), _state_t]
+
+
 func _process(dt: float) -> void:
 	if _dead or posing:
 		return
@@ -218,6 +226,16 @@ func _process(dt: float) -> void:
 		_let_go()
 		_chain_view.visible = false
 		return
+	if not _tick_elements(dt):
+		if not _dead and frozen_left > 0.0 and _state != State.WALK and _state != State.HIT:
+			_let_go()  # (frozen: his throw, chain or punch is lost)
+			_start(State.WALK)
+			_anim.play("walk", BLEND, 1.0)
+			_pose_arms()
+			_show_chain()
+		return
+	if chill_left > 0.0:
+		dt *= CHILL_SLOW
 	var walking := (_state == State.WALK or _state == State.THROW) and _distance() > PUNCH_RANGE
 	if _state == State.PUNCH and dt > 0.0:  # (the clip's time this frame ends on: see PUNCH_HIT)
 		_anim.speed_scale = (_punch_clip_time(_state_t + dt) - _anim.current_animation_position) / dt
@@ -250,12 +268,20 @@ func _process(dt: float) -> void:
 				_release_chain()
 		State.CHAIN_OUT:
 			var was := _chain_head
+			var from_out := _chain_out
 			_chain_out = minf(_chain_out + CHAIN_SPEED * dt, CHAIN_MAX + CHAIN_OVER)
+			var wall_at := _wall_along(from_out, _chain_out)
+			if wall_at >= 0.0:
+				_chain_out = wall_at
 			_chain_head = _chain_at(_chain_out)
 			if _catches(was, _chain_head):
 				_start(State.PULL)
 				var stop := position + _ahead() * PULL_STOP
 				(target as Wizard).grab(stop, PULL_SPEED)
+			elif wall_at >= 0.0:  # (it struck a wall: it bounces off and comes back, catching nothing behind it)
+				_start(State.CHAIN_BACK)
+				if target is Wizard and (target as Wizard).abilities != null:
+					(target as Wizard).abilities.burst(_chain_head, &"earth", 8)
 			elif _chain_out >= CHAIN_MAX + CHAIN_OVER:
 				_start(State.CHAIN_BACK)
 		State.CHAIN_BACK:
@@ -373,6 +399,20 @@ func _release_chain() -> void:
 	_chain_dir = dir.normalized() if dir.length() > 0.01 else _ahead()
 	_chain_out = 0.0
 	_chain_head = _chain_from
+
+
+## Where the thrown chain, going out from `a` to `b` metres along its line this frame, first strikes a wall (the
+## arena's edge, or a block in it: LowPolyPrison.contains_projectile, as the boulder and spells use), in metres along
+## its line; -1 if it does not (the user's ask, 2026-10-11: no hooking through walls; it bounces off).
+func _wall_along(a: float, b: float) -> float:
+	if arena == null:
+		return -1.0
+	var steps := maxi(1, int(ceilf((b - a) / CHAIN_WALL_STEP)))
+	for i in range(1, steps + 1):
+		var out := lerpf(a, b, float(i) / float(steps))
+		if not arena.contains_projectile(_chain_at(out), CHAIN_WALL_RADIUS):
+			return maxf(0.0, out - CHAIN_WALL_STEP * 0.5)
+	return -1.0
 
 
 ## True when the chain's head, moving from a to b this frame, passes within CATCH_RADIUS of the player (along the
@@ -530,20 +570,20 @@ func _check_sword() -> void:
 			return
 
 
-func _near(a: Vector3, b: Vector3, c: Vector3, d: Vector3, radius: float) -> bool:
-	var p := Geometry3D.get_closest_points_between_segments(a, b, c, d)
-	return p[0].distance_to(p[1]) <= radius
-
-
-## A sword hit: the hitstop, the damage and the stagger, as on a zombie.
+## A sword hit: the hitstop, the damage, the sword's element (ElementalAbilities.weapon_hit) and the stagger, as on a
+## zombie.
 func _sword_hit() -> void:
 	var w := target as Wizard
-	Zombie.freeze(w.sword_hitstop())
+	freeze(w.sword_hitstop())
 	var swing := w.sword_swing()
 	w.play_hit(swing)
-	health = maxf(0.0, health - (DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)]))
-	if health <= 0.0:
-		_die(position - w.position)
+	var damage: float = DASH_DAMAGE if swing < 0 else SWING_DAMAGE[clampi(swing, 0, 2)]
+	if w.abilities != null:
+		damage = w.abilities.sword_damage(damage, self)
+	var killed := _hurt(damage, position - w.position)
+	if w.abilities != null:
+		w.abilities.weapon_hit(self)
+	if killed or _dead:
 		return
 	_react(w.sword_hitstun(), swing < 0)
 
@@ -558,12 +598,45 @@ func _react(stun: float, own_speed: bool) -> void:
 	_anim.seek(HIT_IMPACT, true)  # the struck pose, shown at once
 
 
+func max_health() -> float:
+	return MAX_HEALTH
+
+
+func state_name() -> String:
+	return State.keys()[_state]
+
+
+func chest_point() -> Vector3:
+	return _bone_point("Spine2")
+
+
+func hips_point() -> Vector3:
+	return _bone_point("Hips")
+
+
+func head_point() -> Vector3:
+	return _bone_point("Head")
+
+
+func body_radius() -> float:
+	return BODY_RADIUS
+
+
+func legs_radius() -> float:
+	return LEGS_RADIUS
+
+
+## A short stagger (an element's blow, a boulder, the special): his hit, sped to end with the stun.
+func _flinch(stun: float) -> void:
+	_react(stun, false)
+
+
 ## He bursts into his bones (BoneBurst), flying on the way the blow went, and is gone.
 func _die(push: Vector3) -> void:
+	if _dead:
+		return
 	_let_go()
-	_dead = true
-	remove_from_group(&"enemies")
-	died.emit()
+	_mark_dead()
 	var flat := Vector3(push.x, 0.0, push.z)
 	get_parent().add_child(BoneBurst.new(_skeleton, _bones, flat.normalized() if flat.length() > 0.01 else Vector3.ZERO))
 	queue_free()

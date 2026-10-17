@@ -72,11 +72,7 @@ const STOP_CANCEL_RATE := 14.0  # new input: back to locomotion (about 0.15 s)
 
 # ----- arms -----
 const WRIST_COCK := -0.5        # the fire hand bends back (palm up under the flame) in the hold
-# the right arm reaching toward the target (wizard.gd's BAL_R reaches out to the side
-# for the sword; with an empty hand he points at the target): shoulder yaw, pitch, elbow
-const BAL_YAW := 0.05
-const BAL_PITCH := -1.2
-const BAL_ELBOW := -0.3
+# (the right arm, charging: _pose_right_arm's BAL_UPPER and BAL_FORE)
 
 # ----- sword combo -----
 const SLASH_CLIP := "slash_%d"  # slash_1, slash_2, ...: each swing's last frame is the next one's first
@@ -212,6 +208,7 @@ var slash_speed := 1.0
 var slash_key_rate := 1.0
 var _slashes: Array[AnimClip] = []  # slash_1, slash_2, ... or empty (no combo)
 var _slash_bones := PackedInt32Array()
+var _w: Wizard  # (his: for the editor's move_clock)
 var _slash_i := -1         # the swing playing (or last played)
 var _slash_t := 0.0        # seconds into its clip (clip time: slash_key_rate times slower than real)
 var _slash_on := false     # a swing is playing
@@ -320,6 +317,7 @@ func _init(scene: PackedScene, idle_clip: StringName = &"", walk_drop: float = W
 	for n in _body.find_children("*", "Skeleton3D", true, false):
 		skeleton = n as Skeleton3D
 	rig = WandererRig.new(skeleton, _body.scene_file_path)
+	MovePlayer.on(skeleton, "wanderer", move_clock)  # (the animation editor: his moves, and the user's changes to them)
 	var player: AnimationPlayer = null
 	for n in _body.find_children("*", "AnimationPlayer", true, false):
 		player = n as AnimationPlayer
@@ -416,7 +414,40 @@ static func setup_mesh(mi: MeshInstance3D) -> void:
 
 ## Poses him for this frame from the player's state (wizard.gd calls it after the
 ## cast pose is updated), then moves left_hand to the wrist.
+## The move he is in, for the animation editor (MovePlayer): [its name, s into it]. A cast by its kind and its own
+## clock; a sword swing by its place in the combo and its clip's time; a dodge; the run's stop. Walking and running
+## (the user's ask, 2026-10-16: "it should even show when I'm in a running animation") are one stride each, its time
+## the stride's phase, so a change rides on every stride; standing, the idle's breath.
+func move_clock() -> Array:
+	if casting():
+		return ["cast_" + String(cast_kind), _cast_t]
+	if _heavy_on:
+		return ["swing_%d" % _slash_i, _heavy_t / heavy_key_rate]
+	if _slash_on:
+		return ["swing_%d" % _slash_i, _slash_t / slash_key_rate]
+	if _w != null and _w.caster.charging:  # (the fireball: held over his head, then thrown)
+		return ["fireball_charge", -1.0]
+	if _w != null and _w.caster.throw_t >= 0.0:
+		return ["fireball_throw", _w.caster.throw_t]
+	if _w != null and _w.dodging():
+		return ["dodge", -1.0]
+	if _stop == Stop.PLAY and _stop_clip != null:
+		return ["run_stop", _stop_t]
+	if _move > 0.3:
+		var running := _run_amount >= 0.5 and _run != null
+		var clip := _run if running else _walk
+		var stride := clip.length if clip != null else 1.0
+		if _backward:  # (the phase runs back: its time counts the other way, so it still goes forward)
+			return ["walk_back", (1.0 - _phase) * stride]
+		return ["run" if running else "walk", _phase * stride]
+	if _idle != null:
+		return ["idle", _idle_phase * _idle.length]
+	return ["", 0.0]
+
+
 func animate(dt: float, w: Wizard) -> void:
+	_w = w
+	_yaw = w.yaw
 	_tick_locomotion(dt, w)
 	_tick_slash(dt)
 	var cut := cut_progress()
@@ -451,6 +482,7 @@ func animate(dt: float, w: Wizard) -> void:
 		# (after the carry, which may still be fading out as it starts: the dash attack's arm wins)
 		_sword.dash_arm(dt, _heavy_on and _dash_i >= 0 and _slash_i == _dash_i, _heavy_in, _heavy_t / heavy_key_rate,
 			_arm_w, dash_aim_on, dash_aim)
+	_pose_push()  # (both arms, over the sword's carry and fist)
 	rig.swing_cape(dt)
 	rig.swing_flaps(dt)
 	rig.apply()
@@ -891,18 +923,29 @@ func _pose_left_arm(cp: PackedFloat32Array) -> void:
 	rig.override_chain(rig.left, [sh * rig.hang[rig.left[1]], elbow * rig.hang[rig.left[2]], wrist * rig.hang[rig.left[3]]], _arm_w)
 
 
-## The right arm reaches toward the target while charging / throwing (the pose's BAL); not while it holds the sword
-## (it keeps the sword where it is: carried, or hanging at his side).
+## The right arm while he charges the fireball (the pose's BAL): the user's pose (the pose tool, 2026-10-16: "for the
+## fireball throw animation, could the right arm be posed like how it is in what I just saved"): forward at his chest,
+## the elbow bent, the fist ahead. Its upper arm's and forearm's turns as the pose tool saved them, off the skeleton
+## (the forearm there carries its share of the hand's twist: taken off here, the rig puts it back). It replaced a
+## reach toward the target. Not while it holds the sword (it keeps the sword where it
+## is: carried, or hanging at his side).
+## (re-expressed for the raised shoulder joints, 2026-10-16: the arm's rest turned 10 deg; the same look: the upper
+## arm's * old rest^-1 * new rest, the forearm's new rest^-1 * old rest * it; saved as posed: 0.3926, 0.3093, -0.2285,
+## 0.8355 and 0.1971, -0.0605, -0.5833, 0.7857)
+const BAL_UPPER := Quaternion(0.45836169, 0.34393775, -0.21687458, 0.79030180)
+const BAL_FORE := Quaternion(0.18437701, -0.14624123, -0.56985116, 0.78732979)
+
+
 func _pose_right_arm(cp: PackedFloat32Array) -> void:
 	if not _balance_on:
 		return
 	var bal := cp[Wizard.P.BAL] * _arm_w * (1.0 - maxf(_slash_w, _heavy_arm_w())) * (1.0 - (_sword.armed if _sword != null else 0.0))
 	if bal <= 0.001:
 		return
-	var chest := rig.chest_frame()
-	var sh := chest * Basis.from_euler(Vector3(BAL_PITCH, BAL_YAW, 0.0), EULER_ORDER_YXZ)
-	var elbow := sh * Basis(Vector3.RIGHT, BAL_ELBOW)
-	rig.override_chain(rig.right, [sh * rig.hang[rig.right[1]], elbow * rig.hang[rig.right[2]], elbow * rig.hang[rig.right[3]]], clampf(bal, 0.0, 1.0))
+	var w := clampf(bal, 0.0, 1.0)
+	rig.rot[rig.right[1]] = rig.rot[rig.right[1]].slerp(BAL_UPPER, w).normalized()
+	var fore := BAL_FORE * rig.hand_twist(rig.right[3]).inverse()
+	rig.rot[rig.right[2]] = rig.rot[rig.right[2]].slerp(fore, w).normalized()
 
 
 # =====================================================================
@@ -957,6 +1000,33 @@ class CastMove:
 	var point := Vector2.ZERO  # ... and its fingers turn from up to along the aim from x to y s (the toss's flick)
 	var palm_face := 1.0       # how far the raised hand's palm turns to face ahead (all of it twisted the wrist)
 	var elbow_to := Vector3(0.0, 0.1, 0.4)  # where the raised arm's elbow bends toward (m from the shoulder: up, ahead, out)
+	## or both hands push (PushMove: Cold Bolt), and the clip is not used: the cast ends `hold` s after the click
+	var push: PushMove = null
+	var hold := -1.0
+	## the hand ends in this pose (its rotation as the pose tool saves it, off the skeleton), eased in from x to y s, out
+	## with the cast (none: both 0)
+	var end_hand := Quaternion.IDENTITY
+	var end_hand_at := Vector2.ZERO
+
+
+## Both hands at once (Cold Bolt's push, _pose_push): each wrist follows its own path, (s, up, ahead, out to his left)
+## from the middle of his shoulders, through each key on one smooth curve (the first key is where the hand was at the
+## click). Each hand turns from cupped to pushing (palm ahead) from `turn.x` to `turn.y` s, and each elbow bends
+## toward its pole (m from its shoulder: up, ahead, out to his left), the cupped one's to the pushing one's then too.
+class PushMove:
+	var left: Array[Vector4] = []
+	var right: Array[Vector4] = []
+	var turn := Vector2.ZERO
+	## cupped: each hand's fingers and palm (up, ahead, out to his left) ...
+	var cup_fingers: Array[Vector3] = []   # left, right
+	var cup_palm: Array[Vector3] = []
+	## ... and pushing
+	var push_fingers: Array[Vector3] = []
+	var push_palm: Array[Vector3] = []
+	var cup_pole: Array[Vector3] = []
+	var push_pole: Array[Vector3] = []
+	var spread := Vector2.ZERO  # the fingers straighten, as the palms push out, between these s
+	var reach := Vector3.ZERO   # the shoulders reach forward (each collarbone turned toward the aim): from x to y s, z deg
 
 
 var casts: Dictionary[StringName, CastMove] = {}
@@ -965,6 +1035,7 @@ var cast_turn := Vector2.ZERO  # degrees: the whole arm turned at the shoulder (
                                # ModelH.CAST_TURN
 var _cast_clip: AnimClip
 var _cast: CastMove
+var cast_kind := &""      # the cast playing (or last played): one of casts
 var _cast_t := -1.0       # s since the click, -1: not casting
 var _cast_cut := -1.0     # cut short (cancel_cast) this many s after the click: it eases back from there; -1: not cut
 var _cast_bones := PackedInt32Array()
@@ -986,9 +1057,12 @@ var _spread_deg := PackedFloat32Array()
 func cast(kind: StringName) -> void:
 	if _cast_clip == null or not casts.has(kind):
 		return
+	_push_w0 = _push_weight()  # (a push going on from the last: no blend in from nothing)
+	cast_kind = kind
 	_cast = casts[kind]
 	_cast_from = _cast_last.duplicate()
 	_path_start = _wrist_rel
+	_push_start = _push_hands.duplicate()
 	_cast_t = 0.0
 	_cast_cut = -1.0
 
@@ -1026,6 +1100,8 @@ func _cast_clip_time(t: float) -> float:
 func _cast_end() -> float:
 	if _cast_cut >= 0.0:
 		return _cast_cut
+	if _cast.hold >= 0.0:
+		return _cast.hold
 	var last := _cast.clip[_cast.clip.size() - 1]
 	return last.x + _cast_clip.length / cast_key_rate - last.y
 
@@ -1149,6 +1225,10 @@ func _pose_cast(dt: float) -> void:
 			_cast_t = -1.0
 		else:
 			var t := minf(_cast_t, _cast_cut) if _cast_cut >= 0.0 else _cast_t  # (cut short: held where it was)
+			if _cast.push != null:  # (both arms: _pose_push, after the sword's; here only the left hand's fingers)
+				_cast_hand = _push_weight()
+				_cast_palm = smoothstep(_cast.push.spread.x, _cast.push.spread.y, t) * _cast_hand
+				return
 			_cast_clip.sample_at(_cast_clip_time(t) * cast_key_rate, rig.pos_c, rig.rot_c)
 			var w_in := smoothstep(0.0, CAST_IN, _cast_t)
 			var w := 1.0 - smoothstep(0.0, CAST_OUT, past)
@@ -1197,8 +1277,17 @@ func _pose_cast(dt: float) -> void:
 			elif h > 0.001:
 				rig.compute_globals()
 				_pose_high(h, (aim * _facing()).normalized(), m.high_at)
+			if m.end_hand_at != Vector2.ZERO:
+				var ew := smoothstep(m.end_hand_at.x, m.end_hand_at.y, t) * w
+				var hb := rig.left[3]
+				rig.rot[hb] = rig.rot[hb].slerp(rig.hand_twist(hb) * m.end_hand, ew).normalized()
 			_cast_palm = palm
 			_cast_hand = cw
+	_note_left_arm()
+
+
+## The left arm as last shown (_cast_last), and its wrist from the shoulder (_wrist_rel): the next cast starts there.
+func _note_left_arm() -> void:
 	for k in _cast_bones.size():
 		_cast_last[k] = rig.rot[_cast_bones[k]]
 	# the wrist from the shoulder, in a path's terms (up, ahead along the aim, out to his left): a path starts there
@@ -1209,6 +1298,167 @@ func _pose_cast(dt: float) -> void:
 		side = -side
 	var rel := rig.global[rig.left[3]].origin - rig.global[rig.left[1]].origin
 	_wrist_rel = Vector3(rel.dot(rig.up), rel.dot(ahead), rel.dot(side))
+
+
+# =====================================================================
+# Both hands: Cold Bolt's push
+# =====================================================================
+
+## The push (CastMove.push) takes both arms from wherever they were over PUSH_IN (they start where they are, so the
+## blend is short), and gives them back over CAST_OUT after its hold. It is laid over everything, the sword's carry and
+## fist too (the sword goes as it starts: Cold Bolt puts it away), so it is posed last.
+const PUSH_IN := 0.06
+const PUSH_FORE_SHARE := 0.5  # of each palm's turn made by the forearm (as CAST_FORE_SHARE)
+
+var palms := Vector3.ZERO  # world: between his palms (Cold Bolt's bolt gathers and leaves here)
+var _yaw := 0.0  # his facing (Wizard.yaw), this frame
+var _push_hands: Array[Vector3] = [Vector3(-0.45, 0.05, 0.2), Vector3(-0.45, 0.05, -0.2)]  # the wrists as last shown
+var _push_start: Array[Vector3] = []  # ... at the click (each path's first key)
+var _push_w0 := 0.0  # how much the push had the arms at the click (a push going on from the last one)
+var _right_fingers := PackedInt32Array()
+var _palm_signs: Array[float] = [0.0, 0.0]
+
+
+## How much the push has the arms now (0 when no push plays).
+func _push_weight() -> float:
+	if _cast_t < 0.0 or _cast.push == null:
+		return 0.0
+	var w_in := lerpf(_push_w0, 1.0, smoothstep(0.0, PUSH_IN, _cast_t))
+	return w_in * (1.0 - smoothstep(0.0, CAST_OUT, _cast_t - _cast_end()))
+
+
+## The push's frame now (skeleton space): the middle of his shoulders, and up, ahead along his facing (Wizard.yaw:
+## the aim), out to his left. (Not _facing: his toes turn out 16 deg at rest, and the push went that far off the aim.)
+func _push_frame() -> Array[Vector3]:
+	var world := Vector3(sin(_yaw), 0.0, cos(_yaw))
+	var ahead := rig.skeleton.global_basis.orthonormalized().inverse() * world
+	ahead = (ahead - rig.up * ahead.dot(rig.up)).normalized()
+	var side := rig.up.cross(ahead).normalized()
+	if rig.up.cross(_facing()).dot(rig.to_left) < 0.0:
+		side = -side
+	var mid := (rig.global[rig.left[1]].origin + rig.global[rig.right[1]].origin) * 0.5
+	return [mid, rig.up, ahead, side]
+
+
+## Both arms (see PushMove). Needs fresh globals; leaves them fresh.
+func _pose_push() -> void:
+	rig.compute_globals()
+	var w := _push_weight()
+	if w > 0.001:
+		var m := _cast.push
+		var t := minf(_cast_t, _cast_cut) if _cast_cut >= 0.0 else _cast_t
+		var s := smoothstep(m.turn.x, m.turn.y, t)
+		# the shoulders reach forward with the push (first: the arms' frame is the shoulders' middle)
+		var pr := deg_to_rad(m.reach.z) * smoothstep(m.reach.x, m.reach.y, t) * w
+		if pr > 0.0:
+			var ahead := _push_frame()[2]
+			for side in 2:
+				var arm := rig.left if side == 0 else rig.right
+				var out := (rig.global[arm[1]].origin - rig.global[arm[0]].origin).normalized()
+				var axis := out.cross(ahead)
+				if axis.length() > 1e-3:
+					rig.turn_bone(arm[0], Quaternion(axis.normalized(), pr))
+			rig.compute_globals()
+		var f := _push_frame()
+		for side in 2:
+			var arm := rig.left if side == 0 else rig.right
+			var keys: Array[Vector4] = (m.left if side == 0 else m.right).duplicate()
+			keys[0] = Vector4(keys[0].x, _push_start[side].x, _push_start[side].y, _push_start[side].z)
+			var at := _cast_path(keys, t)
+			var sh := rig.global[arm[1]].origin
+			var pole := m.cup_pole[side].lerp(m.push_pole[side], s)
+			rig.two_bone(arm[1], arm[2], arm[3], f[0] + f[1] * at.x + f[2] * at.y + f[3] * at.z,
+				sh + f[1] * pole.x + f[2] * pole.y + f[3] * pole.z, w)
+			var fingers := m.cup_fingers[side].slerp(m.push_fingers[side], s)
+			var palm := m.cup_palm[side].slerp(m.push_palm[side], s)
+			_push_hand(side, f[1] * fingers.x + f[2] * fingers.y + f[3] * fingers.z,
+				f[1] * palm.x + f[2] * palm.y + f[3] * palm.z, w)
+		var spread := smoothstep(m.spread.x, m.spread.y, t) * w
+		_open_right_hand(w)
+		_open_left_hand(w)  # (from the relaxed hand again: the run's clench and _pose_cast's spread gone)
+		rig.compute_globals()
+		for side in 2:
+			_flatten_hand(side, spread)
+		rig.compute_globals()
+		_note_left_arm()
+	# the wrists as shown (a push starts there) and the point between the palms
+	var fr := _push_frame()
+	for side in 2:
+		var rel := rig.global[(rig.left if side == 0 else rig.right)[3]].origin - fr[0]
+		_push_hands[side] = Vector3(rel.dot(fr[1]), rel.dot(fr[2]), rel.dot(fr[3]))
+	var mid := Vector3.ZERO
+	for side in 2:  # (each palm: between the wrist and the index finger's root)
+		var hand := (rig.left if side == 0 else rig.right)[3]
+		var b := rig.find(("Left" if side == 0 else "Right") + "HandIndex1")
+		mid += (rig.global[hand].origin + rig.global[b if b >= 0 else hand].origin) * 0.25
+	palms = rig.skeleton.global_transform * mid
+
+
+## A hand turned so its fingers point along `fingers` and its palm faces `palm` (skeleton space), `w` of the way; the
+## palm's turn about the fingers' line made PUSH_FORE_SHARE by the forearm. `side`: 0 left, 1 right.
+func _push_hand(side: int, fingers: Vector3, palm: Vector3, w: float) -> void:
+	var arm := rig.left if side == 0 else rig.right
+	var pre := "Left" if side == 0 else "Right"
+	var hand := arm[3]
+	var knuckle := rig.find(pre + "HandIndex1")
+	var thumb := rig.find(pre + "HandThumb1")
+	if knuckle < 0 or thumb < 0:
+		return
+	if _palm_signs[side] == 0.0:
+		var rf := rig.rest_global[knuckle].origin - rig.rest_global[hand].origin
+		var rt := rig.rest_global[thumb].origin - rig.rest_global[hand].origin
+		var inward := -rig.to_left if side == 0 else rig.to_left  # (at rest each palm faces his thigh)
+		_palm_signs[side] = 1.0 if rf.cross(rt).dot(inward) > 0.0 else -1.0
+	rig.aim_bone(hand, knuckle, fingers.normalized(), w)
+	rig.compute_globals()
+	for k in 2:
+		var w0 := rig.global[hand].origin
+		var fl := (rig.global[knuckle].origin - w0).normalized()
+		var now := (rig.global[knuckle].origin - w0).cross(rig.global[thumb].origin - w0) * _palm_signs[side]
+		now -= fl * now.dot(fl)
+		var want := palm - fl * palm.dot(fl)
+		if now.length() < 1e-3 or want.length() < 1e-3:
+			return
+		var turn := now.normalized().signed_angle_to(want.normalized(), fl) * w
+		if k == 0:
+			var fore := (w0 - rig.global[arm[2]].origin).normalized()
+			rig.turn_bone(arm[2], Quaternion(fore, turn * PUSH_FORE_SHARE))
+		else:
+			rig.turn_bone(hand, Quaternion(fl, turn))
+		rig.compute_globals()
+
+
+## The pushing hand flat, `w` of the way: the finger and thumb bones straightened (each along the line before it: the
+## index along the hand, from the wrist to its root; the thumb's first bone keeps its turn). Needs fresh globals; leaves
+## them fresh.
+func _flatten_hand(side: int, w: float) -> void:
+	if w <= 0.001:
+		return
+	var pre := "Left" if side == 0 else "Right"
+	var hand := (rig.left if side == 0 else rig.right)[3]
+	for chain: Array in [["Index", hand], ["Thumb", rig.find(pre + "HandThumb1")]]:
+		var prev: int = chain[1]
+		for k: int in [1, 2, 3]:
+			var b := rig.find(pre + "Hand" + str(chain[0]) + str(k))
+			var tip := rig.find(pre + "Hand" + str(chain[0]) + str(k + 1))
+			if b < 0 or tip < 0 or prev < 0 or (chain[0] == "Thumb" and k == 1):
+				prev = b
+				continue
+			var line := (rig.global[b].origin - rig.global[prev].origin).normalized()
+			rig.aim_bone(b, tip, line, w)
+			rig.compute_globals()
+			prev = b
+
+
+## The right hand opens (its fingers back to their rest: the sword's fist and the run's clench gone), `w` of the way.
+func _open_right_hand(w: float) -> void:
+	if _right_fingers.is_empty():
+		for i in rig.n:
+			var nm := rig.skeleton.get_bone_name(i)
+			if nm.contains("RightHand") and not nm.ends_with("RightHand"):
+				_right_fingers.append(i)
+	for b in _right_fingers:
+		rig.rot[b] = rig.rot[b].slerp(rig.rest_rot[b], w).normalized()
 
 
 # =====================================================================

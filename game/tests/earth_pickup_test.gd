@@ -20,7 +20,7 @@ func _frames(count: int) -> void:
 
 func _key(main: Main, down: bool, echo: bool = false) -> void:
 	var event := InputEventKey.new()
-	event.keycode = KEY_E
+	event.keycode = RoomFlow.INTERACT_KEY
 	event.pressed = down
 	event.echo = echo
 	event.device = DemoDriver.DEVICE

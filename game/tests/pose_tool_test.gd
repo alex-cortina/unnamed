@@ -1,6 +1,6 @@
 extends SceneTree
-## The pose tool (key P): it freezes every enemy on screen (the Bloomrot and the Shackled), never spawns one, lets
-## each be posed, and puts them back on close. Run: Godot --headless --path game --script res://tests/pose_tool_test.gd
+## The pose tool (key P): it freezes the wanderer and every enemy on screen (the Bloomrot and the Shackled), never
+## spawns one, lets each be posed, and puts them back on close; Ctrl+S keeps the wanderer's arms measured. Run: Godot --headless --path game --script res://tests/pose_tool_test.gd
 
 var _checks := 0
 var _failures := 0
@@ -59,6 +59,7 @@ func _enemies() -> Array[Node]:
 
 
 func _run() -> void:
+	Move.dry_run = true  # (its drags would key the moves for real: the animation editor saves as you pose)
 	root.size = Vector2i(1920, 1080)
 	_check(change_scene_to_file("res://main.tscn") == OK, "the game loads")
 	await _frames(6)
@@ -70,14 +71,40 @@ func _run() -> void:
 		n.queue_free()
 	await _frames(3)
 
-	# 1. No enemy on screen: nothing spawns, the game goes on, a note says so.
-	_key(KEY_P)
+	# 1. No enemy on screen: nothing spawns, and the tool opens on the wanderer alone; his hands can be posed.
+	_key(PoseTool.OPEN_KEY)
 	await _frames(3)
 	_check(_enemies().is_empty(), "no enemy: P spawns none (enemies: %d)" % _enemies().size())
-	_check(not tool.active and not paused, "no enemy: the tool stays shut, the game is not paused")
-	_check(tool._toast.visible and tool._toast.text.contains("no enemy"), "no enemy: the note shows")
-	await create_timer(PoseTool.TOAST_TIME + 0.3).timeout
-	_check(not tool._toast.visible, "no enemy: the note goes after %.1f s" % PoseTool.TOAST_TIME)
+	_check(tool.active and paused and tool._targets.size() == 1 and tool._targets[0].label == "Wanderer",
+		"no enemy: the tool opens on the wanderer alone")
+	var hands_ok := true
+	for part_name: String in ["left hand", "right hand", "left forearm", "head"]:
+		var i := PoseTool.PART_NAMES.find(part_name)
+		hands_ok = hands_ok and tool._targets[0].bones[i] >= 0 and tool._targets[0].ends[i] >= 0
+	_check(hands_ok, "the wanderer's hands, forearms and head can be picked")
+	_key(PoseTool.OPEN_KEY)
+	await _frames(2)
+	_check(not tool.active and not paused, "P again: shut")
+
+	# 1b. From the Tab close-up (a perspective camera a few metres off): the view starts on the wanderer, at the
+	# close-up's size, its middle above the ground (it used to start 20 m past him, under the ground).
+	InspectCamera.active = true
+	await _frames(3)
+	_check(main._camera.projection == Camera3D.PROJECTION_PERSPECTIVE, "(Tab: the close-up camera is on)")
+	_key(PoseTool.OPEN_KEY)
+	await _frames(2)
+	var chest := main._wizard.global_position + Vector3.UP * InspectCamera.LOOK_Y
+	var on_screen := tool._camera.unproject_position(chest)
+	var screen := Vector2(root.size)
+	_check(tool.active and on_screen.distance_to(screen * 0.5) < screen.y * 0.1 and tool._center.y > 0.0
+		and tool._camera.size < 4.0,
+		"from the close-up: the view starts on him (%s px from the middle), zoomed in (%.2f m), above the ground (%.2f m)" % [
+		on_screen.distance_to(screen * 0.5), tool._camera.size, tool._center.y])
+	_key(PoseTool.OPEN_KEY)
+	await _frames(2)
+	InspectCamera.active = false
+	await _frames(3)
+	_check(not tool.active and main._camera.projection == Camera3D.PROJECTION_ORTHOGONAL, "closed, and the game camera is back")
 
 	# 2. A Bloomrot and a Shackled on screen, and one far off screen.
 	main._spawn_zombie()
@@ -88,7 +115,7 @@ func _run() -> void:
 	far.position = main._wizard.position + Vector3(300.0, 0.0, 300.0)
 	await create_timer(0.6).timeout
 	var count := _enemies().size()
-	_key(KEY_P)
+	_key(PoseTool.OPEN_KEY)
 	await _frames(2)
 	_check(tool.active and paused, "P with enemies: the tool opens and the game pauses")
 	_check(tool._camera.is_current() and not main._camera.is_current(), "P with enemies: the tool's camera takes over")
@@ -96,8 +123,8 @@ func _run() -> void:
 	var labels: Array[String] = []
 	for t in tool._targets:
 		labels.append(t.label)
-	_check(tool._targets.size() == 2 and labels.has("Bloomrot") and labels.has("Shackled"),
-		"both on-screen enemies are frozen, the far one is not: %s" % [labels])
+	_check(tool._targets.size() == 3 and labels.has("Wanderer") and labels.has("Bloomrot") and labels.has("Shackled"),
+		"the wanderer and both on-screen enemies are frozen, the far one is not: %s" % [labels])
 	_check(tool._camera.size == main._camera.size
 		and tool._camera.global_position.distance_to(main._camera.global_position) < 0.01,
 		"the view starts as the game's (size %.2f vs %.2f)" % [tool._camera.size, main._camera.size])
@@ -164,6 +191,37 @@ func _run() -> void:
 	_check(last.sk.get_bone_pose_rotation(last_bone).angle_to(last.frozen_rot[last_bone]) < 0.001,
 		"Shift + left-drag on a body part does not pose it")
 
+	# 4b2. W held: the view slides away over the ground (flat, as the camera faces); D: to the right; Ctrl+S: still.
+	var c0 := tool._center
+	var away := Vector3.UP.cross(Vector3(tool._camera.global_basis.x.x, 0.0, tool._camera.global_basis.x.z).normalized())
+	_hold(KEY_W, true)
+	await _frames(20)
+	_hold(KEY_W, false)
+	var moved_w := tool._center - c0
+	_check(moved_w.length() > 0.5 and absf(moved_w.y) < 1e-4 and moved_w.normalized().dot(away) > 0.999,
+		"W slides the view away over the ground (%.2f m)" % moved_w.length())
+	var c1 := tool._center
+	_hold(KEY_D, true)
+	await _frames(20)
+	_hold(KEY_D, false)
+	var moved_d := tool._center - c1
+	_check(moved_d.length() > 0.5 and moved_d.normalized().dot(tool._camera.global_basis.x) > 0.99,
+		"D slides it to the right (%.2f m)" % moved_d.length())
+	var c2 := tool._center
+	var held_ctrl := InputEventKey.new()
+	held_ctrl.keycode = KEY_CTRL
+	held_ctrl.physical_keycode = KEY_CTRL
+	held_ctrl.pressed = true
+	Input.parse_input_event(held_ctrl)
+	Input.flush_buffered_events()
+	_hold(KEY_S, true)  # (S with Ctrl held, but not as Ctrl+S: that would save over the user's sketch)
+	await _frames(10)
+	_hold(KEY_S, false)
+	held_ctrl.pressed = false
+	Input.parse_input_event(held_ctrl)
+	Input.flush_buffered_events()
+	_check(tool._center.distance_to(c2) < 1e-4, "S with Ctrl held does not move the view")
+
 	# 4c. Ctrl + left-drag twists a part: it turns about itself, its far end stays.
 	var tw := PoseTool.PART_NAMES.find("left forearm")
 	var tline := tool._ends_of(Vector2i(0, tw))
@@ -179,12 +237,34 @@ func _run() -> void:
 		"Ctrl + left-drag twists the part (%.0f°)" % rad_to_deg(tool._targets[0].sk.get_bone_pose_rotation(tbone).angle_to(trot)))
 	_check(tline2[1].distance_to(tline[1]) < 0.01, "... and its far end stays put (%.3f m)" % tline2[1].distance_to(tline[1]))
 
+	# 4d. Ctrl+S keeps the wanderer's arms, measured in his own terms.
+	var w_target: PoseTool.Target = tool._targets[0]
+	var m := tool.measure(w_target)
+	var lw: Vector3 = m["left wrist"]
+	var rw: Vector3 = m["right wrist"]
+	_check(m.size() == 10 and lw.z > rw.z and lw.x < 0.0,
+		"the wanderer's arms are measured (left wrist %s, right %s: left of the right, below the shoulders)" % [lw, rw])
+	var kept: Dictionary[String, PackedByteArray] = {}  # (the user's own sketch, put back after)
+	for path: String in [PoseTool.SKETCH_CFG, PoseTool.SKETCH_PNG]:
+		if FileAccess.file_exists(path):
+			kept[path] = FileAccess.get_file_as_bytes(path)
+	_key_ctrl(KEY_S)
+	await _frames(3)
+	var cfg := ConfigFile.new()
+	_check(cfg.load(PoseTool.SKETCH_CFG) == OK and cfg.has_section("wanderer measures")
+		and cfg.has_section_key("wanderer", "clip"), "Ctrl+S keeps the wanderer's pose and measures")
+	for path: String in [PoseTool.SKETCH_CFG, PoseTool.SKETCH_PNG]:
+		if kept.has(path):
+			FileAccess.open(path, FileAccess.WRITE).store_buffer(kept[path])
+		elif FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 	# 5. P closes: bones back to the frozen frame, the game goes on, the enemies move again.
-	var first: PoseTool.Target = tool._targets[0]
+	var first: PoseTool.Target = tool._targets[1]
 	var first_bone := first.bones[PoseTool.PART_NAMES.find("right forearm")]
 	var frozen := first.frozen_rot[first_bone]
 	var first_sk := first.sk
-	_key(KEY_P)
+	_key(PoseTool.OPEN_KEY)
 	_check(not tool.active and not paused, "P again: the tool shuts and the game goes on")
 	_check(first_sk.get_bone_pose_rotation(first_bone).angle_to(frozen) < 0.001, "on close, the pose goes back to the frozen frame")
 	_check(main._camera.is_current(), "on close, the game camera is back")
@@ -194,16 +274,26 @@ func _run() -> void:
 	# 6. Mashing P: it opens and shuts cleanly every time, and never spawns.
 	count = _enemies().size()
 	for i in 9:
-		_key(KEY_P)
+		_key(PoseTool.OPEN_KEY)
 		await process_frame
 	_check(tool.active and paused, "after 9 presses (odd), the tool is open")
-	_key(KEY_P)
+	_key(PoseTool.OPEN_KEY)
 	await _frames(2)
 	_check(not tool.active and not paused, "after 10 presses (even), the tool is shut")
 	_check(_enemies().size() == count, "mashing P spawns none")
 
 	print("pose tool: %d checks, %d failed" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _hold(code: Key, down: bool, ctrl := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.ctrl_pressed = ctrl
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _key_ctrl(code: Key) -> void:

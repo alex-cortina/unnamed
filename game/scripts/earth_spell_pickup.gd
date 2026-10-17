@@ -46,7 +46,7 @@ func _ready() -> void:
 	theme.default_font_size = 18
 	root.theme = theme
 	var tint := ElementCatalog.color(element)
-	_prompt = _label("E  ·  Take %s Crystal" % String(element).capitalize(), 19, tint)
+	_prompt = _label("F  ·  Take %s Crystal" % String(element).capitalize(), 19, tint)
 	_prompt.add_theme_color_override("font_shadow_color", Color.BLACK)
 	_prompt.add_theme_constant_override("shadow_offset_y", 2)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -95,10 +95,19 @@ func _ready() -> void:
 			"New spell  ·  right mouse button")
 		_choice.pressed.connect(choose_rock_throw)
 	else:
-		offered = ElementCatalog.offer(element)
-		_configure_option(_choice, 0)
-		for i in range(1, offered.size()):
-			_configure_option(_row(stack), i)
+		var held: Dictionary[StringName, StringName] = {}
+		for slot in ElementCatalog.ORDER:
+			held[slot] = abilities.held(slot)
+		offered = ElementCatalog.offer(element, held)
+		if offered.is_empty():  # (every slot it has is locked to another element: a note, and on)
+			_choice.name = "NothingChoice"
+			_fill_row(0, "", "Nothing new", "", "Every %s ability's place is already taken." % String(element).capitalize(),
+				"Continue")
+			_choice.pressed.connect(take_nothing)
+		else:
+			_configure_option(_choice, 0)
+			for i in range(1, offered.size()):
+				_configure_option(_row(stack), i)
 	var back := Button.new()
 	back.text = "Back  ·  Esc"
 	back.flat = true
@@ -278,6 +287,17 @@ func choose_rock_throw() -> void:
 	claimed.emit()
 
 
+## An empty crystal (ElementCatalog.offer gave nothing): it is claimed with nothing, so the way on opens.
+func take_nothing() -> void:
+	if state != State.CHOOSING or not offered.is_empty():
+		return
+	state = State.CLAIMED
+	crystal.hide()
+	crystal.set_process(false)
+	_close()
+	claimed.emit()
+
+
 func cancel() -> void:
 	if state != State.CHOOSING:
 		return
@@ -300,7 +320,7 @@ func _input(event: InputEvent) -> void:
 		if key.keycode == KEY_ESCAPE and key.pressed and not key.echo:
 			cancel()
 			get_viewport().set_input_as_handled()
-		elif key.keycode in [KEY_E, KEY_L, KEY_TAB]:
+		elif key.keycode in [RoomFlow.INTERACT_KEY, Main.SPECIAL_KEY, KEY_L, KEY_TAB]:
 			get_viewport().set_input_as_handled()
 
 

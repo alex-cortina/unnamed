@@ -50,6 +50,9 @@ var _last := -1.0
 
 
 func _ready() -> void:
+	# (it keeps its place at the screen's bottom while the game is paused too: the pose tool pauses it, and a window
+	# made bigger then left the bars where the smaller one had them, mid-screen: the user's report, 2026-10-16)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_mat = ShaderMaterial.new()

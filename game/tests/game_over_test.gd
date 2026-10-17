@@ -61,7 +61,11 @@ func _run() -> void:
 		_check(not main._rooms.encounter._music.playing and main._wizard.vel.is_zero_approx() and not main._caster.charging, "Death did not stop music/movement/cast")
 		_check(not Input.is_action_pressed(&"move_up") and not Input.is_action_pressed(&"dash"), "Held inputs survived death")
 		var time_before := main._time
-		var enemy := get_first_node_in_group(&"enemies") as Zombie
+		var enemy: Zombie = null  # (a zombie: since 2026-10-09 a room's first enemy can be a Shackled)
+		for node in get_nodes_in_group(&"enemies"):
+			if node is Zombie:
+				enemy = node as Zombie
+				break
 		var enemy_at := enemy.position
 		var spawn_left := enemy._spawn_left
 		for _i in 8:

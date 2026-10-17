@@ -12,6 +12,9 @@ globalThis.FileReader=class {
 };
 const blockout=flags.includes('--blockout');
 const gateHall=flags.includes('--gate-hall');
+// --forest-walls: room 1 without its slate paving (the game lays the forest-prison flagstone floor) and the gate wall's stone, the two low walls, the five piers and the cell wall's
+// stone (their stone comes from the forest-prison wall section, gate arch, low wall, corner pillar, short pillar and cell-arch wall, placed by the game: CellBlockBlockout). The random stream is drawn as before, so all else stays the same.
+const forestWalls=flags.includes('--forest-walls')&&!gateHall;
 const world=new T.Group();
 let seed=4267;
 function rand(a=0,b=1){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return a+(b-a)*seed/4294967296;}
@@ -52,46 +55,50 @@ if(blockout){
 }else{
   // Slate paving: a restrained checker of material tones with consistently readable seams.
   for(let row=0;row<15;row++)for(let col=0;col<15;col++){
-    block(-7+col, -.06, -7+row, .94,.14,.94,stone[Math.floor(rand(0,4))],rand(-.015,.015));
+    const m=stone[Math.floor(rand(0,4))],turn=rand(-.015,.015);
+    if(!forestWalls)block(-7+col, -.06, -7+row, .94,.14,.94,m,turn);  // (--forest-walls: the flagstone floor texture)
   }
   for(let i=0;i<32;i++){
     const v=-7.75+i*.5;
     block(v,-.64,8.15,.46,.89,.19,stone[i%4]);block(8.15,-.64,v,.19,.89,.46,stone[(i+2)%4]);
   }
-  function tallWall(parent,openings){
+  function tallWall(parent,openings,keep=()=>true){
     for(let row=0;row<8;row++)for(let col=0;col<17;col++){
       const x=-7.65+col*.94+(row%2)*.47,y=.23+row*.46;
       if(x>7.65)continue;
       if(openings.some(([cx,r,spring])=>Math.abs(x-cx)<r+.42 && y<spring+Math.sqrt(Math.max(0,(r+.42)**2-(x-cx)**2))+.15))continue;
-      block(x,y,-7.75,.89,.42,.7,stone[Math.floor(rand(0,5))],0,parent);
+      const m=stone[Math.floor(rand(0,5))];
+      if(keep(x))block(x,y,-7.75,.89,.42,.7,m,0,parent);
     }
-    for(let i=0;i<15;i++)block(-7.35+i*1.05,3.83,-7.75,1.01,.23,.84,stone[2],0,parent);
+    for(let i=0;i<15;i++)if(keep(-7.35+i*1.05))block(-7.35+i*1.05,3.83,-7.75,1.01,.23,.84,stone[2],0,parent);
   }
-  tallWall(north,[[0,1.5,2.0]]);tallWall(west,gateHall?[]:[[3.4,1.2,1.65],[-2.25,1.2,1.65]]);
+  tallWall(north,[[0,1.5,2.0]],forestWalls?()=>false:undefined);tallWall(west,gateHall?[]:[[3.4,1.2,1.65],[-2.25,1.2,1.65]],forestWalls?()=>false:undefined);
   // Low cutaway walls preserve the shape without concealing the fighting space.
-  for(let row=0;row<2;row++)for(let i=0;i<17;i++){
+  if(!forestWalls)for(let row=0;row<2;row++)for(let i=0;i<17;i++){
     const p=-7.65+i*.94+(row%2)*.47;if(p>7.7)continue;
     if(!gateHall||Math.abs(p)>1.95)block(p,.23+row*.44,7.75,.89,.40,.7,stone[(i+row)%4]);block(7.75,.23+row*.44,p,.7,.40,.89,stone[(i+row+1)%4]);
   }
-  for(let i=0;i<16;i++){
+  if(!forestWalls)for(let i=0;i<16;i++){
     if(!gateHall||Math.abs(-7.5+i)>2.05)block(-7.5+i,1.0,7.75,.97,.18,.84,stone[2]);block(7.75,1.0,-7.5+i,.84,.18,.97,stone[2]);
   }
   // Piers differ in crown height, keeping the silhouette from looking stamped.
   for(const [x,z,h] of [[-7.7,-7.7,4.30],[-7.7,7.7,1.40],[7.7,-7.7,4.03],[7.7,7.7,1.22],[-7.7,-.7,3.82]]){
-    for(let y=.23;y<h-.2;y+=.46)block(x,y,z,.97,.42,.97,stone[Math.floor(rand(0,3))]);
-    block(x,h,z,1.16,.22,1.16,stone[2]);
+    const keep=!forestWalls;  // (--forest-walls: the piers are the forest-prison corner and short pillars)
+    for(let y=.23;y<h-.2;y+=.46){const m=stone[Math.floor(rand(0,3))];if(keep)block(x,y,z,.97,.42,.97,m);}
+    if(keep)block(x,h,z,1.16,.22,1.16,stone[2]);
   }
-  function barredArch(cx,r,spring,parent,open=false){
+  // stoneless: only the iron and the dark recess (the stone round it is the forest-prison cell-arch wall).
+  function barredArch(cx,r,spring,parent,open=false,stoneless=false){
     // Actual hole and dark recess behind the iron, rather than a barred decal on masonry.
     const shape=new T.Shape();shape.moveTo(-r,0);shape.lineTo(r,0);shape.lineTo(r,spring);shape.absarc(0,spring,r,0,Math.PI,false);shape.closePath();
     if(!open){const recess=mesh(new T.ShapeGeometry(shape,12),black,parent);recess.position.set(cx,.02,-8.02);}
-    for(const side of [-1,1])for(let y=.22;y<spring;y+=.44)block(cx+side*(r+.25),y,-7.63,.46,.40,.95,stone[2],0,parent);
+    if(!stoneless)for(const side of [-1,1])for(let y=.22;y<spring;y+=.44)block(cx+side*(r+.25),y,-7.63,.46,.40,.95,stone[2],0,parent);
     const count=r>1.3?11:9;
-    for(let i=0;i<count;i++){
+    if(!stoneless)for(let i=0;i<count;i++){
       const a=(i+.5)*Math.PI/count;
       const stoneBlock=block(cx+Math.cos(a)*(r+.23),spring+Math.sin(a)*(r+.23),-7.63,.45,.50,.96,i===Math.floor(count/2)?stone[4]:stone[2],0,parent);stoneBlock.rotation.z=a-Math.PI/2;
     }
-    block(cx,.055,-7.40,r*2+.6,.11,1.10,stone[2],0,parent);
+    if(!stoneless)block(cx,.055,-7.40,r*2+.6,.11,1.10,stone[2],0,parent);
     const gate=new T.Group();parent.add(gate);
     gate.position.set(open?cx-r:cx,0,-7.29);if(open)gate.rotation.y=Math.PI/2;
     const gx=open?r:0,n=Math.floor(r*2/.26);
@@ -103,7 +110,8 @@ if(blockout){
     block(gx+.30,1.12,.13,.23,.28,.11,iron,0,gate);
     block(gx+.30,1.14,.20,.045,.06,.015,black,0,gate);
   }
-  barredArch(0,1.5,2.0,north);
+  // (--forest-walls: only the iron, sized to the gate arch's hole, measured 2026-10-10: 2.9 m wide, its top 3.4 m up)
+  if(forestWalls)barredArch(0,1.45,1.95,north,false,true);else barredArch(0,1.5,2.0,north);
   if(gateHall){
     barredArch(0,1.5,2.0,south,true);
     // Stone shoulders support the entry gate's high sconces above the low cutaway wall.
@@ -112,6 +120,9 @@ if(blockout){
       block(x,2.91,7.43,1.0,.22,1.08,stone[2]);
     }
   }
+  // (--forest-walls: the bars sized to the cell-arch wall's holes, measured 2026-10-10: 2.14 and 2.46 m wide, their
+  // tops 2.6 m up)
+  else if(forestWalls){barredArch(3.4,1.07,1.53,west,false,true);barredArch(-2.25,1.2,1.4,west,true,true);}
   else{barredArch(3.4,1.2,1.65,west);barredArch(-2.25,1.2,1.65,west,true);}
   // Separate starting room beyond the selected existing gate, not inside the yard.
   // This group cancels the stage quarter-turn: its axes are world-aligned in game.
@@ -130,10 +141,12 @@ if(blockout){
     block(2.25,1.0,-1.9+i*.95,.44,.18,.94,stone[2],0,cell);
     block(-1.9+i*.95,1.0,2.25,.94,.18,.44,stone[2],0,cell);
   }
+  if(!forestWalls){  // (--forest-walls: the Act 1 kit's bed)
   block(-1.2,.32,.5,.70,.16,1.55,wood,0,cell);
   for(const x of [-1.47,-.93])for(const z of [-.13,1.13])block(x,.15,z,.09,.30,.09,wood,0,cell);
   block(-1.2,.44,.5,.66,.09,1.47,moss,0,cell);
   block(-1.2,.51,.96,.55,.10,.30,stone[4],0,cell);
+  }
   const bowl=mesh(new T.LatheGeometry([new T.Vector2(.07,0),new T.Vector2(.16,.04),new T.Vector2(.20,.15),new T.Vector2(.17,.15),new T.Vector2(.11,.045)],8),iron,cell);bowl.position.set(1.5,.02,1.55);
   }
   function crate(x,z,s,y=0,rot=0){
@@ -152,16 +165,18 @@ if(blockout){
     const lid=mesh(new T.CylinderGeometry(.33,.33,.045,10),woodEdge,g);lid.position.y=.985;
     for(let i=0;i<10;i++){const a=i*Math.PI/5;beam([Math.cos(a)*.40,.16,Math.sin(a)*.40],[Math.cos(a)*.435,.71,Math.sin(a)*.435],.011,black,g);}
   }
-  crate(-5.92,4.32,.94,0,.06);crate(-6.10,4.34,.65,.94,-.12);
-  crate(6.05,-5.80,1.12,0,-.08);crate(6.10,-5.80,.76,1.12,.12);
-  barrel(-5.65,-5.8,1.05);barrel(-4.85,-5.8,.78);
-  barrel(5.40,6.02,.95);crate(6.24,6.08,.78,0,-.13);
-  // Recessed square drain. It stays flush with the walking surface.
-  block(.0,.017,.8,1.1,.028,1.1,black);
+  // (--forest-walls: the props where the target picture has them, 2026-10-10: no crates by the cell's way out, no
+  // barrels in the left corner; the barrel and small crate in the right corner, on the picture's spots)
+  if(!forestWalls){crate(-5.92,4.32,.94,0,.06);crate(-6.10,4.34,.65,.94,-.12);}
+  if(!forestWalls){crate(6.05,-5.80,1.12,0,-.08);crate(6.10,-5.80,.76,1.12,.12);}  // (--forest-walls: the corner tree stands there)
+  if(!forestWalls){barrel(-5.65,-5.8,1.05);barrel(-4.85,-5.8,.78);}
+  if(!forestWalls){barrel(5.40,6.02,.95);crate(6.24,6.08,.78,0,-.13);}  // (--forest-walls: the Act 1 kit's barrel and crate)
+  // Recessed square drain. It stays flush with the walking surface. (--forest-walls: the Act 1 kit's grate)
+  if(!forestWalls){block(.0,.017,.8,1.1,.028,1.1,black);
   for(const s of [-1,1]){block(s*.57,.047,.8,.08,.06,1.22,ironEdge);block(0,.047,.8+s*.57,1.22,.06,.08,ironEdge);}
-  for(let i=-2;i<=2;i++){block(i*.18,.043,.8,.047,.03,1.04,iron);block(0,.043,.8+i*.18,1.04,.03,.047,iron);}
-  // Sparse rubble and moss only around the perimeter.
-  for(let i=0;i<55;i++){
+  for(let i=-2;i<=2;i++){block(i*.18,.043,.8,.047,.03,1.04,iron);block(0,.043,.8+i*.18,1.04,.03,.047,iron);}}
+  // Sparse rubble and moss only around the perimeter. (--forest-walls: none, the user's call 2026-10-11)
+  if(!forestWalls)for(let i=0;i<55;i++){
     const edge=i%4,a=rand(-7.1,7.1),b=rand(6.8,7.30),x=edge<2?a:(edge===2?-b:b),z=edge<2?(edge===0?-b:b):a;
     if(i%3===0){const o=mesh(new T.DodecahedronGeometry(rand(.11,.23),0),stone[i%4]);o.position.set(x,.11,z);o.rotation.set(rand(0,2),rand(0,2),rand(0,2));o.scale.y=.65;}
     else{const o=mesh(new T.CircleGeometry(rand(.12,.35),6),moss);o.rotation.x=-Math.PI/2;o.position.set(x,.032,z);}
@@ -198,5 +213,5 @@ await mkdir(out,{recursive:true});
 const data=await new GLTFExporter().parseAsync(result,{binary:true,onlyVisible:true});
 const stem=gateHall?'prison_gate_hall':'low_poly_prison';
 await writeFile(path.join(out,stem+(gateHall&&blockout?'_blockout':'')+'.glb'),Buffer.from(data));
-await writeFile(path.join(out,gateHall?(blockout?'gate-hall-blockout-layout.json':'gate-hall-layout.json'):'layout.json'),JSON.stringify({square_size:16.5,torches:torchPositions,obstacles:boxes,static_batches:batches.size,triangles,bytes:data.byteLength,blockout,gateHall},null,2));
+await writeFile(path.join(out,gateHall?(blockout?'gate-hall-blockout-layout.json':'gate-hall-layout.json'):(forestWalls?'forest-walls-layout.json':'layout.json')),JSON.stringify({square_size:16.5,torches:torchPositions,obstacles:boxes,static_batches:batches.size,triangles,bytes:data.byteLength,blockout,gateHall},null,2));
 console.log(JSON.stringify({blockout,static_batches:batches.size,flames:animated.length,triangles,bytes:data.byteLength}));

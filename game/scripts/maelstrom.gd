@@ -96,7 +96,7 @@ func _tick_pool(pool: Pool, dt: float) -> void:
 	pool.mat.set_shader_parameter(&"spin", pool.spin)
 	pool.mat.set_shader_parameter(&"fade", smoothstep(0.0, OPEN, t))
 	var strength := abilities.power(&"water", &"special_spell")
-	var caught: Array[Zombie] = []
+	var caught: Array[Enemy] = []
 	for foe in abilities.foes():
 		var flat := Vector2(foe.position.x - pool.at.x, foe.position.z - pool.at.z)
 		if flat.length() <= RADIUS + REACH:

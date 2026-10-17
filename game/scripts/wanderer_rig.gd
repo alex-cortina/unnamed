@@ -236,12 +236,18 @@ func apply() -> void:
 ## attack turns the sword hand 91 degrees, the heavy swing 117). TWIST_SHARE of it goes to the forearm, as in a real
 ## arm; the hand ends where it was. Written to the skeleton only: the pose buffers keep the clip's own pose.
 func _share_twist(forearm: int, hand: int) -> void:
+	var twist := hand_twist(hand)
+	skeleton.set_bone_pose_rotation(forearm, (rot[forearm] * twist).normalized())
+	skeleton.set_bone_pose_rotation(hand, (twist.inverse() * rot[hand]).normalized())
+
+
+## The share of `hand`'s twist its forearm takes on the skeleton (_share_twist), from the hand as it is posed now.
+## (A pose read off the skeleton, the pose tool's, is this times the posed hand's: twist * it gives the hand back.)
+func hand_twist(hand: int) -> Quaternion:
 	var turn := rot[hand] * rest_rot[hand].inverse()   # the hand's turn from rest, in the forearm's frame
 	if turn.w < 0.0:
 		turn = -turn
-	var twist := Quaternion(Vector3.UP, 2.0 * atan2(turn.y, turn.w) * TWIST_SHARE)   # (a bone's long axis is its Y)
-	skeleton.set_bone_pose_rotation(forearm, (rot[forearm] * twist).normalized())
-	skeleton.set_bone_pose_rotation(hand, (twist.inverse() * rot[hand]).normalized())
+	return Quaternion(Vector3.UP, 2.0 * atan2(turn.y, turn.w) * TWIST_SHARE)   # (a bone's long axis is its Y)
 
 
 ## Where a leg's toe bone is (skeleton space) in a pose (`leg`: thigh, shin, foot, toe; the thigh a

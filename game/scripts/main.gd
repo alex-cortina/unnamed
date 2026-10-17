@@ -5,6 +5,9 @@ extends Node
 ## fight) are RoomFlow's; the dev tools are the F1 menu (DebugAbilities), the inspect camera (Tab) and keys 1-3, L.
 
 const COVER_FRAMES := 2  # a new room's first frames, black (_create_view)
+## The special's key (the sword special, or the element's: Lightning Rod), and a crystal's (RoomFlow.INTERACT_KEY): E
+## and F (the user's call, 2026-10-14; they were Q and E).
+const SPECIAL_KEY := KEY_E
 
 ## Debug only, set by the scripted demo (demo_driver.gd): keep the charge through focus
 ## changes and take input events from the demo alone.
@@ -104,7 +107,7 @@ func _ready() -> void:
 	debug_menu.spawn_zombie = _spawn_zombie
 	debug_menu.spawn_shackled = _spawn_shackled
 	add_child(debug_menu)
-	_pose_tool = PoseTool.new()   # (dev tool, key P: pose the enemies on screen)
+	_pose_tool = PoseTool.new()   # (dev tool, key C: pose the bodies on screen)
 	add_child(_pose_tool)
 	_rooms = RoomFlow.new()
 	_rooms.world = _world
@@ -264,9 +267,9 @@ func _spawn_shackled() -> void:
 		shackled.position = shackled.arena.constrain_enemy(_wizard.position, shackled.position)
 
 
-## Key P (dev tool): the pose tool on every enemy on screen (none: it says so, and the game goes on).
+## Key P (dev tool): the pose tool on the wanderer and every enemy on screen.
 func _open_pose_tool() -> void:
-	if _pose_tool.open(_camera):
+	if _pose_tool.open(_camera, _wizard):
 		_clear_gameplay_input()
 
 
@@ -298,7 +301,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo and key.keycode == KEY_2:   # (dev tool: a Shackled in front of him)
 			_spawn_shackled()
 			return
-		if key.pressed and not key.echo and key.keycode == KEY_P:   # (dev tool: freeze the enemies on screen to pose them: pose_tool.gd)
+		if key.pressed and not key.echo and key.keycode == PoseTool.OPEN_KEY:   # (dev tool: freeze the bodies on screen to pose them: pose_tool.gd)
 			_open_pose_tool()
 			return
 	if event is InputEventMouseMotion:
@@ -309,13 +312,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_caster.release_charge()
 		return
 	if _wizard.grabbed() and (event.is_action_pressed("swing") or event.is_action_pressed("dash")
-			or event.is_action_pressed("charge") or (event is InputEventKey and (event as InputEventKey).keycode == KEY_Q)):
+			or event.is_action_pressed("charge") or (event is InputEventKey and (event as InputEventKey).keycode == SPECIAL_KEY)):
 		return  # (the Shackled's chain has him: Wizard.grab)
 	if event.is_action_pressed("swing"):
 		_wizard.request_swing()
-	elif event is InputEventKey and (event as InputEventKey).keycode == KEY_Q and (event as InputEventKey).pressed \
+	elif event is InputEventKey and (event as InputEventKey).keycode == SPECIAL_KEY and (event as InputEventKey).pressed \
 			and not (event as InputEventKey).echo and not InspectCamera.active:   # (the special: the sword's, or the
-		_abilities.press_special()                                       # element's; Q orbits the inspect camera)
+		_abilities.press_special()                                       # element's; E moves the inspect camera)
 	elif event.is_action_pressed("charge"):
 		_abilities.press_cast()
 	elif event.is_action_released("charge"):
@@ -388,6 +391,25 @@ func _stop_game_audio(node: Node) -> void:
 		(node as AudioStreamPlayer3D).stop()
 	for child in node.get_children():
 		_stop_game_audio(child)
+
+
+## Live mode's F5 (LiveReload): this room built again, the run going on as it was (his health, mana and spells), for
+## code that runs only as a room is built.
+func rebuild_room() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	if PrisonRun.active:
+		PrisonRun.health = _wizard.health
+		PrisonRun.max_health = _wizard.max_health
+		PrisonRun.mana = _wizard.mana
+		PrisonRun.rock_unlocked = _caster.rock_unlocked
+	if _pose_tool.active:
+		_pose_tool.close()
+	_clear_gameplay_input()
+	InspectCamera.active = false
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
 
 
 func _restart_run() -> void:

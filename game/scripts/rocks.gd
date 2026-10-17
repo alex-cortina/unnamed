@@ -48,7 +48,7 @@ class Rock:
 	var axis := Vector3.UP
 	var held := false   # formed, hanging, not pushed yet
 	var at := Vector3.ZERO   # (held: where it hangs)
-	var target: Zombie       # the enemy it was thrown at (pick_target), or null: straight on
+	var target: Enemy        # the enemy it was thrown at (pick_target), or null: straight on
 	var height := HIT_HEIGHT # how high it flies (his strike_height: low at one on the ground)
 
 
@@ -150,7 +150,7 @@ func throw(from: Vector3, dir: Vector3) -> void:
 ## True (and the enemy struck, the camera shaken) if an enemy is within RADIUS of the segment a..b.
 func _hits(a: Vector3, b: Vector3) -> bool:
 	for e in get_tree().get_nodes_in_group(&"enemies"):
-		if e is Zombie and (e as Zombie).rock_hit(a, b, RADIUS):
+		if e is Enemy and (e as Enemy).rock_hit(a, b, RADIUS):
 			if camera != null:
 				camera.add_shake(HIT_SHAKE)
 			return true
@@ -158,12 +158,12 @@ func _hits(a: Vector3, b: Vector3) -> bool:
 
 
 ## The enemy the crosshair (`aim`) means: the nearest to it within AIM_ASSIST, standing or on the ground, or null.
-func pick_target(aim: Vector3) -> Zombie:
-	var best: Zombie = null
+func pick_target(aim: Vector3) -> Enemy:
+	var best: Enemy = null
 	var best_d := AIM_ASSIST
 	for e in get_tree().get_nodes_in_group(&"enemies"):
-		var z := e as Zombie
-		if z == null or z._dead or z._state == Zombie.State.SPAWN:
+		var z := e as Enemy
+		if z == null or z._dead or z.spawning():
 			continue
 		var d := Vector2(z.global_position.x - aim.x, z.global_position.z - aim.z).length()
 		if d < best_d:
@@ -175,7 +175,7 @@ func pick_target(aim: Vector3) -> Zombie:
 ## Slams the held rock forward along `dir` (flat, made unit here). `from`: where his push comes from; an enemy
 ## between there and the rock (closer to him than it formed) is hit at once. `target`: the enemy it is thrown at (it
 ## flies at him, low if he is on the ground, and turns after him as it goes), or null.
-func push(dir: Vector3, from: Vector3 = Vector3.INF, target: Zombie = null) -> void:
+func push(dir: Vector3, from: Vector3 = Vector3.INF, target: Enemy = null) -> void:
 	var r := _held
 	_held = null
 	if r == null or not r.active:

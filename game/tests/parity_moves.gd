@@ -61,7 +61,7 @@ func _press(action: String, pressed: bool) -> void:
 	match action:
 		"Q":
 			var k := InputEventKey.new()
-			k.keycode = KEY_Q
+			k.keycode = Main.SPECIAL_KEY
 			k.pressed = pressed
 			k.device = DemoDriver.DEVICE
 			Input.parse_input_event(k)

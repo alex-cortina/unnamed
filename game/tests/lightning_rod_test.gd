@@ -70,17 +70,37 @@ func _rod() -> LightningRod:
 func _throw(at: Vector3) -> bool:
 	_aim(at)
 	await _frames(3)
-	_key(KEY_Q)
-	for _i in 120:
+	_key(Main.SPECIAL_KEY)
+	var waited := 0.0
+	while waited < 2.0:
 		await process_frame
+		waited += _main.get_process_delta_time()
 		if _rod().state == LightningRod.State.STUCK:
 			return true
 	return false
 
 
+## Waits for the swing to end (game time: frames run faster than 60 a second here), and a little more.
+func _swing_done() -> void:
+	var t := 0.0
+	while _main._wizard.sword_busy() and t < 3.0:
+		await process_frame
+		t += _main.get_process_delta_time()
+	await _seconds(0.3)
+
+
+## Waits `s` seconds of game time (frames can run faster than 60 a second here).
+func _seconds(s: float) -> void:
+	var t := 0.0
+	while t < s:
+		await process_frame
+		t += _main.get_process_delta_time()
+
+
+## Takes it back: by the recall (walking over it no longer does: the user's call, 2026-10-11), and waits out its lock.
 func _pick_up() -> void:
-	_main._wizard.position = _rod()._spot
-	await _frames(3)
+	_action(&"swing")
+	await _seconds(LightningRod.RECALL_REACH + LightningRod.RECALL_FLIGHT + LightningRod.RECALL_LOCK + 0.1)
 
 
 func _run() -> void:
@@ -101,7 +121,7 @@ func _run() -> void:
 	_main._camera.start_at(Vector3.ZERO)
 
 	# --- without it, Q is the sword special
-	_key(KEY_Q)
+	_key(Main.SPECIAL_KEY)
 	await _frames(5)
 	_check(wizard._skinned.special_swing(), "Q without a special did not play the sword special")
 	_check(not abilities.sword_away(), "The sword special threw the sword")
@@ -119,10 +139,10 @@ func _run() -> void:
 	_aim(target)
 	await _frames(3)
 	var health0 := foe.health
-	_key(KEY_Q)
+	_key(Main.SPECIAL_KEY)
 	await _frames(1)
 	_check(abilities.sword_away() and _rod().state == LightningRod.State.CASTING, "Q did not start the throw")
-	_key(KEY_Q)   # (mashed: one throw only)
+	_key(Main.SPECIAL_KEY)   # (mashed: one throw only)
 	_action(&"swing")   # (a click in the wind-up: no swing)
 	await _frames(1)
 	_check(not wizard.sword_busy(), "A click during the throw swung a sword")
@@ -163,31 +183,21 @@ func _run() -> void:
 	# --- wet: double
 	foe.soak()
 	last = foe.health
-	for _i in 80:
+	var wet_wait := 0.0
+	while wet_wait < 1.5:
 		await process_frame
+		wet_wait += _main.get_process_delta_time()
 		if foe.health < last:
 			break
 	print("ROD: a strike on a wet foe took %.1f" % (last - foe.health))
 	_check(absf(last - foe.health - 50.0) < 0.01, "A wet foe did not take double")
 
-	# --- while it is away: no swing, no dash attack, no second throw; the dodge and the spell still work
-	_action(&"swing")
-	await _frames(2)
-	_check(not wizard.sword_busy(), "Left click swung with the sword away")
-	_aim(Vector3(0, 0, 5))   # (dodge away from it: over it would pick it up)
-	await _frames(3)
-	_action(&"dash")
-	await _frames(2)
-	_check(wizard.dodging(), "The dodge did not work with the sword away")
-	_action(&"swing")   # (a click in the dodge: the dash attack)
-	await _frames(2)
-	_check(not wizard._skinned.dash_attack_active() and not wizard.sword_busy(), "The dash attack played with the sword away")
-	await _frames(40)
+	# --- while it is away: no second throw; the spell still works
 	var spot_before := _rod()._spot
-	_key(KEY_Q)
+	_key(Main.SPECIAL_KEY)
 	await _frames(5)
 	_check(_rod().state == LightningRod.State.STUCK and _rod()._spot == spot_before, "A second Q did something")
-	_check(not wizard._skinned.special_swing(), "Q played the sword special with the sword away")
+	_check(not (wizard._skinned.special_swing() and wizard.sword_busy()), "Q played the sword special with the sword away")
 	var mana0 := wizard.mana
 	_main._caster.rock_unlocked = true
 	_aim(Vector3(3, 0, 0))
@@ -197,31 +207,76 @@ func _run() -> void:
 	_check(_main._caster._rock_pending or _main._caster.throw_t >= 0.0 or wizard.mana < mana0, "The spell did not work with the sword away")
 	await _frames(90)
 
-	# --- picking it up: the sword is his again
-	wizard.position = Vector3.ZERO
+	# --- the recall (the user's design, 2026-10-11): a click calls it back into his hand, no swing; the same timing
+	# from anywhere; no swing until RECALL_LOCK after it lands; then swings again
+	for start: Vector3 in [Vector3.ZERO, Vector3(0, 0, 5)]:
+		wizard.position = start
+		await _frames(2)
+		_check(_rod().state == LightningRod.State.STUCK, "Not stuck before the recall")
+		_action(&"swing")
+		await _frames(1)
+		_check(_rod().state == LightningRod.State.RECALLING, "A click did not call the sword back")
+		_check(not wizard.sword_busy(), "A click with the sword away swung")
+		var took := 0.0
+		while _rod().state == LightningRod.State.RECALLING and took < 2.0:
+			await process_frame
+			took += _main.get_process_delta_time()
+		print("ROD: recalled from %.1f m in %.3f s" % [Vector2(start.x - _rod()._spot.x, start.z - _rod()._spot.z).length(), took])
+		_check(absf(took - LightningRod.RECALL_REACH - LightningRod.RECALL_FLIGHT) < 0.05, "The recall's time was not fixed")
+		_check(_rod()._sword == null and wizard._skinned.has_sword(), "The sword did not come back into his hand")
+		_action(&"swing")
+		await _frames(1)
+		_check(not wizard.sword_busy(), "A swing went off in the recall's lock")
+		await _seconds(LightningRod.RECALL_LOCK + 0.05)
+		_action(&"swing")
+		await _frames(3)
+		_check(wizard.sword_busy(), "No swing after the recall's lock")
+		var swing_wait := 0.0
+		while wizard.sword_busy() and swing_wait < 3.0:
+			await process_frame
+			swing_wait += _main.get_process_delta_time()
+		await _seconds(0.3)
+		_main._camera.start_at(wizard.position)
+		await _frames(2)
+		_check(await _throw(wizard.position + Vector3(0, 0, -4)), "Re-throw for the recall test never stuck")
+
+	# --- a click in a dodge with the sword away: the recall, not the dash attack
+	_aim(Vector3(6, 0, 6))
+	await _frames(3)
+	_action(&"dash")
 	await _frames(2)
-	_check(abilities.sword_away(), "It came back without being picked up")
+	_check(wizard.dodging(), "The dodge did not work with the sword away")
+	_action(&"swing")
+	await _frames(2)
+	_check(not wizard._skinned.dash_attack_active(), "The dash attack played with the sword away")
+	_check(_rod().state == LightningRod.State.RECALLING, "A click in the dodge did not call it back")
+	await _seconds(LightningRod.RECALL_REACH + LightningRod.RECALL_FLIGHT + LightningRod.RECALL_LOCK + 0.1)
+	_check(not abilities.sword_away(), "The sword did not come back after the dodge's recall")
+	_main._camera.start_at(wizard.position)
+	await _frames(2)
+	_check(await _throw(wizard.position + Vector3(4, 0, 0)), "Re-throw for the pickup test never stuck")
+
+	# --- walking over it: it stays (the user's call, 2026-10-11); only the recall takes it back
+	wizard.position = _rod()._spot
+	await _seconds(0.3)
+	_check(abilities.sword_away() and _rod().state == LightningRod.State.STUCK, "Walking over it picked it up")
+	wizard.position = _rod()._spot + Vector3(0, 0, 3)
+	await _frames(2)
 	await _pick_up()
-	_check(not abilities.sword_away() and _rod().state == LightningRod.State.IDLE, "Walking over it did not pick it up")
+	_check(not abilities.sword_away() and _rod().state == LightningRod.State.IDLE, "The recall did not take it back")
 	_check(_rod()._sword == null, "The thrown sword stayed on the ground")
 	_action(&"swing")
 	await _frames(3)
 	_check(wizard.sword_busy(), "No swing after picking it up")
-	for _i in 120:
-		if not wizard.sword_busy():
-			break
-		await process_frame
+	await _swing_done()
 
 	# --- Q mid-swing: ignored
 	_action(&"swing")
 	await _frames(3)
-	_key(KEY_Q)
+	_key(Main.SPECIAL_KEY)
 	await _frames(1)
 	_check(not abilities.sword_away(), "Q mid-swing threw the sword")
-	for _i in 120:
-		if not wizard.sword_busy():
-			break
-		await process_frame
+	await _swing_done()
 
 	# --- where it lands: never past 8 m, at least 2 m out, never in a wall
 	wizard.position = Vector3.ZERO

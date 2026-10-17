@@ -2,10 +2,10 @@ class_name StageSelect
 extends RefCounted
 ## Which stage main.gd builds: the prison run's rooms (the square prison, then its gate hall, seven rooms in a row) or
 ## the desert (a flat test arena). The choice survives scene reloads (static); the start menu and the prison run set it,
-## a launch argument picks the first one (--prison-square, --gate-hall, --desert), and the dev key L switches between
+## a launch argument picks the first one (--prison-square, --gate-hall, --desert, --wall-test: the wall experiment), and the dev key L switches between
 ## the prison run (from its first room) and the desert.
 
-enum Kind { SQUARE_PRISON, GATE_HALL, DESERT }
+enum Kind { SQUARE_PRISON, GATE_HALL, DESERT, WALL_TEST }
 
 static var kind: Kind = Kind.SQUARE_PRISON
 static var chosen := false  # a choice made in the game (a key, the menu, a gate) beats the launch arguments
@@ -19,6 +19,8 @@ static func current() -> Kind:
 			kind = Kind.GATE_HALL
 		elif "--desert" in args:
 			kind = Kind.DESERT
+		elif "--wall-test" in args:
+			kind = Kind.WALL_TEST
 		elif "--prison-square" in args:
 			kind = Kind.SQUARE_PRISON
 	return kind
@@ -33,6 +35,8 @@ static func make() -> Stage:
 			return hall
 		Kind.DESERT:
 			return Desert.new()
+		Kind.WALL_TEST:
+			return WallTest.new()
 	return LowPolyPrison.new()
 
 

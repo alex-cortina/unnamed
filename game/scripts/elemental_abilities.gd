@@ -23,7 +23,7 @@ class Wave:
 	var travelled := 0.0
 	var foam := 0.0
 	var hits: Dictionary[int, bool] = {}
-	var carried: Array[Zombie] = []      # the foes riding its front ...
+	var carried: Array[Enemy] = []      # the foes riding its front ...
 	var carry_side: Array[float] = []    # ... and where each is across it
 
 class Mote:
@@ -43,6 +43,10 @@ const BOLT_SPEED := 22.0     # ... how fast it flies (m/s) ...
 const BOLT_RANGE := 12.0     # ... how far (m) ...
 const BOLT_RADIUS := 0.5     # ... how near an enemy it strikes him (m) ...
 const BOLT_HEIGHT := 1.2     # ... and how high it flies (m)
+const COLD_EVERY := 0.45     # Cold Bolt's push: one this often at most (the user's call: "a bit slower and heavier")
+const GATHER_RATE := 70.0    # ... frost motes a second drawn into his palms while the bolt gathers ...
+const GATHER_REACH := Vector2(0.18, 0.34)  # ... from this far round them (m) ...
+const GATHER_ORB := Vector2(0.03, 0.1)     # ... and the glow between them, growing to this size (m) by the release
 const ZAP_DAMAGE := 20.0     # Lightning Bolt's strike (BOLT_ pace and cost): its damage (at rank 1; double wet) ...
 const STRIKE_RADIUS := 0.5   # ... the spot it strikes (m: 1 m across; it hits a foe whose body reaches into it) ...
 const ZAP_JUMP := 4.5        # ... jumping on to one more foe this near the first (m) ...
@@ -103,7 +107,7 @@ var smoke: ParticlePool
 var spell_element: StringName = &""
 var weapon_element: StringName = &""
 var dash_element: StringName = &""
-var special_element: StringName = &""  # (the special, key Q: none is the sword special; lightning's Lightning Rod)
+var special_element: StringName = &""  # (the special, key E: none is the sword special; lightning's Lightning Rod)
 var special_spell_element: StringName = &""  # (the special spell, hidden: only water has one, Maelstrom)
 var _maelstrom: Maelstrom
 var _rod: LightningRod
@@ -130,6 +134,8 @@ var _bolt_shard: Mesh
 var _bolt_wait := 0.0
 var _bolt_buffer := 0.0
 var _bolt_delay := -1.0
+var _gather_orb: MeshInstance3D  # Cold Bolt's glow between his palms as it gathers
+var _gather_acc := 0.0
 var _zap_sound: AudioStreamPlayer
 var _sky: SkyStrike
 var _strike_spot := Vector3.ZERO  # where Lightning Bolt strikes: the spot under the mouse at the click
@@ -276,7 +282,7 @@ func held(slot: StringName) -> StringName:
 		&"special_spell": return special_spell_element
 	return &""
 
-## The Q press: the special held (Lightning Rod: lightning), or the sword special with none.
+## The E press (Main.SPECIAL_KEY): the special held (Lightning Rod: lightning), or the sword special with none.
 func press_special() -> void:
 	if special_element == &"lightning":
 		if wizard.health <= 0.0 or get_tree().paused:
@@ -285,9 +291,16 @@ func press_special() -> void:
 		return
 	wizard.request_special()
 
-## True while the sword is away from his hand (Lightning Rod: thrown, or stuck in the ground): no sword attacks.
+## True while the sword is away from his hand (Lightning Rod: thrown, or stuck in the ground, or just called back into
+## it): no sword attacks.
 func sword_away() -> bool:
-	return _rod != null and _rod.away()
+	return _rod != null and _rod.blocks_swing()
+
+
+## The attack click while the sword is away (Lightning Rod): calls it back, if it is stuck.
+func recall_sword() -> void:
+	if _rod != null:
+		_rod.recall()
 
 ## The special spell's press, if one is held (Maelstrom: water; hidden, nothing calls it now). Not while he swings
 ## (ignored, as the spells).
@@ -358,9 +371,10 @@ func release_cast() -> void:
 	if spell_element == &"fire":
 		caster.release_charge()
 
-## Cold Bolt (the user's design): each click he tosses a bolt of ice (ModelH's "toss" cast); it leaves his hand as the
-## toss passes in front of him (ModelH.TOSS_RELEASE) toward the aim: BOLT_COST each, one every BOLT_EVERY s; a click too
-## early is remembered (BOLT_BUFFER), so held spam tosses at that pace.
+## Cold Bolt (the user's design): each click he pushes a bolt of ice out with both hands (ModelH's "push" cast, "a mini
+## kamehameha"); it gathers between his palms (_gather) and leaves them as the push is at its fastest
+## (ModelH.PUSH_RELEASE) toward the aim: BOLT_COST each, one every COLD_EVERY s; a click too early is remembered
+## (BOLT_BUFFER), so held spam pushes at that pace. (Lightning Bolt: the jab, every BOLT_EVERY s.)
 func _try_bolt() -> void:
 	if wizard.sword_busy():  # (a click remembered from before the swing is dropped: no spells while he swings)
 		_bolt_buffer = 0.0
@@ -379,14 +393,18 @@ func _try_bolt() -> void:
 		_strike_spot = caster.camera_rig.aim_point
 		wizard.begin_cast(&"lightning")
 		return
-	_bolt_delay = Wizard.ModelH.TOSS_RELEASE
-	wizard.begin_cast(&"toss")
+	# (Cold Bolt: both hands push it out, the sword gone from his hand: he goes back to his unarmed moves)
+	_bolt_wait = COLD_EVERY
+	_bolt_delay = Wizard.ModelH.PUSH_RELEASE
+	wizard.put_sword_away()
+	wizard.begin_cast(&"push")
 
 func _tick_bolts(dt: float) -> void:
 	_bolt_wait = maxf(0.0, _bolt_wait - dt)
 	_bolt_buffer -= dt
 	if spell_element == &"cold" or spell_element == &"lightning":
 		_try_bolt()
+	_gather(dt)
 	if _bolt_delay >= 0.0:
 		_bolt_delay -= dt
 		if _bolt_delay < 0.0:
@@ -404,7 +422,7 @@ func _tick_bolts(dt: float) -> void:
 		bolt.travelled += BOLT_SPEED * dt
 		bolt.node.global_transform = Transform3D(Basis.looking_at(bolt.dir) * BOLT_LAY, bolt.pos)
 		mote(bolt.pos, -bolt.dir * 0.5 + U.random_unit() * 0.3, 0.25, 0.05, &"cold")
-		var struck: Zombie = null
+		var struck: Enemy = null
 		for foe in foes():
 			var near := Geometry3D.get_closest_point_to_segment(Vector3(foe.position.x, BOLT_HEIGHT, foe.position.z), last, bolt.pos)
 			if Vector2(near.x - foe.position.x, near.z - foe.position.z).length() < BOLT_RADIUS:
@@ -424,7 +442,7 @@ func _tick_bolts(dt: float) -> void:
 ## Frost Bolt's bolt leaves the hand along `dir` (it flies: _tick_bolts).
 func _throw_bolt(dir: Vector3) -> void:
 	var bolt := Bolt.new()
-	bolt.pos = wizard.left_hand.global_position  # (his tossing hand, passing in front of him ...)
+	bolt.pos = wizard.palms()  # (between his pushing palms ...)
 	if Vector2(bolt.pos.x - wizard.position.x, bolt.pos.z - wizard.position.z).length() > 1.0:
 		bolt.pos = wizard.position + dir * 0.5 + Vector3.UP * BOLT_HEIGHT  # (... unless the body was not posed this frame)
 	bolt.dir = dir
@@ -437,6 +455,38 @@ func _throw_bolt(dir: Vector3) -> void:
 	_bolts.append(bolt)
 	burst(bolt.pos, &"cold", 8)
 
+## Cold Bolt gathering (until it leaves: _bolt_delay): frost motes drawn in to his palms, and a glow between them
+## growing to GATHER_ORB.y.
+func _gather(dt: float) -> void:
+	var on := _bolt_delay >= 0.0 and _bolt_element == &"cold"
+	if _gather_orb == null:
+		if not on:
+			return
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.5
+		sphere.height = 1.0
+		sphere.radial_segments = 12
+		sphere.rings = 6
+		_gather_orb = MeshInstance3D.new()
+		_gather_orb.mesh = sphere
+		_gather_orb.material_override = Mats.additive(Vector3(0.55, 0.95, 1.4))
+		_gather_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gather_orb.top_level = true
+		add_child(_gather_orb)
+	_gather_orb.visible = on
+	if not on:
+		return
+	var at := wizard.palms()
+	var k := clampf(1.0 - _bolt_delay / Wizard.ModelH.PUSH_RELEASE, 0.0, 1.0)
+	_gather_orb.global_position = at
+	_gather_orb.scale = Vector3.ONE * lerpf(GATHER_ORB.x, GATHER_ORB.y, k * k)
+	_gather_acc += GATHER_RATE * dt
+	while _gather_acc >= 1.0:
+		_gather_acc -= 1.0
+		var off := U.random_unit() * randf_range(GATHER_REACH.x, GATHER_REACH.y)
+		var life := randf_range(0.1, 0.16)
+		mote(at + off, -off / life, life, randf_range(0.025, 0.05), &"cold")
+
 ## Lightning Bolt's strike (the user's design): wherever he cast it (the spot under the mouse at the click), a bolt
 ## strikes down from the sky (SkyStrike) the moment his jabbing fist is fully out. It hits the foe nearest the spot whose
 ## body reaches into it (STRIKE_RADIUS; Zombie.BODY_RADIUS) for ZAP_DAMAGE (double on a wet foe: element_hit), then it
@@ -448,7 +498,7 @@ func _strike(at: Vector3) -> void:
 	_sky.strike(spot)
 	_zap_sparks(spot + Vector3.UP * 0.1, 18)  # (sparks only: SkyStrike's ground streaks mark the spot, no circle)
 	_zap_sparks(wizard.left_hand.global_position, 6)  # (a crackle at his fist)
-	var struck: Zombie = null
+	var struck: Enemy = null
 	var nearest := STRIKE_RADIUS + Zombie.BODY_RADIUS
 	for foe in foes():
 		var d := Vector2(foe.position.x - spot.x, foe.position.z - spot.z).length()
@@ -461,7 +511,7 @@ func _strike(at: Vector3) -> void:
 	var at_foe := struck.position + Vector3.UP * 1.1
 	_zap_sparks(at_foe, 12)  # (no ring: the user's call, no circle for Lightning Bolt)
 	struck.element_hit(ZAP_DAMAGE * strength, &"lightning", strength)
-	var next: Zombie = null
+	var next: Enemy = null
 	var best := ZAP_JUMP
 	for foe in foes():
 		var d := foe.position.distance_to(struck.position)
@@ -635,11 +685,11 @@ func _tick_waves(dt: float) -> void:
 			wave.node.queue_free()
 			_waves.erase(wave)
 
-func foes() -> Array[Zombie]:
-	var result: Array[Zombie] = []
+func foes() -> Array[Enemy]:
+	var result: Array[Enemy] = []
 	for node in get_tree().get_nodes_in_group(&"enemies"):
-		if node is Zombie and not (node as Zombie)._dead and (node as Zombie)._state != Zombie.State.SPAWN:
-			result.append(node as Zombie)
+		if node is Enemy and not (node as Enemy)._dead and not (node as Enemy).spawning():
+			result.append(node as Enemy)
 	return result
 
 func _cast(element: StringName, aim: Vector3) -> void:
@@ -672,14 +722,14 @@ func area(at: Vector3, radius: float, damage: float, element: StringName, streng
 
 ## The sword's own damage for one hit. Sharpened Blade (earth): a CRIT_CHANCE crit for CRIT_BONUS more, marked by
 ## a burst of sand sparks (the look only: the hit's timing is the same).
-func sword_damage(base: float, zombie: Zombie) -> float:
+func sword_damage(base: float, zombie: Enemy) -> float:
 	if weapon_element != &"earth" or randf() >= CRIT_CHANCE:
 		return base
 	burst(zombie.position + Vector3.UP, &"earth", 30)
 	ring(zombie.position, 1.2, &"earth")
 	return base * (1.0 + CRIT_BONUS)
 
-func weapon_hit(zombie: Zombie) -> void:
+func weapon_hit(zombie: Enemy) -> void:
 	if weapon_element == &"" or weapon_element == &"earth":
 		return
 	var multiplier := power(weapon_element, &"weapon")

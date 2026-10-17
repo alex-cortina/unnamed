@@ -14,6 +14,11 @@ config/name="unnamed"
 run/main_scene="res://start_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 
+
+[autoload]
+
+LiveReload="*res://scripts/live_reload.gd"
+
 [debug]
 
 gdscript/warnings/unassigned_variable=2

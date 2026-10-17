@@ -44,7 +44,7 @@ func _initialize() -> void:
 func _press(action: String, pressed: bool) -> void:
 	if action == "Q":
 		var k := InputEventKey.new()
-		k.keycode = KEY_Q
+		k.keycode = Main.SPECIAL_KEY
 		k.pressed = pressed
 		Input.parse_input_event(k)
 		return

@@ -73,6 +73,9 @@ const BOULDER_SWIPE := Vector2(0.1, 0.06)
 ## The boulder hangs at chest height (Caster.ROCK_UP 1.2 m, ROCK_AHEAD 1.05 m) and his shoulder is at 1.48 m: 16 deg
 ## down from it. The cast points this far down, so the palm faces the boulder, not over it.
 const BOULDER_DOWN_DEG := 15.0
+## The throw's end (the user's pose, 2026-10-15, the pose tool at 1.11 s: "at the end of the rock throw, can his wrist be
+## down like this?"): the hand drops from bent back, palm out, to this, as the swipe goes through (BOULDER_SWIPE).
+const BOULDER_END_HAND := Quaternion(-0.27045378, 0.3383222, -0.012649141, 0.90123963)
 ## Cold Bolt's toss (the user's call: "like he's tossing it, smooth and clean"): the open hand follows one smooth path
 ## (TOSS_PATH: s after the click; the wrist from the shoulder, up, ahead along the aim, out to his left): from his side
 ## up beside his ear, a little behind it, then a flick forward and out to the end of his reach. The bolt leaves it
@@ -84,6 +87,32 @@ const TOSS_PATH: Array[Vector4] = [Vector4(0.0, -0.43, 0.07, 0.12), Vector4(0.07
 	Vector4(0.13, 0.12, -0.05, 0.22), Vector4(0.17, 0.14, -0.07, 0.2), Vector4(0.25, 0.07, 0.24, 0.1),
 	Vector4(0.31, 0.0, 0.42, 0.03), Vector4(0.55, -0.02, 0.42, 0.03)]
 const TOSS_RELEASE := 0.22  # (the flick at its fastest: measured)
+## Cold Bolt's push (the user's picture, 2026-10-14: "a mini kamehameha", both hands fire it; "a bit slower and heavier,
+## but just a little"). The charge (the user's pose, 2026-10-15: "his arms should be out more, like stretched", "and they
+## should come together for the blast"): both arms rise out in front of him, about shoulder width apart, elbows out to
+## the sides, palms facing each other (the bolt gathers between them), and stretch a little wider as it gathers; then
+## the blast: the hands come together in front and thrust out along the aim, palms out, fingers up, the heels of the
+## hands together. The bolt leaves PUSH_RELEASE s after the click, as the hands meet; then the push drives on (the user:
+## "too much like a flick", "put some effort into it"): the arms reach out almost straight, the shoulders going with
+## them (PUSH_REACH), and he holds it, leaning in, to PUSH_HOLD, then eases back (CAST_OUT).
+## The wrists' paths: (s after the click; up, ahead along the aim, out to his left: m from the middle of his shoulders).
+## (The hands keep well clear of his body's middle line, hips to chest: nearer than 0.23 m they sank into his robe and
+## belt, the user's report, 2026-10-14.)
+const PUSH_RELEASE := 0.3
+const PUSH_HOLD := 0.62
+const PUSH_LEFT: Array[Vector4] = [Vector4(0.0, -0.45, 0.05, 0.2), Vector4(0.16, -0.08, 0.38, 0.23),
+	Vector4(0.23, -0.09, 0.37, 0.27), Vector4(0.26, -0.1, 0.37, 0.25), Vector4(PUSH_RELEASE, -0.11, 0.37, 0.03),
+	Vector4(0.36, -0.1, 0.39, 0.03), Vector4(0.44, -0.09, 0.408, 0.03), Vector4(PUSH_HOLD, -0.1, 0.4, 0.03)]
+const PUSH_RIGHT: Array[Vector4] = [Vector4(0.0, -0.45, 0.05, -0.2), Vector4(0.16, -0.08, 0.38, -0.23),
+	Vector4(0.23, -0.09, 0.37, -0.27), Vector4(0.26, -0.1, 0.37, -0.25), Vector4(PUSH_RELEASE, -0.11, 0.37, -0.03),
+	Vector4(0.36, -0.1, 0.39, -0.03), Vector4(0.44, -0.09, 0.408, -0.03), Vector4(PUSH_HOLD, -0.1, 0.4, -0.03)]
+## The shoulders reach forward this far (degrees, each collarbone turned toward the aim), from the push's start to its
+## full stretch.
+const PUSH_REACH := Vector3(0.25, 0.44, 14.0)
+## Lightning Rod's recall (the user's design, 2026-10-11: he reaches his arm out and force-grabs the sword): the open
+## hand thrusts out along the aim by LightningRod.RECALL_REACH and holds there, palm out, until the sword is in his hand
+## (RECALL_HOLD), then eases back.
+const RECALL_HOLD := LightningRod.RECALL_REACH + LightningRod.RECALL_FLIGHT + 0.05
 ## Maelstrom's swipe ends pointing this far down (degrees: at the whirlpool on the ground ahead).
 const MAELSTROM_DOWN_DEG := 25.0
 ## The heavy first swing (heavy.py's "slash_heavy"): how fast it plays against the source clip's own
@@ -225,6 +254,8 @@ static func casts() -> Dictionary[StringName, WandererSkinned.CastMove]:
 	# (only the arm moves: no chest turn, no lean, no stance; the user's call)
 	rock.palm = Vector2(0.05, BOULDER_REACHED - 0.05)
 	rock.down_deg = BOULDER_DOWN_DEG
+	rock.end_hand = BOULDER_END_HAND
+	rock.end_hand_at = Vector2(hold - BOULDER_SWIPE.x, hold + BOULDER_SWIPE.y)
 	# Maelstrom (water's special spell): the open hand rises as he casts, then swipes down at the spot as it opens
 	var pool := WandererSkinned.CastMove.new()
 	var open := Maelstrom.CAST
@@ -244,7 +275,41 @@ static func casts() -> Dictionary[StringName, WandererSkinned.CastMove]:
 	toss.palm = Vector2(0.0, 0.1)
 	toss.body = [Vector3(0.0, 0.0, 0.0), Vector3(0.15, 0.1, -0.02), Vector3(TOSS_RELEASE, -0.16, 0.06),
 		Vector3(0.45, -0.08, 0.03), Vector3(0.7, 0.0, 0.0)]
-	return {&"lightning": bolt, &"boulder": rock, &"maelstrom": pool, &"toss": toss}
+	var recall := WandererSkinned.CastMove.new()
+	recall.clip = [Vector3(0.0, 0.0, 0.0), Vector3(LightningRod.RECALL_REACH, CAST_REACH, 1.0),
+		Vector3(RECALL_HOLD, CAST_REACH, 0.0)]
+	recall.palm = Vector2(0.02, RECALL_HOLD)
+	# he leans into the reach, and is pulled back a little as the sword lands in his hand
+	recall.body = [Vector3(0.0, 0.0, 0.0), Vector3(LightningRod.RECALL_REACH, -0.12, 0.08),
+		Vector3(RECALL_HOLD - 0.05, -0.1, 0.06), Vector3(RECALL_HOLD + 0.05, 0.02, -0.05),
+		Vector3(RECALL_HOLD + 0.3, 0.0, 0.0)]
+	# Cold Bolt's push: both arms (PushMove); his chest stays square to the aim, opening a little as the arms stretch
+	# out, then leaning into the blast
+	var push := WandererSkinned.CastMove.new()
+	push.clip = toss.clip
+	push.hold = PUSH_HOLD
+	push.push = WandererSkinned.PushMove.new()
+	var p := push.push
+	p.left = PUSH_LEFT
+	p.right = PUSH_RIGHT
+	p.turn = Vector2(0.25, PUSH_RELEASE)
+	p.spread = Vector2(0.25, PUSH_RELEASE + 0.03)
+	p.reach = PUSH_REACH
+	# (up, ahead, out to his left) charging: fingers ahead and a little in, palms facing each other, a little up
+	p.cup_fingers = [Vector3(0.15, 0.95, -0.2), Vector3(0.15, 0.95, 0.2)]
+	p.cup_palm = [Vector3(0.4, 0.0, -0.9), Vector3(0.4, 0.0, 0.9)]
+	# pushing: palms ahead, fingers up, ahead and out (each to its own side; straight up bent the wrists back hard)
+	p.push_fingers = [Vector3(0.75, 0.4, 0.4), Vector3(0.75, 0.4, -0.4)]
+	p.push_palm = [Vector3(0.0, 1.0, 0.0), Vector3(0.0, 1.0, 0.0)]
+	# the elbows: charging, out to the sides and a little down (the user's pose); pushing, down and out
+	p.cup_pole = [Vector3(-0.2, 0.0, 0.35), Vector3(-0.2, 0.0, -0.35)]
+	p.push_pole = [Vector3(-0.35, 0.1, 0.3), Vector3(-0.35, 0.1, -0.3)]
+	# (his shoulders face the aim square: turned a little, his stance stands right shoulder forward; charging he opens
+	# his chest, leaning back a little, then leans on into the blast as the arms reach out, and holds the lean)
+	push.body = [Vector3(0.0, 0.0, 0.0), Vector3(0.16, -0.03, -0.04), Vector3(0.24, -0.03, -0.06),
+		Vector3(PUSH_RELEASE + 0.01, -0.03, 0.14), Vector3(0.44, -0.04, 0.2), Vector3(PUSH_HOLD, -0.04, 0.17),
+		Vector3(PUSH_HOLD + 0.25, 0.0, 0.0)]
+	return {&"lightning": bolt, &"boulder": rock, &"maelstrom": pool, &"toss": toss, &"recall": recall, &"push": push}
 
 
 ## The sword's place in the hand bone's space: its -Y (the blade) along the hand's -Z, its X

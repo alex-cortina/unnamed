@@ -28,7 +28,7 @@ const DETAILS := {
 
 ## The specials (key Q; each takes the sword special's place): [title, details] for the elements that have one so far.
 const SPECIALS := {
-	&"lightning": ["Lightning Rod", "Throw your sword where you aim. Lightning strikes it every second:\n25 damage round it (double on wet foes). Walk over it to pick it back up.\nNo sword attacks until you do. Key Q."]
+	&"lightning": ["Lightning Rod", "Throw your sword where you aim. Lightning strikes it every second:\n25 damage round it (double on wet foes). Attack to call it back to your hand.\nNo sword attacks until it is back. Key E."]
 }
 
 ## The special spells (the old key E slot; CLAUDE.md, the six slots): [title, details] for the elements that have one so far.
@@ -57,8 +57,16 @@ static func slots_of(element: StringName) -> Array[StringName]:
 
 
 ## A crystal's choices: OFFER of the element's slots (all of them if it has no more), picked at random, in ORDER.
-static func offer(element: StringName) -> Array[StringName]:
-	var picked := slots_of(element)
+## `held` (slot -> the element held there, from ElementalAbilities.held): a slot held by another element is locked, its
+## crystals never offer it again (the user's call, 2026-10-11: "once you have a dash or a right click spell, they can't
+## be overridden"); the same element's still is (an upgrade). Boulder Throw does not count (it is not held: it can be
+## replaced). So a crystal may offer fewer than OFFER, or none.
+static func offer(element: StringName, held: Dictionary[StringName, StringName] = {}) -> Array[StringName]:
+	var picked: Array[StringName] = []
+	for slot in slots_of(element):
+		var owner: StringName = held.get(slot, &"")
+		if owner == &"" or owner == element:
+			picked.append(slot)
 	while picked.size() > OFFER:
 		picked.remove_at(randi_range(0, picked.size() - 1))
 	return picked
